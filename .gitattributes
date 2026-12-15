@@ -1,0 +1,20 @@
+* text=auto eol=lf
+*.gd text eol=lf
+*.uid text eol=lf
+*.gdshader text eol=lf
+*.godot text eol=lf
+*.tscn text eol=lf
+*.cfg text eol=lf
+*.import text eol=lf
+*.py text eol=lf
+*.md text eol=lf
+*.res binary
+*.scn binary
+*.ttf binary
+*.wav binary
+*.png binary
+*.jpg binary
+*.gif binary
+*.csv text eol=lf
+*.ps1 text eol=lf
+legal/*.txt -whitespace

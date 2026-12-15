@@ -1,0 +1,429 @@
+extends "res://operation.gd"
+## Independent relay points. The score counts eliminations only. The initial
+## roster doubles as the respawn pool for the entire match.
+const REFILL := 4.
+const LOAD := 12
+const PLAYER_LOAD := 30
+const RETURN_DELAY := 8.
+const BOT_DELAY := 10.
+const CAPTURE := 8.
+
+var score := [0,0]
+var owner := [0,0,0,0]
+var control := [0.,0.,0.,0.]
+var respawns := {}
+var respawn_left := 0.
+var remaining := 0.
+var supply_site := -1
+var supply_time := 0.
+var deaths := 0
+var draw := false
+var assisted := false
+var _random := RandomNumberGenerator.new()
+var _north := Vector2(0.,-510.)
+var _crews := {}
+var _marker := Vector3.ZERO
+
+class Crew:
+	var job := -1
+	var orders_at := 0.
+	var first_shot := 0
+	var returning := false
+	var dock := -1
+	var wait := 0.
+	var hold_until := 0.
+	var check_at := 0.
+	var check_pos := Vector3.ZERO
+
+
+func setup(game):
+	g=game
+	_random.seed=g.roster_seed
+	ai=preload("res://platoon_ai.gd").new()
+	remaining=float(g.time_limit)
+	order="patrol"
+	if g.arena>=4:
+		NAMES=g.field.PLACES[g.arena-4].duplicate()
+		SITES=g.field.hubs.slice(0,4)
+	elif g.arena==2:
+		NAMES=["西林场","南哨站","北货场","东村口"]
+		SITES=[Vector2(-286,80),Vector2(12,248),Vector2(2,-245),Vector2(295,-64)]
+	elif g.arena==3:
+		NAMES=["南路口","东高地","西农庄","北林口"]
+		SITES=[Vector2(-108,219),Vector2(306,115),Vector2(-304,-122),Vector2(116,-230)]
+	elif g.east:
+		_north=Vector2(-78,-510)
+		NAMES=["风车农庄","南货场","西河湾","东铁路"]
+		SITES=[Vector2(-190,255),Vector2(215,180),Vector2(-301,-73),Vector2(289,-132)]
+	else:
+		NAMES=["锯木场","东补给站","西林路口","东山路口"]
+		SITES=[Vector2(-250,210),Vector2(245,135),Vector2(-300,-129),Vector2(307,-115)]
+	for q in SITES:
+		locations.append(point(q))
+	goal=locations[0]
+	g.zone_range=g.hero.position.distance_to(goal)
+	_provision()
+	g.hostile_count=g.roster_enemy.size()
+	for enemy in [false,true]:
+		var roster:Array=g.roster_enemy if enemy else g.roster_own
+		var first:=0 if enemy else 1
+		var wing:=_random.randi_range(0,1)
+		for j in range(first,roster.size()):
+			var slot:=j-first
+			var home:=((slot+wing)%2)+(2 if enemy else 0)
+			var away:=home ^ 2
+			var staging:Vector2=_north if enemy else BASE
+			# One escort starts with the player. Advance groups open each
+			# route while the two rear groups secure their first relay.
+			if slot==0:
+				staging+=Vector2(-12 if wing==0 else 12,9 if enemy else -9)
+			elif slot==1:
+				staging=staging.lerp(SITES[home],.68)
+			else:
+				staging=SITES[home].lerp(SITES[away],_random.randf_range(.04,.20))
+			var target:=home if slot<2 else away
+			var p:=_space(staging,null)
+			if not p.is_finite():p=_space(_north if enemy else BASE,null)
+			var code:=61+j if enemy else 32+j
+			var u=g.spawn(p,PI if enemy else 0.,enemy,code,target,roster[j])
+			u.ally=not enemy
+			_crews[u]=Crew.new()
+			_dispatch(u,target,false)
+	g.message("限时对战，击毁数决定胜负。四处据点均可补给。按 7 让友军自主行动。",6.)
+
+
+func _provision():
+	g.ammo=PLAYER_LOAD
+	g.supply=2
+	g.smoke_charges=3
+	g.smoke_cd=0.
+	g.service=0.
+	g.max_reload=g.FleetData.CYCLE[g.hero.profile]
+
+
+func available(i):
+	return i>=0 and i<4
+
+
+func cycle():
+	select_site((selected+1)%4)
+
+
+func issue(key,marker=null):
+	if key==7:
+		_autonomy()
+		g.message("各车自主选择据点。",2.8)
+		return
+	if key==6:
+		support()
+		return
+	if key==5:
+		cycle()
+		return
+	if not g.hero.alive:return
+	if key==2 and marker!=null or key==8:
+		super.issue(key,marker)
+		return
+	if key<1 or key>4:return
+	super.issue(key,marker)
+	if key==4 and not g.priority_target:return
+	assisted=true
+	_marker=marker if marker!=null else (locations[selected] if key==3 else g.hero.position)
+	for u in friends():
+		_crews[u].returning=false
+		_crews[u].job=-1
+
+
+func _autonomy():
+	order="patrol"
+	assisted=false
+	posted=null
+	g.priority_target=null
+	for u in friends():
+		if not _crews[u].returning:_crews[u].job=-1
+		_crews[u].orders_at=0.
+
+
+func support():
+	if not g.hero.alive:return
+	if support_eta>0.:
+		g.event("补给途中    %d s"%ceili(support_eta))
+	elif reinforcements<=0:
+		g.event("机动补给已用尽，前往己方据点")
+	elif g.supply>=2 and g.ammo>=PLAYER_LOAD and g.smoke_charges>=3:
+		g.event("车内补给充足")
+	else:
+		reinforcements-=1
+		support_eta=12.
+		g.message("机动补给将在 12 秒后到达。",3.)
+
+
+func supply_drop():
+	_refill()
+	g.event("机动补给已到达",1)
+
+
+func _refill():
+	g.ammo=mini(PLAYER_LOAD,g.ammo+10)
+	g.supply=mini(2,g.supply+1)
+	g.smoke_charges=mini(3,g.smoke_charges+1)
+
+
+func defeated(victim,source,credited):
+	if respawns.has(victim):return
+	if source!=null and source.enemy!=victim.enemy:
+		if victim.enemy:
+			score[0]+=1
+			if credited:
+				g.kills+=1
+				if g.detail_reports():g.event("击毁   /   "+g.FleetData.CODE[victim.profile],1,2.3)
+			else:friendly_kills+=1
+		else:score[1]+=1
+	if victim==posted:posted=null
+	if g.priority_target==victim:_autonomy()
+	if victim==g.hero:
+		deaths+=1
+		respawn_left=RETURN_DELAY
+		supply_time=0.
+		supply_site=-1
+		if support_eta>0.:
+			support_eta=0.
+			reinforcements+=1
+		if assisted:_autonomy()
+	respawns[victim]=RETURN_DELAY if victim==g.hero else BOT_DELAY
+
+
+func _space(center:Vector2,returning) -> Vector3:
+	var phase:=_random.randf()*TAU
+	for i in 80:
+		var offset:=Vector2.from_angle(phase+2.4*i)*sqrt(float(i))*7.
+		var p:Vector3=free_pos((center+offset).clamp(Vector2(-470,-610),Vector2(470,610)))
+		var cell:=Vector2i(roundi(p.x/3.),roundi(p.z/3.))
+		if g.grid.is_point_solid(cell):continue
+		var valid:=true
+		for other in g.units:
+			if other!=returning and p.distance_squared_to(other.position)<64.:
+				valid=false
+				break
+		if valid:return p
+	return Vector3.INF
+
+
+func _return(u):
+	var side:=-1 if u.enemy else 1
+	var staging:=_north if u.enemy else BASE
+	var best:=INF
+	for i in 4:
+		if owner[i]!=side or contested[i]:continue
+		var safe:=true
+		for v in g.units:
+			if v.alive and v.enemy!=u.enemy and v.position.distance_squared_to(locations[i])<10000.:
+				safe=false
+				break
+		if safe:
+			var destination:Vector3=locations[selected] if u==g.hero else u.position
+			var cost:float=destination.distance_to(locations[i])+_random.randf()*38.
+			if cost<best:
+				best=cost
+				staging=SITES[i]
+	var p:=_space(staging,u)
+	if not p.is_finite():p=_space(_north if u.enemy else BASE,u)
+	if not p.is_finite():
+		respawns[u]=.5
+		return
+	respawns.erase(u)
+	g.redeploy(u,p,PI if u.enemy else 0.)
+	if u==g.hero:
+		respawn_left=0.
+		g.event("重新部署完成",1)
+	else:
+		_crews[u]=Crew.new()
+		_crews[u].first_shot=u.attack_count
+		_decide(u,_crews[u])
+
+
+func _dispatch(u,i:int,restock:bool):
+	var state:Crew=_crews[u]
+	state.job=i
+	state.returning=restock
+	state.hold_until=0.
+	u.active=true
+	u.squad=i
+	u.order="guard" if restock else "push"
+	u.role="rover"
+	u.leash=22.
+	u.route.clear()
+	u.waypoint=0
+	u.next_move=0.
+	u.think_timer=_random.randf_range(.02,.18)
+	var q:Vector2=SITES[i] if i>=0 else (_north if u.enemy else BASE)
+	var offset:=Vector2.from_angle(_random.randf()*TAU)*_random.randf_range(4.,18.)
+	u.destination=free_pos(q+offset)
+	u.patrol=u.destination
+	state.check_pos=u.position
+	state.check_at=g.time+15.
+
+
+func _choose(u,restock:bool) -> int:
+	var side:=-1 if u.enemy else 1
+	var best:=INF
+	var picked:=-1
+	for i in 4:
+		if restock and (owner[i]!=side or contested[i]):continue
+		var cost:float=u.position.distance_to(locations[i])
+		if not restock:
+			cost+=_random.randf_range(-73.,73.)
+			if owner[i]==side and not contested[i]:cost+=1200.
+			if contested[i]:cost-=96.
+			for v in _crews:
+				if v!=u and v.alive and v.enemy==u.enemy and _crews[v].job==i:cost+=72.
+		if cost<best:
+			best=cost
+			picked=i
+	return picked
+
+
+func has_ammo(u) -> bool:
+	return u.attack_count-_crews[u].first_shot<LOAD
+
+
+func _decide(u,state:Crew):
+	var side:=-1 if u.enemy else 1
+	var i:=state.job
+	if g.time>=state.check_at:
+		var held:bool=u.position.distance_squared_to(state.check_pos)<36. and u.position.distance_squared_to(u.destination)>42.*42.
+		state.check_pos=u.position
+		state.check_at=g.time+15.
+		# A new approach clears a dead end without moving the vehicle directly.
+		if held and not u.engaged and (state.returning or i>=0 and u!=posted and (u.enemy or not assisted)):
+			u.hit_hold=0.
+			u.back_out=0.
+			_dispatch(u,_choose(u,state.returning),state.returning)
+			return
+	if state.returning:
+		if i>=0 and (owner[i]!=side or contested[i]) or i<0 and side in owner:
+			var next:=_choose(u,true)
+			if i!=next:_dispatch(u,next,true)
+		return
+	if u.attack_count-state.first_shot>=LOAD-1 or u.hp<40. and not u.engaged:
+		_dispatch(u,_choose(u,true),true)
+		return
+	if u==posted or u.ally and assisted:
+		var command:String="guard" if u==posted else order
+		if u.order!=command or i>=0:
+			u.order=command
+			u.destination=assignment if u==posted else _marker
+			u.next_move=0.
+			u.route.clear()
+			state.job=-1
+		return
+	if i<0:
+		_dispatch(u,_choose(u,false),false)
+	elif owner[i]==side:
+		if state.hold_until==0.:
+			u.order="guard"
+			state.hold_until=g.time+_random.randf_range(5.,14.)
+		elif g.time>=state.hold_until and not contested[i]:
+			_dispatch(u,_choose(u,false),false)
+	elif u.order!="push":
+		u.order="push"
+		state.hold_until=0.
+
+
+func _control(dt:float):
+	for i in 4:
+		var us:=0
+		var foes:=0
+		for u in g.units:
+			if not u.alive or u.position.distance_squared_to(locations[i])>RADIUS*RADIUS:continue
+			if u.enemy:foes+=1
+			else:us+=1
+		occupied[i]=us
+		contested[i]=us>0 and foes>0
+		if contested[i]:continue
+		var lead:=signi(us-foes)
+		if lead==0:
+			control[i]=move_toward(control[i],owner[i]*CAPTURE,dt*.4)
+		else:
+			control[i]=move_toward(control[i],lead*CAPTURE,dt*(1.+.15*mini(3,us+foes-1)))
+		var previous:int=owner[i]
+		if control[i]*previous<=0.:owner[i]=0
+		if absf(control[i])>=CAPTURE:owner[i]=int(signf(control[i]))
+		owned[i]=owner[i]==1
+		progress[i]=absf(control[i])
+		if previous!=owner[i] and (previous==1 or owner[i]==1):
+			g.event(LETTERS[i]+"  "+NAMES[i]+("   已控制" if owned[i] else "   失守"),1 if owned[i] else 2)
+
+
+func _dock(u) -> int:
+	if u.stagger>0. or u.danger_left>0.:return -1
+	var side:=-1 if u.enemy else 1
+	for i in 4:
+		if owner[i]==side and not contested[i] and u.position.distance_squared_to(locations[i])<=RADIUS*RADIUS:
+			return i
+	return -1
+
+
+func _service(dt:float):
+	var h=g.hero
+	if h.alive:
+		var spot:=_dock(h)
+		if spot!=supply_site:supply_time=0.
+		supply_site=spot
+		if spot>=0 and g.service<=0. and (h.hp<100. or h.damage!="" or g.ammo<PLAYER_LOAD or g.supply<2 or g.smoke_charges<3):
+			supply_time+=dt
+			if supply_time>=REFILL:
+				h.hp=minf(100.,h.hp+22.)
+				h.ready_gear()
+				_refill()
+				supply_time=0.
+				g.event("据点补给完成",1)
+		else:supply_time=0.
+	g.hostile_count=0
+	for u in _crews:
+		if not u.alive:continue
+		if u.enemy:g.hostile_count+=1
+		var state:Crew=_crews[u]
+		var spot:=_dock(u)
+		if state.returning and state.job<0 and u.position.distance_squared_to(u.destination)<900. and u.stagger<=0. and u.danger_left<=0.:
+			spot=4
+		if spot!=state.dock:state.wait=0.
+		state.dock=spot
+		if spot>=0 and (state.returning or u.hp<100. or u.damage!="" or u.attack_count>state.first_shot):
+			state.wait+=dt
+			if state.wait>=REFILL:
+				u.hp=minf(100.,u.hp+22.)
+				u.ready_gear()
+				state.first_shot=u.attack_count
+				state.wait=0.
+				if state.returning and u.hp>=80.:
+					state.returning=false
+					state.job=-1
+					state.orders_at=0.
+					u.order="patrol"
+		if g.time>=state.orders_at:
+			state.orders_at=g.time+_random.randf_range(.49,.92)
+			_decide(u,state)
+
+
+func update(dt):
+	remaining=maxf(0.,float(g.time_limit)-g.time)
+	if remaining<=0.:
+		_timeout()
+		return
+	if not respawns.is_empty():
+		for u in respawns.keys():
+			respawns[u]-=dt
+			if respawns[u]<=0.:_return(u)
+		respawn_left=respawns.get(g.hero,0.)
+	g.zone_range=g.hero.position.distance_to(locations[selected])
+	if support_eta>0.:
+		support_eta=maxf(0.,support_eta-dt)
+		if support_eta<=0.:supply_drop()
+	_control(dt)
+	_service(dt)
+
+
+func _timeout():
+	draw=score[0]==score[1]
+	g.finish_battle(score[0]>score[1],("平局" if draw else "时间到")+"   %d  /  %d"%score)

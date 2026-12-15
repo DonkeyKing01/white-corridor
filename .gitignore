@@ -1,0 +1,40 @@
+# Godot import cache and local editor settings
+/game/.godot/
+/game/.import/
+/game/export_credentials.cfg
+/game/export_presets.cfg.bak
+*.translation
+*.tmp
+# Local builds, engines, captures and sample output
+/engine/
+/build/
+/checks/
+/tools/**/deps/
+/tools/**/*.raw
+/tools/**/*.png
+/tools/**/*.original
+/tools/trailer/
+*.log
+*.err
+*.avi
+*.mp4
+*.zip
+*.exe
+# Environments and secrets
+.env
+.env.*
+!.env.example
+.venv/
+__pycache__/
+*.py[cod]
+*.pem
+*.p12
+*.pfx
+*.key
+*.keystore
+*.jks
+# Editor and OS metadata
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db

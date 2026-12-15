@@ -1,0 +1,118 @@
+extends RefCounted
+# Convex visual proxies live in model space, independent of visible LOD.
+# Each part has a separate transform. These are artistic gameplay volumes.
+const LABEL=["车体","炮塔","行走机构"]
+const OUTCOME=["跳弹","未贯穿","部分贯穿","贯穿"]
+# All profiles share this abstract game bonus, independently of mesh scale.
+enum Face { FRONT, LEFT, RIGHT, REAR, FLAT }
+const FACE_LABEL=["正面","左侧","右侧","背面","顶底面"]
+const SHIELD=[1.20,1.,1.,.80,1.]
+const LOSS=[.85,1.,1.,1.20,1.]
+var body:Array[Plane]=[]
+var top:Array[Plane]=[]
+var tread:Array[Plane]=[]
+var top_center:Vector3
+var body_center:=Vector3(0,.985,0)
+
+static func _add(planes:Array[Plane],normal:Vector3,extent:float):
+	planes.append(Plane(normal.normalized(),extent/normal.length()))
+
+static func _shell(planes:Array[Plane],w:float,h:float,d:float,cut:float,bevel:float):
+	planes.clear()
+	_add(planes,Vector3.UP,h)
+	_add(planes,Vector3.DOWN,h)
+	for side in [-1.,1.]:
+		_add(planes,Vector3(side,0,0),w)
+		_add(planes,Vector3(0,0,side),d)
+		_add(planes,Vector3(0,1,side),d+h-bevel)
+		_add(planes,Vector3(side,1,0),w+h-bevel*.57)
+		_add(planes,Vector3(0,-1,side),d+h-.16)
+		for sign_z in [-1.,1.]:
+			_add(planes,Vector3(side,0,sign_z),d+w-cut)
+
+func _init(id:int):
+	_shell(tread,.268,.506,2.98,.15,.38)
+	if id in preload("res://fleet.gd").FIXED:
+		body_center.y=.875
+		top_center=Vector3(0,.38,-.06)
+		_shell(body,1.32,.525,2.88,.34,.29)
+		_shell(top,1.26,.38,1.49,.39,.16)
+		return
+	if id>=12:id=[9,6,7,6,1,3,1][id-12]
+	if id>6:id-=1
+	_shell(body,1.32,.66,2.88,.34,[.40,.40,.28,.19,.63,.54,.18,.23,.52,.24,.46][id])
+	# Match the widths and rounded corners of the six original rendered meshes.
+	top_center=Vector3(0,.45,[.06,.06,.15,.13,.22,.22,.19,.125,.12,.13,.092][id])
+	_shell(top,[1.095,1.095,1.17,1.23,1.076,1.26,1.158,1.15,.915,.944,.977][id],.45,[1.29,1.29,1.21,1.19,1.24,1.24,1.23,1.19,1.102,1.091,1.126][id],[.54,.54,.40,.37,.60,.63,.40,.22,.44,.29,.55][id],.16)
+
+# Clip both segment endpoints against each halfspace, returning the entry
+# fraction and the actual face normal. A query can begin inside a volume.
+static func _sweep(planes:Array[Plane],a:Vector3,v:Vector3,limit:float):
+	var enter:=0.
+	var leave:=limit
+	var normal:=Vector3.ZERO
+	for pl in planes:
+		var from:=pl.distance_to(a)
+		var rate:=pl.normal.dot(v)
+		if absf(rate)<.0000001:
+			if from>.000001:return null
+			continue
+		var t:float=-from/rate
+		if rate<0.:
+			if t>enter:
+				enter=t
+				normal=pl.normal
+		else:leave=minf(leave,t)
+		if enter>leave:return null
+	if normal==Vector3.ZERO:normal=-v.normalized()
+	return [enter,normal]
+
+func cast(model,a:Vector3,b:Vector3):
+	var hull:Transform3D=model.get_node("RunningGear").global_transform
+	var inv:=hull.affine_inverse()
+	var from:=inv*a
+	var delta:=inv.basis*(b-a)
+	var best=_sweep(body,from-body_center,delta,1.)
+	var limit:float=best[0] if best!=null else 1.
+	var region=0
+	for side in [-1.,1.]:
+		var edge=_sweep(tread,from-Vector3(side*1.316,.554,0),delta,limit)
+		if edge!=null:
+			best=edge
+			limit=edge[0]
+			region=2
+	var tower:Transform3D=model.turret.global_transform
+	var rot_inv:=tower.affine_inverse()
+	var cap=_sweep(top,rot_inv*a-top_center,rot_inv.basis*(b-a),limit)
+	if cap!=null:
+		best=cap
+		region=1
+		inv=rot_inv
+	if best==null:return null
+	var normal:Vector3=(inv.basis.transposed()*best[1]).normalized()
+	# Classify before applying the part's transform. A rotating turret has
+	# its own front. A slope still belongs to the adjoining vertical side.
+	var local_face:Vector3=best[1]
+	var facing=surface_side(local_face,inv.basis*(b-a))
+	return [a.lerp(b,best[0]),normal,region,facing]
+
+static func surface_side(n:Vector3,step:Vector3)->int:
+	var x=absf(n.x)
+	var z=absf(n.z)
+	if maxf(x,z)<.00001:return Face.FLAT
+	# Diagonal chamfers split into two sectors. A perfect tie uses the end cap.
+	var flank=absf(step.x)>absf(step.z)+maxf(absf(step.x),absf(step.z))*.00001 if is_equal_approx(x,z) else x>z
+	if flank:return Face.LEFT if n.x<0. else Face.RIGHT
+	return Face.FRONT if n.z<0. else Face.REAR
+
+
+# Dimensionless game ratings. No historical ammunition or protection tables.
+static func grade(face:Vector3,motion:Vector3,region:int,travel:float,attack:float,guard:float,facing:int=Face.FLAT):
+	var contact=clampf(-motion.normalized().dot(face),0.,1.)
+	if contact<.17:return 0
+	var weight=lerpf(.45,1.,smoothstep(.15,.9,contact))
+	var range_band=lerpf(1.,.84,smoothstep(60.,370.,travel))
+	var rating=attack*weight*range_band/(guard*SHIELD[facing])*[1.,.96,.88][region]
+	if rating<.49:return 1
+	if rating<.88:return 2
+	return 3

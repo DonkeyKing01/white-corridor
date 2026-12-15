@@ -36,7 +36,8 @@ def common():
 def sources():
     yield from common()
     for name in (".gitignore", ".gitattributes", "README.md", "README.zh-CN.md", "game/project.godot",
-                 "game/export_presets.cfg", "tools/Anton-Regular.ttf"):
+                 "game/export_presets.cfg", "tools/Anton-Regular.ttf",
+                 "tools/macos/WhiteCorridor.svg", "tools/macos/START-HERE.txt"):
         yield ROOT / name
     for folder, extensions in (
         ("game", ASSET_TYPES), ("tools", TOOL_TYPES),

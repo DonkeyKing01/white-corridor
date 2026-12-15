@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+<defs>
+<linearGradient id="hull" x1="0" y1="0" x2="0.3" y2="1">
+<stop stop-color="#71847b"/><stop offset="0.55" stop-color="#354d49"/><stop offset="1" stop-color="#0e2329"/>
+</linearGradient>
+<linearGradient id="snow" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#fffcec"/><stop offset="1" stop-color="#dddfca"/></linearGradient>
+</defs>
+<rect x="90" y="95" width="844" height="846" rx="187" fill="#112329"/>
+<rect x="90" y="85" width="844" height="838" rx="187" fill="url(#hull)"/>
+<rect x="112" y="109" width="800" height="792" rx="166" fill="none" stroke="#bbcec4" opacity=".46" stroke-width="7"/>
+<g fill="#efaf48">
+<path d="M233 285l40-65h64l-40 65zm94 0 40-65h64l-40 65zm266 0 40-65h64l-40 65zm94 0 40-65h64l-40 65z"/>
+<path d="M512 155l17 54h58l-47 33 18 54-46-33-46 33 18-54-47-33h58z"/>
+</g>
+<g transform="skewX(-5) translate(50 0)" fill="url(#snow)">
+<path d="M242 344h203l45 45v114l-39 32 39 34v132l-48 45H237l-44-43v-86h98v41h97v-79h-67v-84h67v-64h-97v36h-98v-78z"/>
+<path d="M578 344h204l47 45v128l-194 119v22h194v88H534V590l193-121v-38h-93v47H534v-89z"/>
+</g>
+<path fill="#efaf48" d="M252 797h520l-14 22H238z"/>
+</svg>

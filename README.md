@@ -12,7 +12,8 @@
 <p align="center">
   <a href="#play"><img alt="Version 1.9.0" src="https://img.shields.io/badge/Version-1.9.0-d19736"></a>
   <a href="https://godotengine.org/download/archive/4.5.1-stable/"><img alt="Godot 4.5.1" src="https://img.shields.io/badge/Godot-4.5.1-478CBF?logo=godotengine&logoColor=white"></a>
-  <a href="game/project.godot"><img alt="Windows x64" src="https://img.shields.io/badge/Windows-x64-1667AB"></a>
+  <a href="https://github.com/DonkeyKing01/white-corridor/releases/download/v1.9.0/WhiteCorridor-1.9.zip"><img alt="Windows x64" src="https://img.shields.io/badge/Windows-x64-1667AB"></a>
+  <a href="https://github.com/DonkeyKing01/white-corridor/releases/download/v1.9.0/WhiteCorridor-1.9-macOS-Universal.zip"><img alt="macOS Universal 2" src="https://img.shields.io/badge/macOS-Universal%202-333333"></a>
   <a href="#modes"><img alt="Single-player PvE" src="https://img.shields.io/badge/PvE-Single%20player-527450"></a>
   <a href="docs/说明与史料.md"><img alt="Simplified Chinese interface" src="https://img.shields.io/badge/Interface-zh--CN-525962"></a>
 </p>
@@ -24,7 +25,7 @@
 
 <a href="#footage"><img src="docs/media/hero.jpg" width="880" alt="White Corridor • No. 32 crossing a snowy road at dusk"></a>
 
-*A single-player WWII tank game for Windows. Play offline with a mouse and keyboard. The in-game interface is in Simplified Chinese.*
+*A single-player WWII tank game for Windows and macOS. Play offline with a mouse and keyboard. The in-game interface is in Simplified Chinese.*
 
 </div>
 
@@ -33,7 +34,13 @@
 <a name="play"></a>
 ## Quick start
 
-**Windows x64** · Open **Releases** on the repository page and look for `WhiteCorridor-1.9.zip` under **Assets**. Extract the entire archive and run `WhiteCorridor.exe`. The game can take a few seconds to prepare the first scene.
+**[Windows x64](https://github.com/DonkeyKing01/white-corridor/releases/download/v1.9.0/WhiteCorridor-1.9.zip)** · Extract the entire ZIP and run `WhiteCorridor.exe`. The first scene can take a few seconds to load.
+
+**[macOS Universal 2](https://github.com/DonkeyKing01/white-corridor/releases/download/v1.9.0/WhiteCorridor-1.9-macOS-Universal.zip)** · For Apple silicon and Intel Macs. Extract the ZIP and move `White Corridor.app` to Applications. Some keyboards use Fn + F1 for the controls guide.
+
+The Mac build uses an ad hoc signature and has no Apple Developer ID signature or notarization. [macOS may block the first launch](https://support.apple.com/guide/mac-help/mh40616/mac). Both architectures and the game resources were checked on Windows. Testing on a Mac is pending.
+
+Both builds are also available on [itch.io](https://donkeyking01.itch.io/white-corridor).
 
 **From source** · Open [game/project.godot](game/project.godot) in Godot 4.5.1 Standard. Wait for the import to finish and press **F5**. All runtime assets are included.
 
@@ -113,7 +120,7 @@ These three in-engine scenes join four winter maps. Terrain and missions draw fr
 <a name="build"></a>
 ## Build from source
 
-Install [Godot 4.5.1 Standard](https://godotengine.org/download/archive/4.5.1-stable/) and matching Windows export templates. Run these PowerShell commands from the repository root with the Godot executable on your PATH.
+Install [Godot 4.5.1 Standard](https://godotengine.org/download/archive/4.5.1-stable/) and the matching export templates for your platform. Run these PowerShell commands from the repository root with the Godot executable on your PATH.
 
 ```powershell
 $engine = "godot"
@@ -122,6 +129,14 @@ $engine = "godot"
 New-Item -ItemType Directory -Path build -Force | Out-Null
 & $engine --headless --path game --export-release "Windows Desktop" "../build/WhiteCorridor.exe"
 python tools/package.py
+```
+
+For macOS, replace the last two Windows commands with the following. Set the path to [rcodesign 0.29.0](https://github.com/indygreg/apple-platform-rs/releases/tag/apple-codesign%2F0.29.0) to apply the same ad hoc signing process as the release.
+
+```powershell
+& $engine --headless --path game --export-release "macOS" "../build/WhiteCorridor-macOS.zip"
+python tools/macos/package_mac.py --rcodesign ./rcodesign.exe
+python tools/macos/verify_bundle.py build/WhiteCorridor-1.9-macOS-Universal.zip
 ```
 
 Python 3.9+ packages the export. Run `python tools/package.py --source-only` for a source archive. [Extended build and asset notes in Chinese](docs/BUILD.zh-CN.md) cover rebuilding fonts, terrain and vehicles.

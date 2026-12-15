@@ -12,7 +12,8 @@
 <p align="center">
   <a href="#play"><img alt="Version 1.9.0" src="https://img.shields.io/badge/Version-1.9.0-d19736"></a>
   <a href="https://godotengine.org/download/archive/4.5.1-stable/"><img alt="Godot 4.5.1" src="https://img.shields.io/badge/Godot-4.5.1-478CBF?logo=godotengine&logoColor=white"></a>
-  <a href="game/project.godot"><img alt="Windows x64" src="https://img.shields.io/badge/Windows-x64-1667AB"></a>
+  <a href="https://github.com/DonkeyKing01/white-corridor/releases/download/v1.9.0/WhiteCorridor-1.9.zip"><img alt="Windows x64" src="https://img.shields.io/badge/Windows-x64-1667AB"></a>
+  <a href="https://github.com/DonkeyKing01/white-corridor/releases/download/v1.9.0/WhiteCorridor-1.9-macOS-Universal.zip"><img alt="macOS Universal 2" src="https://img.shields.io/badge/macOS-Universal%202-333333"></a>
   <a href="#modes"><img alt="Single-player PvE" src="https://img.shields.io/badge/PvE-Single%20player-527450"></a>
   <a href="docs/说明与史料.md"><img alt="Simplified Chinese interface" src="https://img.shields.io/badge/Interface-zh--CN-525962"></a>
 </p>
@@ -24,7 +25,7 @@
 
 <a href="#footage"><img src="docs/media/hero.jpg" width="880" alt="白色走廊 · 暮色中的雪地车队"></a>
 
-*一款以二战为背景的单人坦克游戏。Windows 离线运行，简体中文界面，键盘和鼠标操作。*
+*一款以二战为背景的单人坦克游戏。支持 Windows 与 macOS 离线运行，简体中文界面，键盘和鼠标操作。*
 
 </div>
 
@@ -33,7 +34,13 @@
 <a name="play"></a>
 ## 快速开始
 
-**直接玩 Windows x64 版**　进入仓库的 **Releases**，在版本页 **Assets** 中找到 `WhiteCorridor-1.9.zip`。完整解压，双击 `WhiteCorridor.exe`。首次启动需要几秒钟准备场景和着色器。
+**[Windows x64](https://github.com/DonkeyKing01/white-corridor/releases/download/v1.9.0/WhiteCorridor-1.9.zip)**　完整解压 ZIP，双击 `WhiteCorridor.exe`。首次启动时请等待几秒钟，让游戏准备场景和着色器。
+
+**[macOS 通用版](https://github.com/DonkeyKing01/white-corridor/releases/download/v1.9.0/WhiteCorridor-1.9-macOS-Universal.zip)**　适用于 Apple 芯片和 Intel Mac。解压后将 `White Corridor.app` 拖入「应用程序」。部分键盘需按 Fn + F1 查看操作手册。
+
+Mac 版使用临时签名，尚未取得 Apple Developer ID 签名和公证。[macOS 可能拦截首次启动](https://support.apple.com/guide/mac-help/mh40616/mac)。已在 Windows 上检查双架构程序和游戏资源，Mac 实机运行待验证。
+
+两个版本也可从 [itch.io](https://donkeyking01.itch.io/white-corridor) 下载。
 
 **从源码启动**　用 Godot 4.5.1 标准版导入 [game/project.godot](game/project.godot)，等资源导入完成后按 **F5**。仓库已包含运行所需的模型、场景、音效和字体。
 
@@ -113,7 +120,7 @@
 <a name="build"></a>
 ## 源码编译
 
-安装 [Godot 4.5.1 标准版](https://godotengine.org/download/archive/4.5.1-stable/) 和对应的 Windows 导出模板。以下 PowerShell 命令从仓库根目录执行。把 `godot` 加入 PATH 或将第一行改为控制台程序的完整路径。
+安装 [Godot 4.5.1 标准版](https://godotengine.org/download/archive/4.5.1-stable/) 和目标平台对应的导出模板。以下 PowerShell 命令从仓库根目录执行。把 `godot` 加入 PATH 或将第一行改为控制台程序的完整路径。
 
 ```powershell
 $engine = "godot"
@@ -122,6 +129,14 @@ $engine = "godot"
 New-Item -ItemType Directory -Path build -Force | Out-Null
 & $engine --headless --path game --export-release "Windows Desktop" "../build/WhiteCorridor.exe"
 python tools/package.py
+```
+
+上面最后两条命令用于 Windows 版。制作 macOS 版时，用下面三条替换。示例使用 [rcodesign 0.29.0](https://github.com/indygreg/apple-platform-rs/releases/tag/apple-codesign%2F0.29.0) 重新生成临时签名，请按实际安装位置替换路径。
+
+```powershell
+& $engine --headless --path game --export-release "macOS" "../build/WhiteCorridor-macOS.zip"
+python tools/macos/package_mac.py --rcodesign ./rcodesign.exe
+python tools/macos/verify_bundle.py build/WhiteCorridor-1.9-macOS-Universal.zip
 ```
 
 最后一步用 Python 3.9 以上版本打包。单独生成源码包可执行 `python tools/package.py --source-only`。字体、地形和车辆资源的制作方法见[编译与资源重建](docs/BUILD.zh-CN.md)。

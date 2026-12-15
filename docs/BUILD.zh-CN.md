@@ -26,7 +26,7 @@ New-Item -ItemType Directory -Path build -Force | Out-Null
 & $engine --headless --path game --export-release "Windows Desktop" "../build/WhiteCorridor.exe"
 ```
 
-### 可选打包
+### Windows 打包
 
 完成导出后执行 `python tools/package.py`，使用 Python 3.9 或更新版本的标准库即可。脚本在 build 目录生成下列文件。
 
@@ -37,6 +37,22 @@ New-Item -ItemType Directory -Path build -Force | Out-Null
 | SHA256SUMS.txt | 本地导出程序及两个压缩包的 SHA-256 |
 
 仅制作源码包时执行 `python tools/package.py --source-only`。此模式生成独立的 `SHA256SUMS-source.txt`。打包脚本会按文件清单写入内容，并检查压缩包的 CRC。新增资产类型后请同步更新 `tools/package.py`。
+
+### macOS 通用版
+
+安装 Godot 4.5.1 标准版的 macOS 导出模板，完成上面的资源导入，创建 `build` 目录。在 Windows 上选择 `macOS` 预设，输出 ZIP，以保留应用包结构与程序的执行权限。该预设同时包含 arm64 与 x86_64。请将 `tools/macos/WhiteCorridor.svg` 保持在工程上一级的原路径。
+
+本次发行使用 [rcodesign 0.29.0](https://github.com/indygreg/apple-platform-rs/releases/tag/apple-codesign%2F0.29.0) 重新生成临时签名。请将示例中的程序路径改为本机路径。
+
+```powershell
+& $engine --headless --path game --export-release "macOS" "../build/WhiteCorridor-macOS.zip"
+python tools/macos/package_mac.py --rcodesign ./rcodesign.exe
+python tools/macos/verify_bundle.py build/WhiteCorridor-1.9-macOS-Universal.zip
+```
+
+省略 `--rcodesign` 和对应的路径会保留 Godot 的内置签名。打包脚本将应用、文档、第三方声明和启动说明写入 `build/WhiteCorridor-1.9-macOS-Universal.zip`，同时输出同名 `.zip.sha256` 校验文件。
+
+验证脚本检查 ZIP 完整性、执行权限、资源清单、两个 Mach-O 架构和签名哈希。Mac 实机上的首次启动、图形渲染、输入和系统信任检查仍待验证。本次发行采用临时签名，尚未取得 Apple Developer ID 签名和公证。请参阅 [Apple 的应用安全说明](https://support.apple.com/guide/mac-help/mh40616/mac)。
 
 ## 测试和资源重建
 

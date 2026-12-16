@@ -58,7 +58,7 @@ func _observe(game, u) -> void:
 			weight -= 22.
 		if other == wanted:
 			weight -= 310.
-		if other.hp < 33.:
+		if other.hp < .33*other.max_hp:
 			weight -= 9.
 		if u.enemy and weight >= score and other != game.hero:
 			continue
@@ -168,7 +168,7 @@ func _move_goal(game, u) -> Vector3:
 		return post
 	if u.order == "push" and (not u.line or d > 61.) and gap > 15.:
 		return post
-	if u.hp < 34. and u.line and d < 42.:
+	if u.hp < .34*u.max_hp and u.line and d < 42.:
 		return u.position - dir*13. + side*6.
 	if not u.line:
 		if u.order == "hunter" or u.order == "focus":
@@ -246,7 +246,7 @@ func _drive(game, u, dt: float) -> void:
 		turn = .82 * u.compass
 		gas = -.92
 		halt = false
-	elif u.line and u.hp < 34. and u.position.distance_to(u.last_known) < 32. and u.cooldown > 1.2:
+	elif u.line and u.hp < .34*u.max_hp and u.position.distance_to(u.last_known) < 32. and u.cooldown > 1.2:
 		gas = -.88
 		halt = false
 	else:
@@ -325,7 +325,7 @@ func _engage(game, u, dt: float) -> void:
 	if game.skirmish:delay=2.84 if not game.hard else 2.48
 	elif u.ally and u.order == "focus":
 		delay = 2.1
-	if u.suppress > 0. or u.ready_time < delay or u.cooldown > 0. or u.stagger > 0. or u.outside_arc or u.deviation > .04:
+	if u.wear[0]==3 or u.suppress > 0. or u.ready_time < delay or u.cooldown > 0. or u.stagger > 0. or u.outside_arc or u.deviation > .04:
 		return
 	var spread := .52 + d * (.012 if u.enemy or game.skirmish else .011) + absf(rival.speed)*.073 + absf(u.speed)*.085
 	if u.attack_count == 0:
@@ -376,7 +376,7 @@ func step(game, u, dt: float) -> void:
 			u.order in ["guard","hunter"] and u.position.distance_squared_to(_objective(game,u)) < 6.*6.
 	u.active = not idle or u.distance < 185.
 	if not u.active:
-		u.cooldown = maxf(0.,u.cooldown-dt)
+		if u.wear[0]<3:u.cooldown = maxf(0.,u.cooldown-dt)
 		u.stagger = maxf(0.,u.stagger-dt)
 		u.ready_time = 0.
 		u.brain = 0.

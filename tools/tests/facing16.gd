@@ -137,7 +137,7 @@ func integration(g,v):
 	g.hero.model.turret.rotation.y=-PI*.5
 	for part in [0,1]:
 		for face in 5:
-			g.hero.hp=100.
+			g.hero.hp=g.hero.max_hp
 			g.hero.ready_gear()
 			var q=probe(g.hero,part,face)
 			g.impact(g.hero,v,q[0],q,-q[1],128.)

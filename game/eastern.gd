@@ -23,7 +23,13 @@ const ROUTES=[
 	Vector2(141,-113),Vector2(289,-132)],
 	[Vector2(-229,-277),Vector2(-157,-293),Vector2(-47,-271),Vector2(63,-243),Vector2(214,-219)],
 	[Vector2(-107,111),Vector2(-121,35),Vector2(-136,-21),Vector2(-184,-111)],
-	[Vector2(38,-95),Vector2(84,-162),Vector2(63,-243),Vector2(14,-387)]
+	[Vector2(38,-95),Vector2(84,-162),Vector2(63,-243),Vector2(14,-387)],
+	# A grain road across the fields and a second marked ice crossing east
+	# of the main bridge. The original bridge and western ford stay open.
+	[Vector2(-122,380),Vector2(-16,336),Vector2(84,336),Vector2(184,365)],
+	[Vector2(84,336),Vector2(125,219),Vector2(110,110)],
+	[Vector2(179,127),Vector2(141,64),Vector2(141,-65),Vector2(141,-113)],
+	[Vector2(-157,-293),Vector2(-186,-214),Vector2(-184,-111)]
 ]
 
 func river_z(x:float)->float:
@@ -40,6 +46,10 @@ func h(x:float,z:float)->float:
 	var lowland=1.7*sin(z*.016-x*.01)+1.25*cos(z*.026+x*.013)+.4*sin(z*.042-x*.04)
 	var plateau=6.5*(1.-smoothstep(18.,151.,Vector2(x+228.,z-230.).length()))
 	var ridge=3.75*sin(z*.009+x*.007)*cos(x*.017-z*.012)
+	if z>204. and z<490. and absf(x)<192.:
+		# A shallow harvest basin. Keep the rail grade, ice and bridge intact.
+		var basin=(1.-smoothstep(62.,192.,absf(x)))*(1.-smoothstep(63.,142.,absf(z-347.)))
+		ridge=lerpf(ridge,-1.7-lowland*.85,basin)
 	var rail_distance=absf(x-_rail_x(z))
 	var grade=1.-smoothstep(6.,46.,rail_distance)
 	var rolling=lerpf(lowland+ridge+plateau,1.+.46*sin(z*.009),grade)
@@ -396,6 +406,7 @@ func architecture():
 	_bridge()
 	_railway()
 	_station()
+	WINTER_DISTRICTS.new().build(self,1)
 	for row in [
 		# Birch farm and the assembly area.
 		[-55,513,0,0],[-74,517,1,0],[68,498,0,3],[73,514,1,3],

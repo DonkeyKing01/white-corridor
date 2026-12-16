@@ -51,7 +51,7 @@ func run():
 		b.age=3.
 		g.process_shells(.03)
 		g.advance_feedback(.4)
-	assert(g.missiles.is_empty() and g.hits==0 and u.hp==100.)
+	assert(g.missiles.is_empty() and g.hits==0 and u.hp==u.max_hp)
 	marker(at+Vector3.UP*46.,Vector3.UP*4.,true,3.)
 	g.process_shells(.02)
 	assert(f.notice==f.LABELS.air and f.marks._pool.is_empty() and f.spare.size()==1)

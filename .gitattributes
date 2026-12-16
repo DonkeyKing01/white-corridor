@@ -19,6 +19,6 @@
 *.ps1 text eol=lf
 legal/*.txt -whitespace
 
-# Godot embeds source text in the export. Preserve the exact 1.9 release bytes.
+# Godot embeds source text in the export. Preserve the exact release bytes.
 game/**/*.gd -text diff
 game/**/*.gdshader -text diff

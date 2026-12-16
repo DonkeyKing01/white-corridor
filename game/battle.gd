@@ -9,6 +9,12 @@ var enemy_side=1
 var budget=1
 var roster_seed=1945
 var free_profile=-1
+var friendly_fire=false
+var fun_pool=false
+var manual_enabled=false
+var manual_unlimited=false
+var manual_own:Array[int]=[]
+var manual_enemy:Array[int]=[]
 var paint=0
 var rival_paint=0
 var time_limit=300
@@ -19,9 +25,22 @@ var roster_enemy:Array[int]=[]
 const MAPS=["山谷会战","维斯瓦河畔","暮色林场","双岭隘口","北非 · 沙海驿站","太平洋 · 椰林湾","诺曼底 · 树篱乡"]
 const LANDSCAPE=["雪谷与锯木场","冰河与铁路","林场与山路","山脊与隘口","沙石坡与铁路驿站","珊瑚海滩与热带密林","苹果园与树篱小径"]
 const THEATERS=["阿登山地","维斯瓦河","暮色林场","双岭隘口","埃及西部沙漠","关岛西海岸","法国西北部"]
+func legal_team(team:Array,nation:int)->bool:
+	if team.is_empty() or team.size()>FleetData.MAX_TEAM:return false
+	var pool=FleetData.pool(nation,fun_pool)
+	for id in team:
+		if id not in pool:return false
+	return manual_unlimited or FleetData.spent(team)<=FleetData.FUNDS[budget]
+
 func draft():
-	roster_own=FleetData.roster(own_side,budget,roster_seed,free_profile)
-	roster_enemy=FleetData.roster(enemy_side,budget,roster_seed^0x6dbcd72a)
+	var custom=not campaign and mode!="chapter"
+	if custom and manual_enabled and legal_team(manual_own,own_side) and legal_team(manual_enemy,enemy_side):
+		roster_own.assign(manual_own)
+		roster_enemy.assign(manual_enemy)
+		return
+	var fun=custom and fun_pool
+	roster_own=FleetData.roster(own_side,budget,roster_seed,free_profile,fun)
+	roster_enemy=FleetData.roster(enemy_side,budget,roster_seed^0x6dbcd72a,-1,fun)
 var chosen=0
 var east=false
 var east_loaded=false
@@ -50,6 +69,8 @@ func zone_label(zone:int,facing:int,profile:int=-1)->String:
 	return ("战斗室" if zone==1 and profile in FleetData.FIXED else ZONE_NAMES[zone])+side
 
 func impairment(u,zone):
+	if u.wear[zone]==3:
+		return ["装填失效","瞄准失效","左履带失效","右履带失效"][zone]+"  %.1f s"%u.recover_left[zone]
 	if zone==0:return "装填时间 +%d%%"%roundi((u.cycle_scale()-1.)*100.)
 	if zone==1:return ("摆动速度 −%d%%" if u.fixed else "炮塔转速 −%d%%")%roundi((1.-u.slew_scale())*100.)
 	var pull="左偏" if u.wear[2]>u.wear[3] else ("右偏" if u.wear[3]>u.wear[2] else "双侧受损")
@@ -154,6 +175,9 @@ const ATTACKS=[
 ]
 const CALLS=["北面林道发现两辆敌车。守住教堂路口！","东西两侧出现车队，保持联络。","南侧公路和东北方向均有动静。","最后一波，村口三面都有敌车！"]
 var wreck_cells=[]
+var _nav_pockets:Dictionary[Vector2i,bool]={}
+const NAV_SIDES=[Vector2i.UP,Vector2i.RIGHT,Vector2i.DOWN,Vector2i.LEFT]
+const POCKET_LIMIT=32
 var no_contact=0.
 var scanning=false
 var saved_view=Vector2.ZERO
@@ -188,6 +212,7 @@ func index_world():
 	nearby.clear()
 	nav_heights.clear()
 	wreck_cells.clear()
+	_nav_pockets.clear()
 	grid.cell_size=Vector2(3.,3.)
 	grid.diagonal_mode=AStarGrid2D.DIAGONAL_MODE_ONLY_IF_NO_OBSTACLES
 	grid.update()
@@ -240,20 +265,26 @@ func field_changed():pass
 func nearby_blocks(p):
 	return nearby.get(Vector2i(floori(p.x/18.),floori(p.z/18.)),[])
 
-func open_cell(p):
+func open_cell(p,allow_pocket:=false):
 	if arena_loaded==5:p.x=maxf(p.x,field.shore(clampf(p.z,-614.,614.))+10.)
 	var cell=Vector2i(roundi(p.x/3.),roundi(p.z/3.)).clamp(grid.region.position+Vector2i.ONE,grid.region.end-Vector2i(2,2))
-	if not grid.is_point_solid(cell):return cell
+	if not grid.is_point_solid(cell) and (allow_pocket or not _nav_pockets.has(cell)):return cell
 	for i in range(1,7):
 		for j in range(-i,i+1):
 			for k in range(-i,i+1):
+				if absi(j)<i and absi(k)<i:continue
 				var q=cell+Vector2i(j,k)
-				if grid.is_in_boundsv(q) and not grid.is_point_solid(q):return q
+				if grid.is_in_boundsv(q) and not grid.is_point_solid(q) and (allow_pocket or not _nav_pockets.has(q)):return q
 	return cell
 
 func path(a,b):
 	var result=PackedVector3Array()
-	var points=grid.get_point_path(open_cell(a),open_cell(b),true)
+	# Keep units already inside a pocket on their own side of the obstacle.
+	var start:Vector2i=open_cell(a,true)
+	var inside:=_nav_pockets.has(start)
+	var goal:Vector2i=open_cell(b,inside)
+	if grid.is_point_solid(goal) or (not inside and _nav_pockets.has(goal)):return result
+	var points=grid.get_point_path(start,goal,true)
 	result.resize(points.size())
 	for i in points.size():
 		var p:Vector2=points[i]
@@ -276,7 +307,32 @@ func spawn(p,yaw,foe,id,group,special=-1):
 	units.append(u)
 	return u
 
+# The static maps have one walkable component. A wreck can seal a small
+# pocket next to any newly blocked tile. Check just those neighbors once,
+# so a path to that pocket doesn't scan the entire grid on every retry.
+# Diagonal movement requires both adjacent cardinal cells to be clear.
+func _find_nav_pockets(first:int):
+	var checked:Dictionary[Vector2i,bool]={}
+	for i in range(first,wreck_cells.size()):
+		for side in NAV_SIDES:
+			var root:Vector2i=wreck_cells[i]+side
+			if checked.has(root) or not grid.is_in_boundsv(root) or grid.is_point_solid(root):continue
+			var cells:Array[Vector2i]=[root]
+			var seen:Dictionary[Vector2i,bool]={root:true}
+			var head:=0
+			while head<cells.size() and cells.size()<=POCKET_LIMIT:
+				var cell:=cells[head]
+				head+=1
+				for delta in NAV_SIDES:
+					var next:Vector2i=cell+delta
+					if seen.has(next) or not grid.is_in_boundsv(next) or grid.is_point_solid(next):continue
+					seen[next]=true
+					cells.append(next)
+			checked.merge(seen)
+			if head==cells.size():_nav_pockets.merge(seen)
+
 func wreck_obstacle(u):
+	var first:=wreck_cells.size()
 	var center=Vector2i(roundi(u.position.x/3.),roundi(u.position.z/3.))
 	for dx in range(-2,3):
 		for dz in range(-2,3):
@@ -287,6 +343,7 @@ func wreck_obstacle(u):
 			if p.distance_squared_to(closest)<10.24:
 				grid.set_point_solid(k)
 				wreck_cells.append(k)
+	if wreck_cells.size()>first:_find_nav_pockets(first)
 	for other in units:
 		if other.enemy and other.alive:other.next_move=0.
 
@@ -328,6 +385,7 @@ func prepare(title=false):
 	priority_target=null
 	for cell in wreck_cells:grid.set_point_solid(cell,false)
 	wreck_cells.clear()
+	_nav_pockets.clear()
 	no_contact=0.
 	field.restore_fences()
 	for u in units:u.queue_free()
@@ -464,22 +522,24 @@ func try_move(u,p):
 	p.x=clampf(p.x,-limits.x,limits.x)
 	p.z=clampf(p.z,-limits.y,limits.y)
 	var dir=u.forward()
+	var radius=1.53*u.hull_width
+	var reach=1.42*u.hull_length
 	for box1 in nearby_blocks(p):
-		if absf(p.x-box1.position.x)>box1.size.x+3.3 or absf(p.z-box1.position.z)>box1.size.z+3.3:continue
+		if absf(p.x-box1.position.x)>box1.size.x+reach+radius+.32 or absf(p.z-box1.position.z)>box1.size.z+reach+radius+.32:continue
 		var x=box1.position.x
 		var z=box1.position.z
 		for s in [1.,0.,-1.]:
-			var q=p+dir*s*1.42
+			var q=p+dir*s*reach
 			var off=Vector3(q.x-clampf(q.x,x,x+box1.size.x),0,q.z-clampf(q.z,z,z+box1.size.z))
-			if off.length_squared()<2.34:
-				p+=off.normalized()*(1.53-off.length())
+			if off.length_squared()<radius*radius:
+				p+=off.normalized()*(radius-off.length())
 	for v in units:
-		if v==u or p.distance_squared_to(v.position)>45.:continue
+		if v==u or p.distance_squared_to(v.position)>72.:continue
 		for a in [1.,-1.]:
 			for b in [1.,-1.]:
-				var d=p+dir*a*1.26-v.position-v.forward()*b*1.26
+				var d=p+dir*a*(1.26*u.hull_length)-v.position-v.forward()*b*(1.26*v.hull_length)
 				d.y=0.
-				var gap=3.17 if v.alive else 2.85
+				var gap=(3.17 if v.alive else 2.85)*.5*(u.hull_width+v.hull_width)
 				if d.length()<gap:p+=d.normalized()*(gap-d.length())
 	if arena_loaded==5:p.x=maxf(p.x,field.shore(p.z)+5.2)
 	return p
@@ -538,10 +598,10 @@ func change_zoom(level):
 
 func camera_origin():
 	var p=hero.position
-	if zoom>0:return p+Vector3.UP*(2.02 if hero.fixed else 2.46)+Vector3.FORWARD.rotated(Vector3.UP,aim_yaw)*.56
-	var pivot=p+Vector3.UP*2.6
-	var height=2.09-clampf((aim_el+.04)*6.,-2.4,2.43)
-	var desired=pivot+Vector3.BACK.rotated(Vector3.UP,aim_yaw)*9.25+Vector3.UP*height
+	if zoom>0:return p+Vector3.UP*(2.02 if hero.fixed else 2.46*hero.framing)+Vector3.FORWARD.rotated(Vector3.UP,aim_yaw)*.56
+	var pivot=p+Vector3.UP*2.6*hero.framing
+	var height=2.09*hero.framing-clampf((aim_el+.04)*6.,-2.4,2.43)
+	var desired=pivot+Vector3.BACK.rotated(Vector3.UP,aim_yaw)*9.25*hero.framing+Vector3.UP*height
 	for box1 in nearby_blocks(p):
 		var h=box1.grow(.36).intersects_segment(pivot,desired)
 		if h!=null:desired=h.lerp(pivot,.08)
@@ -607,7 +667,7 @@ func shoot(u,dir):
 
 func fire_player():
 	if not hero.alive or hero.outside_arc:return
-	if hero.cooldown>0. or service>0. or hero.suppress>0.:return
+	if hero.wear[0]==3 or hero.cooldown>0. or service>0. or hero.suppress>0.:return
 	if ammo<=0:
 		event("弹药耗尽",2)
 		return
@@ -647,7 +707,7 @@ func process_shells(dt):
 # Keep the roll independent of graphics quality, the audio mix and camera FPS.
 func risk_roll(u):
 	var rng=RandomNumberGenerator.new()
-	rng.seed=run_seed+u.code*563+u.trauma*947+(101 if u.enemy else 0)
+	rng.seed=run_seed+u.code*563+u.trauma*947
 	return rng.randf()
 
 func start_alarm(u,source,credited):
@@ -705,7 +765,8 @@ func advance_feedback(dt):
 
 func impact(victim,source,p,surface_hit,motion,travel,credited=null):
 	if not victim.alive:return
-	if large and victim.enemy==source.enemy:
+	var friendly=large and victim.enemy==source.enemy
+	if friendly and not (skirmish and not campaign and friendly_fire):
 		if is_same(source,hero):event("友军遮挡",2)
 		fx.contact(p,surface_hit[1],motion,1)
 		sound.contact(1,p.distance_to(hero.position),pan(p),false)
@@ -720,16 +781,14 @@ func impact(victim,source,p,surface_hit,motion,travel,credited=null):
 	var special=false
 	var effect=""
 	if credited==null:credited=source==hero
+	if friendly:credited=false
 	victim.bump(motion,result)
 	victim.model.mark_contact(p,surface_hit[1],region,result)
 	fx.contact(p,surface_hit[1],motion,result)
 	sound.contact(result,p.distance_to(hero.position),pan(p),victim==hero)
 	if not deflected:
-		var base=61. if victim.enemy else (27. if not hard else 30.)
-		if source.ally:base=39.
-		if skirmish:base=42. if source!=hero else 52.
-		elif large and not victim.enemy:base*=.82 if not hard else .96
-		dmg=base*FleetData.HIT[source.profile]/FleetData.GUARD[victim.profile]**.66
+		# Combat outcomes use the same profile data in all modes and roles.
+		dmg=FleetData.BASE_DAMAGE*FleetData.HIT[source.profile]/FleetData.GUARD[victim.profile]**.66
 		dmg*=Contact.LOSS[facing]
 		dmg*=.61 if result==2 else 1.
 		if region==2:dmg*=.81
@@ -739,16 +798,14 @@ func impact(victim,source,p,surface_hit,motion,travel,credited=null):
 		victim.blink=.36
 		victim.trauma+=1
 		var prev=victim.cycle_scale()
-		victim.add_wear(zone,result-1)
-		var factor=victim.cycle_scale()/prev
-		if victim.cooldown>0.:
-			victim.cooldown*=factor
-			if victim==hero:max_reload*=factor
+		var loss=(36.+19.*FleetData.HIT[source.profile])*(.68 if result==2 else 1.)
+		victim.part_hit(zone,roundf(loss*sqrt(Contact.LOSS[facing])))
+		if victim==hero and victim.cooldown>0.:max_reload*=victim.cycle_scale()/prev
 		effect=impairment(victim,zone)
 		if victim.hp<=0.:
 			special=victim.danger_left>0. or risk_roll(victim)<.37
 			effect="弹药殉爆" if special else "击毁"
-		elif victim.hp<=36. and not victim.danger_handled and risk_roll(victim)<.42:
+		elif victim.hp<=victim.max_hp*.36 and not victim.danger_handled and risk_roll(victim)<.42:
 			start_alarm(victim,source,credited)
 		if victim.hp>0. and victim.danger_left>0.:effect="起火  /  殉爆危险"
 	victim.active=true
@@ -762,8 +819,10 @@ func impact(victim,source,p,surface_hit,motion,travel,credited=null):
 		flight.side_pulse=hit_sway
 		if not deflected:service=0.
 		hit_dir=atan2(motion.x,motion.z)
-		event(Contact.OUTCOME[result]+"   /   "+zone_label(zone,facing,victim.profile)+("   −%d"%roundi(dmg) if dmg>0. else ""),1 if deflected else 2)
+		event(("友军误伤   /   " if friendly else "")+Contact.OUTCOME[result]+"   /   "+zone_label(zone,facing,victim.profile)+("   −%d"%roundi(dmg) if dmg>0. else ""),1 if deflected else 2)
 	else:
+		if friendly and source==hero:
+			event("误中友军  ·  "+FleetData.CODE[victim.profile]+"   /   "+Contact.OUTCOME[result]+("  −%d"%roundi(dmg) if dmg>0. else ""),2,2.8)
 		if credited:
 			hits+=1
 			hit_tally[result]+=1
@@ -839,16 +898,15 @@ func smoke():
 	event("烟幕展开   /   12 s")
 
 func maintain(dt,held):
-	if held and supply>0 and (hero.hp<100. or hero.damage!="") and absf(hero.speed)<.36 and under_fire<=0. and hero.danger_left<=0.:
+	if held and supply>0 and (hero.hp<hero.max_hp or hero.damage!="") and absf(hero.speed)<.36 and under_fire<=0. and hero.danger_left<=0.:
 		service+=dt
 		if service>=6.:
 			service=0.
 			supply-=1
-			hero.hp=minf(100.,hero.hp+43.)
+			hero.heal(.43)
 			var scale_before=hero.cycle_scale()
 			hero.ready_gear()
 			if hero.cooldown>0.:
-				hero.cooldown/=scale_before
 				max_reload/=scale_before
 			event("抢修完成",1)
 			sound.play("load",1.,.73)
@@ -900,7 +958,7 @@ func guard(dt):
 		ammo+=6
 		smoke_charges+=1
 		supply=mini(2,supply+1)
-		if not hard:hero.hp=minf(100.,hero.hp+20.)
+		if not hard:hero.heal(.20)
 		message("本轮结束。已送达弹药和烟幕，抓紧时间抢修。",5.)
 	intermission-=dt
 	if intermission<=0.:send_wave()
@@ -941,7 +999,7 @@ func objectives(dt):
 				message("岔路已控制。向教堂推进，敌车在街口活动。" if stage==1 else "村庄已肃清。北边林口有友军等候接应。",6.)
 				if not hard:
 					ammo+=6
-					hero.hp=minf(100.,hero.hp+13.)
+					hero.heal(.13)
 					reached_checkpoint()
 				zone_range=distance_to_order()
 				sound.play("load",1.,1.3)
@@ -988,6 +1046,7 @@ func simulation(dt,gas,steer,brake,trigger,repair,emergency=false):
 		c.t-=dt
 		if c.t<0:clouds.erase(c)
 	if hero.alive:
+		hero.recover_parts(dt)
 		hero.tick(dt,gas,steer,brake,self)
 		maintain(dt,repair)
 		aim_camera(dt)
@@ -996,13 +1055,14 @@ func simulation(dt,gas,steer,brake,trigger,repair,emergency=false):
 		camera.look_at(hero.position+Vector3.UP*1.2)
 		camera.fov=51.
 	if hero.alive and trigger and not scanning:
-		if not trigger_held and (hero.cooldown>.15 or service>0. or hero.suppress>0. or ammo<=0 or hero.outside_arc):
+		if not trigger_held and (hero.wear[0]==3 or hero.cooldown>.15 or service>0. or hero.suppress>0. or ammo<=0 or hero.outside_arc):
 			flight.click_pulse=.27
 			sound.dry_click()
 		fire_player()
 	trigger_held=trigger
 	for u in units:
 		if not u.alive or u==hero:continue
+		u.recover_parts(dt)
 		if large:ops.ai.step(self,u,dt)
 		elif u.enemy:u.think(self,dt)
 	process_shells(dt)

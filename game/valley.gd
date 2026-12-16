@@ -4,12 +4,13 @@ extends "res://field.gd"
 const LIMITS = Vector2(480,620)
 const ROAD_SIZE = Vector2i(2304,2816)
 const ROAD_SCALE = 2.
+const WINTER_DISTRICTS=preload("res://winter_layout20.gd")
 const CENTRES = [
 	Vector2(0,510),Vector2(-250,210),Vector2(245,135),Vector2(0,-100),Vector2(0,-465)
 ]
 const NETWORK = [
 	[Vector2(-25,700),Vector2(0,569),Vector2(0,510),Vector2(2,444),
-	Vector2(19,385),Vector2(11,294),Vector2(-13,210),Vector2(-12,170),
+	Vector2(19,385),Vector2(18,353),Vector2(18,265),Vector2(-13,210),Vector2(-12,170),
 	Vector2(4,62),Vector2(0,-53),Vector2(0,-100),Vector2(-8,-197),
 	Vector2(8,-276),Vector2(12,-347),Vector2(0,-426),Vector2(0,-465),
 	Vector2(0,-518),Vector2(-16,-588),Vector2(-19,-700)],
@@ -27,7 +28,12 @@ const NETWORK = [
 	[Vector2(-300,-129),Vector2(-168,-107),Vector2(-74,-111),Vector2(0,-100),
 	Vector2(80,-102),Vector2(178,-122),Vector2(307,-115)],
 	[Vector2(-213,-329),Vector2(-104,-307),Vector2(8,-276),
-	Vector2(91,-279),Vector2(190,-308)]
+	Vector2(91,-279),Vector2(190,-308)],
+	# Twin streets around the market, with a western exit to the lumber yard.
+	[Vector2(-109,382),Vector2(-54,353),Vector2(18,353),Vector2(92,353),Vector2(162,331)],
+	[Vector2(-54,353),Vector2(-54,265),Vector2(-132,177)],
+	[Vector2(-204,296),Vector2(-134,265),Vector2(-54,265),Vector2(18,265),Vector2(112,265),Vector2(207,267)],
+	[Vector2(-230,155),Vector2(-197,58),Vector2(-208,-21),Vector2(-168,-107),Vector2(-104,-307)]
 ]
 var roads=NETWORK
 var hubs=CENTRES
@@ -73,6 +79,10 @@ func h(x:float,z:float)->float:
 	var floor_y=1.54*sin(x*.017+z*.009)+1.77*cos(z*.016)+.71*sin(x*.034-z*.021)
 	var roll=2.5*sin(x*.0095+z*.004)*cos(z*.014)-1.91*sin(z*.0078-x*.017)
 	var drift=.108*sin(x*.084)*cos(z*.063)+.205*sin(z*.051+x*.046)
+	if z>183. and z<430. and absf(x)<178.:
+		# The village sits on a low shelf between the winding farm roads.
+		var shelf=(1.-smoothstep(71.,178.,absf(x)))*(1.-smoothstep(46.,121.,absf(z-308.)))
+		roll=lerpf(roll,2.3-floor_y,shelf)
 	var rise=0.
 	if ridge>0.:
 		rise=ridge*(16.+5.6*sin(x*.023-z*.014)+4.8*cos(x*.037+z*.029))
@@ -165,7 +175,13 @@ func _reserve(p:Vector2,size:Vector2,top:float,padding=1.35)->bool:
 	for item in _lots:
 		if q.grow(padding).intersects(item):return false
 	_lots.append(q)
-	var margins=q.grow(3.5)
+	_clear_lot(q.grow(3.5))
+	if top>0.:block(p.x,p.y,size.x,size.y,top)
+	return true
+
+# Key open ground as well as buildings into the vegetation lookup. This does
+# not add a collision rectangle or change any of the navigation data.
+func _clear_lot(margins:Rect2):
 	var a=_lotkey(margins.position)
 	var b=_lotkey(margins.end)
 	for j in range(a.y,b.y+1):
@@ -173,8 +189,6 @@ func _reserve(p:Vector2,size:Vector2,top:float,padding=1.35)->bool:
 			var k=Vector2i(i,j)
 			if not _spaces.has(k):_spaces[k]=[]
 			_spaces[k].append(margins)
-	if top>0.:block(p.x,p.y,size.x,size.y,top)
-	return true
 
 func _place_house(x:float,z:float,kind:int,turn:int)->bool:
 	var p=Vector2(x,z)
@@ -297,6 +311,7 @@ func architecture():
 	_prefabs()
 	village=preload("res://village.gd").new()
 	add_child(village)
+	WINTER_DISTRICTS.new().build(self,0)
 	for row in [
 		# Rear camp
 		[-46,522,1,1],[-63,538,0,1],[53,528,1,3],[53,546,0,3],

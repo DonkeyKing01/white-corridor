@@ -1,4 +1,4 @@
-白色走廊 1.9.0    /    WHITE CORRIDOR
+白色走廊 2.0.0    /    WHITE CORRIDOR
 macOS · Universal 2 · Apple Silicon + Intel x86_64
 
 解压 ZIP，将 White Corridor.app 拖入「应用程序」，双击运行。
@@ -23,5 +23,5 @@ resources were checked on Windows. Runtime testing on a Mac is still pending.
 Apple support
 https://support.apple.com/guide/mac-help/mh40616/mac
 
-Release page
-https://github.com/DonkeyKing01/white-corridor/releases/tag/v1.9.0
+Project
+https://github.com/DonkeyKing01/white-corridor

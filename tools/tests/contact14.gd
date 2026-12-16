@@ -95,7 +95,7 @@ func run():
 		if g.missiles.is_empty():break
 		g.process_shells(1./60.)
 	assert(g.missiles.is_empty() and g.hits==1 and g.report_timer>0. and g.hit_tally[g.report.grade]==1)
-	assert(g.report.type==3 and rear.hp==100.)
+	assert(g.report.type==3 and rear.hp==rear.max_hp)
 	print("PASS nearest contact, occlusion, projectile, report ",g.report)
 	if DisplayServer.get_name()!="headless":
 		g.ui.queue_redraw()

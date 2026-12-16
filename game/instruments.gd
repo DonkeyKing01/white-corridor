@@ -50,6 +50,8 @@ func paint_map(brush):
 				var half=hedge.size*.5
 				brush.draw_line(map_to(v.x-half.x,v.y-half.y),map_to(v.x+half.x,v.y+half.y),Color("#617852"),2.5,true)
 		if game.arena_loaded==4:
+			for rock in game.field.outcrops:
+				brush.draw_rect(Rect2(map_to(rock.position.x,rock.position.y),rock.size*map_scale),Color("#a5754a"))
 			for x in range(-510,510,12):
 				var pt=map_to(x,game.field.rail_z(x))
 				brush.draw_line(pt,pt+Vector2(7.,.714),Color("#684832"),1.7)
@@ -100,20 +102,18 @@ func paint_map(brush):
 	origin=temp
 
 func battle():
-	if game.hide_ui and not game.show_map:return
 	var hero=game.hero
-	if game.large and game.show_map:
+	if game.hide_ui and not game.show_map and hero.alive:return
+	if game.large and game.show_map and hero.alive:
 		big_map()
 		if hero.danger_left>0.:alarm(hero)
 		return
-	if game.skirmish and not hero.alive:
+	if not hero.alive:
+		if not game.skirmish:return
 		fade("down",0,0,W,216,.8)
 		fade("up",0,H-226,W,226,.9)
 		arena_order()
-		panel(C.x-237,C.y-49,474,123,Color(DEEP,.86))
-		panel(C.x-237,C.y-49,474,3,RUST)
-		text_at("座车被毁    /    %.1f 秒后复活"%game.ops.respawn_left,C.x,C.y+3,25,PAPER,BOLD,1)
-		text_at("从安全的己方据点或基地重新出发",C.x,C.y+44,19,DULL,REG,1)
+		preload("res://respawn20.gd").draw(self,game)
 		return
 	if game.zoom>0:optic()
 	else:
@@ -154,7 +154,7 @@ func battle():
 	if hero.danger_left>0. and not game.show_map:alarm(hero)
 	if game.feedback_time>0.:
 		var clr=[PAPER,GOLD,RUST][game.severity]
-		text_at(game.feedback,C.x,H-62 if quiet else C.y+105,19 if quiet else 22,clr,BOLD,1,6)
+		text_at(game.feedback,C.x,(H-29 if game.campaign else H-62) if quiet else C.y+105,19 if quiet else 22,clr,BOLD,1,6)
 	if game.service>0:
 		text_at("抢修中   %.1f s"%(6.-game.service),C.x,H-197,19,GOLD,BOLD,1,5)
 		panel(C.x-94,H-181,188,5,shield)
@@ -197,8 +197,8 @@ func hit_card():
 	if accent>0.:panel(x-9,y-30,305*accent,2,Color(col,accent))
 	var nameplate=game.Contact.OUTCOME[stamp.grade]+"  /  "+game.zone_label(stamp.zone,stamp.facing,stamp.type)
 	text_at(nameplate,x+4,y,19,Color(col,alpha),BOLD)
-	text_at(Fleet.CODE[stamp.type]+"   "+str(stamp.distance)+" m",x+4,y+30,17,Color(PAPER,alpha),mono)
-	if stamp.loss>0:text_at("−%d"%stamp.loss,x+197,y+30,17,Color(GOLD,alpha),BOLD,2)
+	text_at(Fleet.CODE[stamp.type]+"   "+str(stamp.distance)+" m",x+4,y+30,16,Color(PAPER,alpha),REG)
+	if stamp.loss>0:text_at("−%d"%stamp.loss,x+219,y+30,17,Color(GOLD,alpha),BOLD,2)
 	if tall:text_at(stamp.effect,x+4,y+62,16,Color(RUST if stamp.down else GOLD,alpha),BOLD)
 	var center=Vector2(x+250,y+span*.5-29)
 	draw_set_transform(center)
@@ -268,73 +268,126 @@ func order():
 	text_at(timer_label(game.time),W-39,57,26,PAPER,mono,2,4)
 	text_at("老兵   /   32" if game.hard else "标准   /   32",W-40,86,16,DULL,REG,2,3)
 
-func status():
-	var u=game.hero
-	var b=Vector2(106,H-96)
-	var health_color=RUST if u.hp<38. else (GOLD if u.hp<70. else PAPER)
-	draw_circle(b,66,Color(DEEP,.58),true,-1.,true)
-	draw_arc(b,61.,PI*.7,PI*2.3,66,Color(PAPER,.32),5.,true)
-	draw_arc(b,61.,PI*.7,PI*.7+PI*1.6*u.hp*.01,66,health_color,5.,true)
+func hull_dial(u,fraction,health_color):
+	var b=Vector2(102,H-150)
+	draw_circle(b,56,Color(DEEP,.58),true,-1.,true)
+	draw_arc(b,52.,PI*.7,PI*2.3,66,Color(PAPER,.26),4.,true)
+	draw_arc(b,52.,PI*.7,PI*.7+PI*1.6*fraction,66,health_color,4.,true)
 	draw_set_transform(b,game.aim_yaw-u.yaw)
-	var colors=[]
-	var labels=PackedStringArray()
-	for i in 4:
-		colors.append(RUST if u.wear[i]==3 else (GOLD if u.wear[i]>0 else (Color(PAPER,.68) if i==0 else PAPER)))
-		if u.wear[i]>0 and i<2:labels.append(["装填耗时 +","摆动速度 −" if u.fixed else "炮塔转速 −"][i]+str(16*u.wear[i])+"%")
-	if u.wear[2]+u.wear[3]>0:
-		labels.append(("左偏" if u.wear[2]>u.wear[3] else ("右偏" if u.wear[3]>u.wear[2] else "双履带"))+" 车速 −%d%%"%roundi(100.*(1.-u.grip_scale())))
-	panel(-13,-23,26,46,colors[0])
+	panel(-13,-23,26,46,Color(PART_TINT[u.wear[0]],.76))
 	for s in [-1,1]:
-		panel(s*16.-3.5,-26,7,52,colors[2 if s<0 else 3])
+		panel(s*16.-3.5,-26,7,52,PART_TINT[u.wear[2 if s<0 else 3]])
 		for i in 7:panel(s*16.-3.,-23+i*7.,6,1.4,Color(INK,.75))
+	var upper=PART_TINT[u.wear[1]]
 	if u.fixed:
 		panel(-12,-19,24,27,INK)
-		panel(-10,-17,20,23,colors[1])
+		panel(-10,-17,20,23,upper)
 		draw_set_transform(b+Vector2.UP.rotated(game.aim_yaw-u.yaw)*14.,game.aim_yaw-u.azimuth)
-		panel(-2,-30,4,32,colors[1])
+		panel(-2,-30,4,32,upper)
 	else:
 		draw_set_transform(b,game.aim_yaw-u.azimuth)
 		draw_circle(Vector2.ZERO,13.,INK,true,-1.,true)
-		draw_circle(Vector2.ZERO,10.,colors[1],true,-1.,true)
-		panel(-2,-44,4,38,colors[1])
+		draw_circle(Vector2.ZERO,10.,upper,true,-1.,true)
+		panel(-2,-44,4,38,upper)
 	draw_set_transform(Vector2.ZERO)
-	text_at(str(ceili(u.hp))+"%",b.x,b.y+56,17,health_color,mono,1)
-	var status_text="车组正常" if labels.is_empty() else "  ·  ".join(labels)
-	if labels.size()>1:
-		var top=H-150-(labels.size()-1)*25.
-		panel(185,top-23,206,40+25*labels.size(),Color(DEEP,.63))
-		text_at(u.Fleet.CODE[u.profile],197,top,17,PAPER,BOLD,0,3)
-		for i in labels.size():text_at(labels[i],197,top+27+i*25,17,GOLD,BOLD,0,3)
-	else:text_at(u.Fleet.CODE[u.profile]+"   /   "+status_text,197,H-124,18,PAPER if labels.is_empty() else GOLD,BOLD,0,4)
-	text_at("%02d"%roundi(absf(u.speed)*3.6),196,H-71,48,PAPER,DISPLAY,0,3)
-	text_at(("R  " if u.speed<-.1 else "")+"KM/H",258,H-75,18,DULL,mono,0,3)
+	text_at("%02d"%roundi(absf(u.speed)*3.6),b.x,H-62,40,PAPER,DISPLAY,1)
+	text_at(("R  " if u.speed<-.1 else "")+"KM/H",b.x,H-42,16,DULL,mono,1)
+
+func damage_note(u,compact):
+	var labels=PackedStringArray()
+	if u.wear[0]>0:
+		labels.append("装填锁定" if u.wear[0]==3 else "装填耗时+%d%%"%roundi(100.*(u.cycle_scale()-1.)))
+	if u.wear[1]>0:
+		labels.append("瞄准锁定" if u.wear[1]==3 else ("摆速" if u.fixed else "转速")+"−%d%%"%roundi(100.*(1.-u.slew_scale())))
+	if u.wear[2]+u.wear[3]>0:
+		var drift="" if compact or u.wear[2]==u.wear[3] else ("  左偏" if u.wear[2]>u.wear[3] else "  右偏")
+		labels.append("车辆停驶" if u.grip_scale()==0. else "车速−%d%%"%roundi(100.*(1.-u.grip_scale()))+drift)
+	return (" / " if compact else "   /   ").join(labels)
+
+func vehicle_status(u):
+	var compact=game.zoom>0
+	var x=52. if compact else 171.
+	var right=x+273.
+	var w=right+16.-36.
+	var fraction=hull_fraction(u)
+	var health_color=RUST if fraction<.38 else (GOLD if fraction<.70 else PAPER)
+	panel(36,H-223,w,195,Color(DEEP,.79))
+	if compact:
+		panel(x,H-186,273,3,Color(PAPER,.24))
+		panel(x,H-186,273*fraction,3,health_color)
+	else:
+		hull_dial(u,fraction,health_color)
+		line(x,H-185,right,H-185)
+	text_at(Fleet.CODE[u.profile],x,H-195,18,PAPER,BOLD)
+	text_at("HP "+hull_points(u),right,H-195,19,health_color,mono,2)
+	for i in 4:
+		var y=H-161+i*27
+		var part="车体装填" if i==0 else ("战斗室" if i==1 and u.fixed else game.ZONE_NAMES[i])
+		var stage=u.wear[i]
+		var color=PART_TINT[stage]
+		var cap=u.part_cap(i)
+		var points=u.part_hp[i]
+		var label="%.1f s"%maxf(.1,u.recover_left[i]) if stage==3 else "%d/%d"%[ceili(points),cap]
+		text_at(part,x,y,16,PAPER if stage==0 else color,BOLD)
+		panel(x+76,y-10,70,7,Color(color,.26))
+		if points>0.:panel(x+76,y-10,maxf(1.,70.*clampf(points/cap,0.,1.)),7,color)
+		text_at(PART_STATE[stage],x+158,y,16,color,BOLD)
+		text_at(label,right,y,17,color if stage>0 else DULL,mono,2)
+	line(x,H-68,right,H-68)
 	var hint="长按 R   抢修  %d"%game.supply
 	if u.danger_left>0.:hint="长按 F   紧急处置"
-	elif game.under_fire>0. and game.supply>0 and (u.hp<100. or u.damage!=""):hint="抢修等待   %.1f s"%game.under_fire
-	text_at(hint,197,H-40,17,GOLD if u.damage!="" else DULL,REG,0,4)
+	elif game.supply<=0:hint="抢修物资已耗尽"
+	elif game.under_fire>0. and (u.hp<u.max_hp or u.damage!=""):hint="抢修等待   %.1f s"%game.under_fire
+	text_at(hint,x,H-42,16,GOLD if u.damage!="" or u.danger_left>0. else DULL,REG)
+	if compact:text_at("%d km/h"%roundi(u.speed*3.6),right,H-42,16,DULL,mono,2)
+	if u.damage!="":
+		var tint=PART_TINT[u.wear.max()]
+		panel(36,H-258,w,34,Color(DEEP,.87))
+		panel(36,H-258,3,34,tint)
+		text_at(damage_note(u,compact),36+w*.5,H-235,16,tint,BOLD,1)
+
+func reload_progress(u):
+	return 1.-clampf(u.cooldown/maxf(.1,game.max_reload),0.,1.)
+
+func status():
+	var u=game.hero
+	vehicle_status(u)
 	var x=W-46
-	var ready=u.cooldown<=0.
+	var locked=u.wear[0]==3
+	var ready=u.cooldown<=0. and not locked
 	var txt="就绪" if ready else ("闭锁   %.1f s"%u.cooldown if u.cooldown<1.1 else "装填   %.1f s"%u.cooldown)
+	if locked:txt="失效   %.1f s"%maxf(.1,u.recover_left[0])
 	if u.outside_arc and ready:txt="超出范围"
 	if game.ammo==0:txt="弹药耗尽"
 	if u.suppress>0.:txt="处置中"
 	var pulse=game.flight.click_pulse/.27
 	if pulse>0.:
 		panel(x-251,H-129,161,36,Color(RUST,.32*pulse))
-	text_at(txt,x-100,H-101,20,RUST if pulse>.3 else (PAPER if ready else GOLD),BOLD,2,4)
+	text_at(txt,x-100,H-101,20,PART_TINT[3] if locked else RUST if pulse>.3 else (PAPER if ready else GOLD),BOLD,2,4)
 	text_at("%02d"%game.ammo,x,H-100,50,PAPER,DISPLAY,2,4)
 	for i in 3:
 		var bx=x-86+i*9.
 		panel(bx,H-122,5,19,Color(PAPER,1. if game.ammo>i else .26))
 		line(bx+2.5,H-128,bx+2.5,H-122,PAPER,3.)
 	panel(x-242,H-84,242,5,Color(PAPER,.35))
-	panel(x-242,H-84,242*(1.-u.cooldown/game.max_reload),5,PAPER if ready else GOLD)
+	panel(x-242,H-84,242*reload_progress(u),5,PART_TINT[3] if locked else PAPER if ready else GOLD)
 	var smoke_text="Q   烟幕  %d"%game.smoke_charges
 	if game.smoke_cd>0:smoke_text+="    %.0f s"%game.smoke_cd
 	text_at(smoke_text,x,H-43,18,DULL,REG,2,3)
 
 func screen(p):
 	return game.camera.unproject_position(p)
+
+func optic_radius():
+	# Keep room for the two instrument columns with canvas_items / expand.
+	return minf(H*.475,C.x-360.)
+
+func marker_visible(v):
+	if v.x<30. or v.x>W-30. or v.y<145. or v.y>H-130.:return false
+	if game.zoom>0:return v.distance_to(C)<optic_radius()-36.
+	if v.x<224. and v.y<213. and friendly_fire_on():return false
+	if game.skirmish and v.x>W-390. and v.y<210.:return false
+	return v.x>492. or v.y<H-270.
 
 func pointers():
 	var dest=game.ops.locations[game.ops.selected] if game.large else game.Field.DEST[game.stage]
@@ -346,7 +399,8 @@ func pointers():
 	var q=screen(p)
 	var edge=game.camera.is_position_behind(p) or q.x<75. or q.x>W-75.
 	if edge:q=Vector2(77 if a>0. else W-77,C.y)
-	q.y=clampf(q.y-52.,139.,C.y-87.)
+	q.y=clampf(q.y-52.,196. if q.x<411. else 139.,C.y-87.)
+	if (q.x<224. and friendly_fire_on()) or (game.skirmish and q.x>W-410.):q.y=maxf(232.,q.y)
 	if game.zoom==0 and (not game.defense or game.zone_range>26.):
 		var col=GOLD
 		draw_circle(q,21.,Color(DEEP,.68))
@@ -361,8 +415,7 @@ func pointers():
 	for u in game.units:
 		if not u.enemy or u.spotted<=0 or not u.alive or game.camera.is_position_behind(u.last_seen):continue
 		var v=screen(u.last_seen+Vector3.UP*3.25)
-		if v.x<30 or v.x>W-30 or v.y<115 or v.y>H-130:continue
-		if game.zoom and v.distance_to(C)>H*.44:continue
+		if not marker_visible(v):continue
 		var t=Color("#e56a42",minf(1.,u.spotted))
 		if u==game.priority_target:draw_arc(v,18.,0.,TAU,24,RUST,2.,true)
 		var mark=PackedVector2Array([v+Vector2(-10,-13),v+Vector2(0,-5),v+Vector2(10,-13)])
@@ -373,7 +426,7 @@ func pointers():
 			text_at(mark_text,v.x,v.y-20,15,GOLD if u.profile==3 else PAPER,mono,1,4)
 
 func optic():
-	var r=H*.475
+	var r=optic_radius()
 	var ink2=Color("#0a0e0e")
 	for sign1 in [-1.,1.]:
 		var poly=PackedVector2Array()
@@ -414,8 +467,8 @@ func field_optic():
 	# Keep the glass clear. Vehicle warnings, reload and orders remain available.
 	var u=game.hero
 	var brass=Color("#c8b78b")
-	var x=C.x-H*.475-46.
-	var right=C.x+H*.475+46.
+	var x=C.x-optic_radius()-46.
+	var right=C.x+optic_radius()+46.
 	var ink=Color("#12140f")
 	for i in 4:
 		var dir=Vector2.UP.rotated(i*PI*.5)
@@ -425,26 +478,22 @@ func field_optic():
 	if game.skirmish:
 		text_at(timer_label(ceili(game.ops.remaining)),x,C.y-89,20,GOLD,mono,2)
 		text_at("%d   /   %d"%game.ops.score,x,C.y-59,19,PAPER,mono,2)
+		if friendly_fire_on():text_at("友军伤害开启",x,C.y-124,17,RUST,BOLD,2)
 		if game.campaign:text_at(game.ops.mission_line(),C.x,H-57,18,GOLD,BOLD,1,4)
 	text_at("×3" if game.zoom==1 else "×7",x,C.y-5,22,brass,mono,2)
-	text_at(Fleet.CODE[u.profile],x,C.y+24,16,DULL,mono,2)
 	text_at("%02d"%game.ammo,right,C.y-7,24,brass,mono)
-	var fraction=1.-clampf(u.cooldown/maxf(.1,game.max_reload),0.,1.)
+	var locked=u.wear[0]==3
 	panel(right,C.y+6,103,3,Color(DULL,.27))
-	panel(right,C.y+6,103*fraction,3,RUST if game.flight.click_pulse>0. else brass)
-	if u.cooldown>0.:text_at("%.1f s"%u.cooldown,right,C.y+37,16,DULL,mono)
-	if not u.fixed and u.deviation>.024:text_at("炮塔转动中",x,C.y+61,16,brass,REG,2)
-	if u.hp<100. or u.damage!="":
-		text_at("车体  %d%%"%ceili(u.hp),x,H-202,17,RUST if u.hp<36 else DULL,BOLD,2)
-		var n=0
-		for i in 4:
-			if u.wear[i]>0:
-				text_at(["装填受阻","摆动迟滞" if u.fixed else "炮塔迟滞","左履带受损","右履带受损"][i],x,H-173+n*25,16,RUST if u.wear[i]==3 else brass,REG,2)
-				n+=1
+	panel(right,C.y+6,103*reload_progress(u),3,PART_TINT[3] if locked else RUST if game.flight.click_pulse>0. else brass)
+	if locked:text_at("失效   %.1f s"%maxf(.1,u.recover_left[0]),right,C.y+37,16,PART_TINT[3],BOLD)
+	elif u.cooldown>0.:text_at("%.1f s"%u.cooldown,right,C.y+37,16,DULL,mono)
+	if u.wear[1]==3:text_at("瞄准锁定",x,C.y+24,16,PART_TINT[3],BOLD,2)
+	elif not u.fixed and u.deviation>.024:text_at("炮塔转动中",x,C.y+24,16,brass,REG,2)
+	vehicle_status(u)
 
 func traverse(quiet):
 	var u=game.hero
-	var x=C.x-H*.475-104 if quiet else C.x
+	var x=C.x-optic_radius()-104 if quiet else C.x
 	var y=C.y+68 if quiet else C.y+145
 	var tone=GOLD if u.outside_arc else (DULL if quiet else PAPER)
 	line(x-51,y,x+51,y,Color(DEEP,.8),4.)
@@ -456,7 +505,7 @@ func traverse(quiet):
 	var a=x-50.*u.model.gun.rotation.y/Fleet.ARC
 	draw_circle(Vector2(a,y),5.,DEEP)
 	draw_circle(Vector2(a,y),3.6,tone)
-	if u.outside_arc:
+	if u.outside_arc and u.wear[1]<3 and u.grip_scale()>0.:
 		var side=-signf(u.swing)
 		var q=Vector2(x+side*63,y)
 		draw_polyline(PackedVector2Array([q+Vector2(-side*6,-5),q,q+Vector2(-side*6,5)]),GOLD,2.4,true)
@@ -464,7 +513,8 @@ func traverse(quiet):
 		text_at(label,x,y+28,17,GOLD,BOLD,1,4)
 
 func crosshair():
-	var ready=game.hero.cooldown<=0
+	var locked=game.hero.wear[0]==3
+	var ready=game.hero.cooldown<=0 and not locked
 	var p=C
 	var col=PAPER if game.zoom==0 else INK
 	for i in 4:
@@ -475,10 +525,12 @@ func crosshair():
 	if not game.camera.is_position_behind(game.actual_hit):
 		var v=screen(game.actual_hit)
 		var r=12.+minf(43.,game.hero.aim_spread()*(1450. if game.zoom==0 else 2090.))
-		if v.distance_to(C)<H*.42:
+		if v.distance_to(C)<(optic_radius()-60 if game.zoom>0 else H*.42):
 			draw_arc(v,r,0,TAU,52,Color(DEEP,.81),3.85,true)
-			draw_arc(v,r,0,TAU,52,Color(PAPER,.89) if ready else Color(GOLD,.58),1.65,true)
-			if not ready:draw_arc(v,r+5.,-PI*.5,TAU*(1.-game.hero.cooldown/game.max_reload)-PI*.5,48,GOLD,2.6,true)
+			draw_arc(v,r,0,TAU,52,PART_TINT[3] if locked else Color(PAPER,.89) if ready else Color(GOLD,.58),1.65,true)
+			if not ready and not locked:draw_arc(v,r+5.,-PI*.5,TAU*reload_progress(game.hero)-PI*.5,48,GOLD,2.6,true)
+		elif locked:text_at("装填锁定",C.x,C.y+52,16,PART_TINT[3],BOLD,1,4)
+		elif game.hero.wear[1]==3:text_at("瞄准锁定",C.x,C.y+52,16,PART_TINT[3],BOLD,1,4)
 		elif not ready:text_at("装填中",C.x,C.y+52,16,GOLD,BOLD,1,4)
 		elif not game.hero.fixed:text_at("炮塔转动中",C.x,C.y+52,16,GOLD,BOLD,1,4)
 	if game.hero.blink>0.:draw_arc(C,41.,0,TAU,50,Color(RUST,game.hero.blink*1.6),3.)
@@ -546,6 +598,10 @@ func arena_order():
 	if op.contested[focus]:hint=current+"    /    争夺中"
 	if game.campaign:hint=op.mission_line()
 	text_at(hint,55,88,18,GOLD,BOLD,0,4)
+	if friendly_fire_on():
+		panel(35,147,145,32,Color(DEEP,.81))
+		panel(35,147,4,32,RUST)
+		text_at("友军伤害开启",55,169,17,RUST,BOLD)
 	for j in 4:
 		var x=55+j*73
 		var tone=CYAN if op.owner[j]>0 else (RUST if op.owner[j]<0 else DULL)
@@ -563,7 +619,9 @@ func arena_order():
 	text_at("个人击毁  %d"%game.kills,x-17,115,17,PAPER,BOLD,2)
 	var supply="机动补给  %d"%op.reinforcements
 	if op.support_eta>0:supply="补给  %d s"%ceili(op.support_eta)
-	text_at(("自主行动" if not op.assisted else op.ORDERS.get(op.order,"行动中"))+"    /    "+supply,x,169,17,DULL,REG,2,3)
+	panel(x-326,142,326,37,Color(DEEP,.57))
+	text_at("自主行动" if not op.assisted else op.ORDERS.get(op.order,"行动中"),x-307,167,17,DULL)
+	text_at(supply,x-17,167,17,DULL,REG,2)
 	if op.supply_site>=0 and game.hero.alive and op.supply_time>0. and game.service<=0.:
 		text_at(op.LETTERS[op.supply_site]+"    据点补给    %.1f s"%maxf(0.,4.-op.supply_time),C.x,H-192,17,CYAN,BOLD,1,4)
 		panel(C.x-95,H-178,190,4,Color(DEEP,.79))
@@ -587,7 +645,8 @@ func large_order():
 		var y=163+j*29
 		text_at(str(u.code),x+13,y,17,PAPER,mono)
 		panel(x+47,y-11,71,6,Color(PAPER,.22))
-		panel(x+47,y-11,71*u.hp*.01,6,RUST if u.hp<40 else CYAN)
+		var health=hull_fraction(u)
+		panel(x+47,y-11,71*health,6,RUST if health<.40 else CYAN)
 		text_at("交战" if u.engaged else op.ORDERS.get(u.order,"待命"),x+187,y,16,GOLD if u.engaged else DULL,REG,2)
 	var reserve="增援  "+("%.0f s"%op.support_eta if op.support_eta>0 else str(op.reinforcements))
 	var sentry=str(op.posted.code)+" 号车" if op.posted and op.posted.alive else "—"
@@ -614,12 +673,28 @@ func phases(op,i):
 
 func platoon_symbols():
 	var op=game.ops
+	var shown=PackedVector2Array()
 	for u in op.friends():
 		if u.distance>215. or game.camera.is_position_behind(u.position):continue
 		var v=screen(u.position+Vector3.UP*3.38)
-		if v.y<145. or v.y>H-123. or (game.zoom and v.distance_to(C)>H*.42):continue
+		if not marker_visible(v):continue
+		# Separate stacked teammate markers without shifting their horizontal bearings.
+		var anchor=v
+		var clear=false
+		for row in 4:
+			v.y=anchor.y-26.*row
+			if row>0 and not marker_visible(v):break
+			clear=true
+			for p in shown:
+				if absf(p.x-v.x)<39. and absf(p.y-v.y)<25.:
+					clear=false
+					break
+			if clear:break
+		if not clear:continue
+		if v.y!=anchor.y:line(v.x,v.y+2,v.x,anchor.y,Color(CYAN,.42))
+		shown.append(v)
 		text_at("+"+str(u.code),v.x,v.y-7,16,CYAN,BOLD,1,4)
-		panel(v.x-15,v.y-3,30*u.hp*.01,3,CYAN)
+		panel(v.x-15,v.y-3,30*hull_fraction(u),3,CYAN)
 
 func map_click(p,right_click):
 	var off=p-origin
@@ -692,12 +767,13 @@ func big_map():
 		line(x,432,x+475,432)
 		text_at(op.mission_line() if game.campaign else "限时结束，全队累计击毁数高者胜。",x,478,20,GOLD,BOLD)
 		if game.campaign:text_at(game.briefing().goal,x,514,17,PAPER)
-		text_at("己方据点可补给，失去座车后自动复活。",x,558,18,DULL)
+		elif friendly_fire_on():text_at("友军伤害开启    /    击毁友车不计分",x,514,17,RUST,BOLD)
+		text_at("己方据点可补给，阵亡后按 0–5 选择复活点。",x,558,18,DULL)
 		text_at("左键点据点下令推进，右键派车驻守。",x,599,18,PAPER)
 		text_at("1 跟随    2 驻守    3 推进    4 集火",x,645,18,GOLD)
 		text_at("5 换目标    6 补给    7 自主行动",x,683,18,GOLD)
 		if game.arena_loaded>=4:
-			text_at(["铁路横穿北部，沿线可通行","蓝色海域为边界，西岸沙滩可通行","深绿线是树篱，留白处可通行"][game.arena_loaded-4],x,726,18,DULL)
+			text_at(["棕色块是岩脊，北部铁路沿线可通行","蓝色海域为边界，西岸沙滩可通行","深绿线是树篱，留白处可通行"][game.arena_loaded-4],x,726,18,DULL)
 		text_at("松开地图键返回   /   "+("战斗继续" if game.hard else "战斗暂停"),x,768,18,PAPER)
 		return
 	text_at("维斯瓦河畔" if game.east else "山谷会战",x,136,45,PAPER,BOLD)

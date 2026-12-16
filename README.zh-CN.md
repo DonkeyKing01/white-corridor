@@ -10,20 +10,21 @@
 </p>
 
 <p align="center">
-  <a href="#play"><img alt="Version 1.9.0" src="https://img.shields.io/badge/Version-1.9.0-d19736"></a>
+  <a href="https://github.com/DonkeyKing01/white-corridor/releases/tag/v2.0.0"><img alt="Version 2.0.0" src="https://img.shields.io/badge/Version-2.0.0-d19736"></a>
   <a href="https://godotengine.org/download/archive/4.5.1-stable/"><img alt="Godot 4.5.1" src="https://img.shields.io/badge/Godot-4.5.1-478CBF?logo=godotengine&logoColor=white"></a>
-  <a href="https://github.com/DonkeyKing01/white-corridor/releases/download/v1.9.0/WhiteCorridor-1.9.zip"><img alt="Windows x64" src="https://img.shields.io/badge/Windows-x64-1667AB"></a>
-  <a href="https://github.com/DonkeyKing01/white-corridor/releases/download/v1.9.0/WhiteCorridor-1.9-macOS-Universal.zip"><img alt="macOS Universal 2" src="https://img.shields.io/badge/macOS-Universal%202-333333"></a>
+  <a href="https://github.com/DonkeyKing01/white-corridor/releases/download/v2.0.0/WhiteCorridor-2.0.zip"><img alt="Windows x64" src="https://img.shields.io/badge/Windows-x64-1667AB"></a>
+  <a href="https://github.com/DonkeyKing01/white-corridor/releases/download/v2.0.0/WhiteCorridor-2.0-macOS-Universal.zip"><img alt="macOS Universal 2" src="https://img.shields.io/badge/macOS-Universal%202-333333"></a>
   <a href="#modes"><img alt="Single-player PvE" src="https://img.shields.io/badge/PvE-Single%20player-527450"></a>
   <a href="docs/说明与史料.md"><img alt="Simplified Chinese interface" src="https://img.shields.io/badge/Interface-zh--CN-525962"></a>
 </p>
 
 <p align="center">
-  <b>七个阵营 · 十六章战役 · 十九款战车 · 七张地图</b><br>
-  <a href="#play">开始游戏</a> · <a href="#footage">实机片段</a> · <a href="#maps">战场一览</a> · <a href="#build">源码编译</a> · <a href="docs/说明与史料.md">玩家手册与史料</a>
+  <b>七个阵营 · 十六章战役 · 19 款常规车型和 2 款娱乐车型 · 七张地图</b><br>
+  <a href="#play">开始游戏</a> · <a href="#skirmish">2.0 新玩法</a> · <a href="#footage">实机片段</a> · <a href="#maps">战场一览</a> · <a href="#build">源码编译</a> · <a href="docs/说明与史料.md">玩家手册与史料</a>
 </p>
 
-<a href="#footage"><img src="docs/media/hero.jpg" width="880" alt="白色走廊 · 暮色中的雪地车队"></a>
+<a href="#footage"><img src="docs/media/hero.jpg" width="880" alt="白色走廊 1.9 · 暮色中的雪地车队"></a><br>
+<sub>白色走廊 1.9 · 暮色中的雪地车队</sub>
 
 *一款以二战为背景的单人坦克游戏。支持 Windows 与 macOS 离线运行，简体中文界面，键盘和鼠标操作。*
 
@@ -34,13 +35,15 @@
 <a name="play"></a>
 ## 快速开始
 
-**[Windows x64](https://github.com/DonkeyKing01/white-corridor/releases/download/v1.9.0/WhiteCorridor-1.9.zip)**　完整解压 ZIP，双击 `WhiteCorridor.exe`。首次启动时请等待几秒钟，让游戏准备场景和着色器。
+**[Windows x64](https://github.com/DonkeyKing01/white-corridor/releases/download/v2.0.0/WhiteCorridor-2.0.zip)**　完整解压 ZIP，双击 `WhiteCorridor.exe`，由 Godot 默认选择显卡。首次加载场景和着色器可能需要几秒钟。
 
-**[macOS 通用版](https://github.com/DonkeyKing01/white-corridor/releases/download/v1.9.0/WhiteCorridor-1.9-macOS-Universal.zip)**　适用于 Apple 芯片和 Intel Mac。解压后将 `White Corridor.app` 拖入「应用程序」。部分键盘需按 Fn + F1 查看操作手册。
+**Windows 核显模式**　双显卡笔记本配有 Intel UHD、HD Graphics 或 Iris 核显及 64 位 Vulkan 驱动时，以普通用户身份双击同目录的 `WhiteCorridor-Stable.exe`。主菜单右下角会显示 **ECO**，默认以 1280 × 720 窗口、流畅画质、45 FPS 上限运行。两个入口共用 1.9 版存档，显示设置分开保存。
+
+**[macOS 通用版](https://github.com/DonkeyKing01/white-corridor/releases/download/v2.0.0/WhiteCorridor-2.0-macOS-Universal.zip)**　适用于 Apple 芯片和 Intel Mac。解压后将 `White Corridor.app` 拖入「应用程序」。部分键盘需按 Fn + F1 查看操作手册。
 
 Mac 版使用临时签名，尚未取得 Apple Developer ID 签名和公证。[macOS 可能拦截首次启动](https://support.apple.com/guide/mac-help/mh40616/mac)。已在 Windows 上检查双架构程序和游戏资源，Mac 实机运行待验证。
 
-两个版本也可从 [itch.io](https://donkeyking01.itch.io/white-corridor) 下载。
+游戏另有 [itch.io 项目页](https://donkeyking01.itch.io/white-corridor)。
 
 **从源码启动**　用 Godot 4.5.1 标准版导入 [game/project.godot](game/project.godot)，等资源导入完成后按 **F5**。仓库已包含运行所需的模型、场景、音效和字体。
 
@@ -55,8 +58,34 @@ Mac 版使用临时签名，尚未取得 Apple Developer ID 签名和公证。[m
 | 查看四个据点的归属 | 按住 **Tab** 或 **M** |
 | 查看操作手册、隐藏界面、切换全屏 | **F1** · **H** · **F11** |
 
+<a name="skirmish"></a>
+## 2.0.0 新玩法 · 一辆鼠式，打得过四辆豆式吗？
+
+两边各用 **400 点**。选「双岭隘口」，先开鼠式打一局三分钟的对战，再交换编队，换你开小豆坦。两款娱乐车型都采用原创造型和虚构游戏数值。
+
+<p align="center">
+  <a href="docs/media/lineup20.png"><img src="docs/media/lineup20.png" width="820" alt="白色走廊 2.0 · 自由作战手动编队界面"></a>
+</p>
+
+1. 进入 **自由作战**，选好双方阵营，打开 **娱乐车型**。双方都能选鼠式和豆式。
+2. 进入 **手动编队**，分别点两边的 **清空**。用 **＋ / −** 给我方加一辆鼠式，给对手加四辆豆式。每方可编入 **1–12 辆**，含玩家座车。双方预算可选 600、900、1,200 点或 **不限点数**。
+3. 我方第一辆车默认是你的座车。换车时，在其他车型旁点 **设为座车**。确认后点 **应用编队 → 开始行动**。想换回随机编队，点 **重新抽签**。**友军伤害** 默认关闭，开启后误毁友车，双方均得 0 分。
+
+部署页可以预览整车耐久、单发参考伤害、极速、装填时间，以及正面、侧面和背面的游戏防护分。[对比 21 款车型的游戏数值](docs/vehicles.csv)。
+
+### 对局里看这几处
+
+| 界面 | 玩法 |
+|---|---|
+| **整车与部件耐久条** | 车型各有速度、耐久、伤害和受损表现。玩家和 AI 驾驶同一车型时，采用相同的伤害规则。 |
+| **四个独立部件** | 车体受损会拖慢装填，炮塔或战斗室受损会拖慢瞄准。左右履带分别计算耐久，受损后会减速、跑偏。部件受损后，剩余耐久高于一半为轻伤，降到一半及以下为重伤，归零后暂时失效，倒计时结束后恢复至重伤。 |
+| **己方据点** | 在己方控制且没有争夺的据点连续补给 4 秒，可修复全部部件，整车最多恢复耐久上限的 22%。按 **7** 让友车自主选择路线。 |
+| **复活地图** | 复活倒计时内可点地图标记或列表，也可按 **0** 自动选择、**1** 回后方基地、**2–5** 选 A–D 中安全的己方据点。选定据点失去安全条件时会自动重选。 |
+
+老兵模式也能看到本车部件状态。想看命中部位和耐久损失，可在 **设置 → 命中提示** 选择 **详细**。经典行动还优化了残骸封路后的寻路逻辑，减少 AI 反复搜索整张地图造成的卡顿。
+
 <a name="footage"></a>
-## 实机片段
+## 实机片段 · 1.9
 
 <p align="center">
   <img src="docs/media/gameplay.gif" width="672" alt="从太平洋海滩驶向椰林，切换到雪原和密林的瞄具视角">
@@ -70,12 +99,22 @@ Mac 版使用临时签名，尚未取得 Apple Developer ID 签名和公证。[m
 |---|---|---|
 | **经典行动** | 在同名关卡「白色走廊」里，驾驶 32 号车穿过农场岔路和村口，到林场接应友军。 | 在最后一个区域累计坚守 25 秒，并清除剩余敌车。标准难度会在前两个路口保存检查点。 |
 | **阵营战役** | 送邮袋、接车队、恢复联络。苏德各三章，美、英、日、意、法各两章。 | 每章有单独的目标与时限，七个阵营分别保存进度。 |
-| **自由作战** | 选双方阵营、车型涂装和编队预算。每队可用 600、900 或 1,200 点抽取车辆。 | 时间到时全队击毁数领先的一方获胜，同分算平局。己方据点可补给和重新部署。 |
+| **自由作战** | 选双方阵营和涂装，按预算抽签或逐辆手动编队。 | 时间到时全队击毁数领先的一方获胜，同分算平局。己方据点可补给和重新部署。 |
 
 **占了点，还要留下来吗？** 友车会自己选择路线，也会回到据点补给。你可以等车辆恢复再走，也可以赶去接应另一队。地图上占的地方多，结算时仍可能输在击毁数上。
 
 <a name="maps"></a>
-## 雪原之外的三处战场
+## 七张地图，六处战场重新布局
+
+<p align="center">
+  <a href="docs/media/district20.png"><img src="docs/media/district20.png" width="820" alt="白色走廊 2.0 · 重新布局的战场实景"></a>
+</p>
+
+「山谷会战」的两条街道绕过钟楼和集市摊位。「维斯瓦河畔」在大桥东侧增设了带路标的冰面渡口。「暮色林场」可以从装卸龙门架下穿行，沿锯齿屋顶的车间驶入堆场。「双岭隘口」的石桥有五个可通车的拱洞。
+
+北非新增干河床和集市道路。诺曼底的乡间小路穿过果园入口，通向庄园前庭。太平洋沿用海滩与丛林两条路线。
+
+### 雪原之外的三处战场 · 1.9 图集
 
 <table>
 <tr>
@@ -90,10 +129,10 @@ Mac 版使用临时签名，尚未取得 Apple Developer ID 签名和公证。[m
 </tr>
 </table>
 
-三张战区图取自引擎编排镜头。另有山谷会战、维斯瓦河畔、暮色林场和双岭隘口四张冬季地图。战场参考历史环境，路线和任务按游戏节奏设计，详见[取景与史料](docs/说明与史料.md)。
+三张战区图取自引擎编排镜头。战场参考历史环境，路线和任务按游戏节奏设计，详见[取景与史料](docs/说明与史料.md)。
 
 <details>
-<summary>展开大图 · 任务简报、据点地图、实机视角</summary>
+<summary>展开 1.9 大图 · 任务简报、据点地图、实机视角</summary>
 
 **法国战役 · 果园路标**
 
@@ -120,7 +159,7 @@ Mac 版使用临时签名，尚未取得 Apple Developer ID 签名和公证。[m
 <a name="build"></a>
 ## 源码编译
 
-安装 [Godot 4.5.1 标准版](https://godotengine.org/download/archive/4.5.1-stable/) 和目标平台对应的导出模板。以下 PowerShell 命令从仓库根目录执行。把 `godot` 加入 PATH 或将第一行改为控制台程序的完整路径。
+安装 [Godot 4.5.1 标准版](https://godotengine.org/download/archive/4.5.1-stable/) 和目标平台对应的导出模板。以下 PowerShell 命令从仓库根目录执行。把 `godot` 加入 PATH 或将第一行改为控制台程序的完整路径。Windows 核显启动器使用 .NET Framework 自带的 C# 编译器。
 
 ```powershell
 $engine = "godot"
@@ -128,15 +167,16 @@ $engine = "godot"
 & $engine --headless --path game -- --verify-assets
 New-Item -ItemType Directory -Path build -Force | Out-Null
 & $engine --headless --path game --export-release "Windows Desktop" "../build/WhiteCorridor.exe"
+& "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /target:winexe /platform:x64 /optimize+ /reference:System.Windows.Forms.dll /out:build/WhiteCorridor-Stable.exe tools/windows/Stable.cs
 python tools/package.py
 ```
 
-上面最后两条命令用于 Windows 版。制作 macOS 版时，用下面三条替换。示例使用 [rcodesign 0.29.0](https://github.com/indygreg/apple-platform-rs/releases/tag/apple-codesign%2F0.29.0) 重新生成临时签名，请按实际安装位置替换路径。
+上面最后三条命令用于 Windows 版。制作 macOS 版时，用下面三条替换。示例使用 [rcodesign 0.29.0](https://github.com/indygreg/apple-platform-rs/releases/tag/apple-codesign%2F0.29.0) 重新生成临时签名，请按实际安装位置替换路径。
 
 ```powershell
 & $engine --headless --path game --export-release "macOS" "../build/WhiteCorridor-macOS.zip"
 python tools/macos/package_mac.py --rcodesign ./rcodesign.exe
-python tools/macos/verify_bundle.py build/WhiteCorridor-1.9-macOS-Universal.zip
+python tools/macos/verify_bundle.py build/WhiteCorridor-2.0-macOS-Universal.zip
 ```
 
 最后一步用 Python 3.9 以上版本打包。单独生成源码包可执行 `python tools/package.py --source-only`。字体、地形和车辆资源的制作方法见[编译与资源重建](docs/BUILD.zh-CN.md)。
@@ -150,7 +190,7 @@ python tools/macos/verify_bundle.py build/WhiteCorridor-1.9-macOS-Universal.zip
 | [tools/tests/](tools/tests/) | 自动通关、地图切换与性能测试 |
 | [docs/](docs/) | 玩家手册、史料来源、游戏截图和实测记录 |
 
-## 实测记录
+## 历史实测记录 · 1.9
 
 - 1.9 版用脚本自动驾驶，在标准难度下完成 **16 章**。发行版资源检查覆盖 **7 张地图和 19 款战车**。
 - [六局连续换图](docs/战区实测.csv)每局模拟 180 秒，场上 14 至 19 辆车，按 20 Hz 固定步长运行。单步 CPU 耗时中位数为 **0.963 毫秒**。画面渲染另见 [Vulkan 采样与测试条件](docs/优化与实测.md)。

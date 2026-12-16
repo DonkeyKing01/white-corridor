@@ -80,7 +80,7 @@ func lighting():
 	env.tonemap_mode=Environment.TONE_MAPPER_FILMIC
 	env.tonemap_white=4.3
 	env.tonemap_exposure=1.19
-	env.ssao_enabled=true
+	env.ssao_enabled=RenderingServer.get_current_rendering_method()=="forward_plus"
 	env.ssao_radius=1.3
 	env.ssao_intensity=2.5
 	env.ssao_detail=.67

@@ -25,17 +25,21 @@ const MODELS := [
     [OLIVE[0], preload("res://vehicle/oak_turret.res"), OLIVE[2]],
     [preload("res://vehicle/amber_hull.res"), preload("res://vehicle/amber_turret.res"), SLATE[2]],
     [preload("res://vehicle/fern_hull.res"), OLIVE[1], OLIVE[2]],
+    [preload("res://vehicle/mammoth_hull.res"), preload("res://vehicle/mammoth_turret.res"), preload("res://vehicle/mammoth_gun.res")],
+    [preload("res://vehicle/sprout_hull.res"), preload("res://vehicle/sprout_turret.res"), preload("res://vehicle/sprout_gun.res")],
 ]
+const MAMMOTH := 19
+const SPROUT := 20
 const BODY_WIDTH := [
     1.0, 1.0, 1.0, 1.085, .983, 1.043, 1.0,
     1.045, 1.006, .915, .925, .963,
-    .945, .934, 1.016, .967, 1.023, 1.072, 1.0,
+    .945, .934, 1.016, .967, 1.023, 1.072, 1.0, 1.28, .68,
 ]
 const LOW_CABIN := preload("res://fleet.gd").FIXED
 # Mid-tone value of each enamel, for preserving baked occlusion when repainting.
 const BASE_TONE := [
     .402, .402, .412, .362, .306, .269, .345,
-    .342, .414, .396, .519, .363, .396, .345, .342, .345, .402, .362, .402,
+    .342, .414, .396, .519, .363, .396, .345, .342, .345, .402, .362, .402, .368, .470,
 ]
 
 var _parts: Array[MeshInstance3D] = []
@@ -47,6 +51,7 @@ var gun_home: Vector3
 var muzzle: Marker3D
 var _materials: Array[ShaderMaterial] = []
 var _distance := Vector2.ZERO
+var _track_factor := 1.0
 var _destroyed := false
 var _paint := 0
 var _whip := false
@@ -97,6 +102,8 @@ func set_profile(profile: int) -> void:
         return
     _profile = chosen
     clear_contacts()
+    _distance = Vector2.ZERO
+    _materials[0].set_shader_parameter("travel", _distance)
     var meshes: Array = MODELS[chosen]
     _reset_pose()
     var offsets: Array[Vector3] = [Vector3.ZERO, turret.position, turret.position + gun_home]
@@ -116,6 +123,15 @@ func _reset_pose() -> void:
     var low := _profile in LOW_CABIN
     turret.position = Vector3(0.0, 1.38 if low else 1.64, -0.28)
     gun_home = Vector3(0.0, .38, -1.22) if low else Vector3(0.0, .46, -.94)
+    muzzle.position.z = -2.926
+    if _profile == MAMMOTH:
+        turret.position = Vector3(0, 2.03, 1.08)
+        gun_home = Vector3(0, .676, -1.46)
+        muzzle.position.z = -4.774
+    elif _profile == SPROUT:
+        turret.position = Vector3(0, 1.245, -.21)
+        gun_home = Vector3(0, .351, -.595)
+        muzzle.position.z = -1.341
     gun.position = gun_home
     turret.rotation = Vector3.ZERO
     gun.rotation = Vector3.ZERO
@@ -173,7 +189,15 @@ func mark_contact(world_point: Vector3, normal: Vector3, region: int, grade: int
 
 func set_finish(heavy: bool) -> void:
     var width: float = BODY_WIDTH[_profile]
-    _parts[0].scale.x = width * (1.065 if heavy and _profile <= 1 else 1.0)
+    # Only the lower mesh is stretched. Pivots and marker axes remain unit
+    # scale, and returning to an earlier profile restores all three axes.
+    var body := Vector3(width * (1.065 if heavy and _profile <= 1 else 1.0), 1., 1.)
+    if _profile == MAMMOTH:
+        body = Vector3(width, 1.24, 1.36)
+    elif _profile == SPROUT:
+        body = Vector3(width, .76, .59)
+    _parts[0].scale = body
+    _track_factor = 1. / body.z
     for mat in _materials:
         mat.set_shader_parameter("field_wash", heavy)
 
@@ -191,7 +215,7 @@ func animate_drive(left_mps: float, right_mps: float, dt: float) -> void:
         _materials[1].set_shader_parameter("lean", _lean.rotated(turret.rotation.y))
     if is_zero_approx(left_mps) and is_zero_approx(right_mps):
         return
-    _distance += Vector2(left_mps, right_mps) * dt
+    _distance += Vector2(left_mps, right_mps) * dt * _track_factor
     _materials[0].set_shader_parameter("travel", _distance)
 
 func wreck() -> void:

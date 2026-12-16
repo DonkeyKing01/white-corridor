@@ -49,7 +49,7 @@ func run():
 			u.model.turret.rotation=Vector3.ZERO
 			u.aim(point,2.)
 			u.bloom=0.
-			v.hp=100.
+			v.hp=v.max_hp
 			v.trauma=0
 			v.clear_alarm()
 			v.ready_gear()

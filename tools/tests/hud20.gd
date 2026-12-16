@@ -1,0 +1,256 @@
+extends SceneTree
+# Run from the repository root with --headless --path game --script <absolute path>.
+# A graphical run also saves review frames without touching the player's profile.
+const OUT="res://../checks/v20/hud"
+const Fleet=preload("res://fleet.gd")
+
+class Fixture extends "res://main.gd":
+	func load_settings():pass
+	func save_settings():pass
+	func load_checkpoint():pass
+	func write_checkpoint():pass
+	func begin():
+		prepare()
+		aim_camera(.2)
+		mode="play"
+		cursor=0
+
+class Probe extends "res://instruments.gd":
+	var captions=[]
+	var bars=[]
+	var frame=0
+	func _draw():
+		frame+=1
+		captions.clear()
+		bars.clear()
+		super._draw()
+	func text_at(s,x,y,fs=20,color=PAPER,font=REG,align=0,outline=0):
+		var span=font.get_string_size(s,HORIZONTAL_ALIGNMENT_LEFT,-1,fs).x
+		var start=x-align*.5*span
+		captions.append([s,start,y,start+span])
+		super.text_at(s,x,y,fs,color,font,align,outline)
+	func panel(x,y,w,h,col):
+		if h==7:bars.append([x,y,w,col])
+		super.panel(x,y,w,h,col)
+	func shown(s):
+		return captions.any(func(a):return a[0]==s)
+
+var g
+var ui
+var failed=false
+var headless=DisplayServer.get_name()=="headless"
+func _initialize():run.call_deferred()
+
+func check(condition,msg):
+	if condition:return
+	failed=true
+	push_error("HUD20: "+str(msg))
+
+func snap(label=""):
+	var before=ui.frame
+	if g.mode=="play" and g.hero.alive:g.aim_camera(.2)
+	elif g.mode in ["menu","deploy","chapter","lineup"]:g.title_camera()
+	ui.queue_redraw()
+	for j in 3:await process_frame
+	check(ui.frame>before,"redraw "+label)
+	if g.mode!="play":check(ui.rects.size()==g.choices().size(),"menu controls "+label)
+	if label=="":return
+	print("HUD20 ",label," ",ui.size," ",ui.captions.size()," labels")
+	if not headless:
+		await RenderingServer.frame_post_draw
+		check(root.get_texture().get_image().save_png(OUT.path_join(label+".png"))==OK,label)
+
+func check_preview(id):
+	check(ui.shown("%d HP"%Fleet.HP[id]) and ui.shown("%d km/h"%Fleet.SPEED[id]),"preview HP and speed")
+	check(ui.shown("单发参考") and ui.shown(str(roundi(Fleet.BASE_DAMAGE*Fleet.HIT[id]))),"reference points")
+	check(ui.shown("游戏防护分") and ui.shown("侧面"),"profile guard labels")
+	for face in [0,1,3]:
+		check(ui.shown(str(roundi(100.*Fleet.GUARD[id]*g.Contact.SHIELD[face]))),"guard "+str(face))
+
+func check_report():
+	var row=ui.captions.filter(func(a):return a[2]==ui.C.y+109 and a[1]>ui.C.x+400.)
+	check(row.size()==2 and row[0][3]+8.<row[1][1],"longest name and 3 digit damage "+str(row))
+
+func check_table():
+	var u=g.hero
+	check(ui.shown("HP %d/%d"%[ceili(u.hp),u.max_hp]),"whole vehicle points")
+	check(ui.shown("战斗室" if u.fixed else "炮塔"),"assembly")
+	var edge=341. if g.zoom else 460.
+	if g.zoom:check(edge<ui.C.x-ui.optic_radius()-8.,"scope clearance")
+	var previous={}
+	for a in ui.captions:
+		if a[2]<ui.H-258 or a[1]>edge:continue
+		check(a[1]>=36 and a[3]<=edge and a[2]<ui.H,"table bounds "+str(a))
+		if previous.has(a[2]):check(a[1]>previous[a[2]],"column overlap "+str(a))
+		previous[a[2]]=a[3]
+	for i in 4:
+		var cap=u.part_cap(i)
+		var points=u.part_hp[i]
+		var stage=u.wear[i]
+		var row=ui.bars.filter(func(b):return is_equal_approx(b[1],ui.H-171+i*27))
+		check(ui.shown(ui.PART_STATE[stage]),"missing part stage "+str(stage))
+		check(row.size()==(1 if points==0. else 2),"bar count "+str(row))
+		if points>0. and row.size()==2:
+			check(is_equal_approx(row[1][2],maxf(1.,70.*points/cap)),"bar fraction "+str(row))
+			check(row[1][3]==ui.PART_TINT[stage],"stage color")
+			check(ui.shown("%d/%d"%[ceili(points),cap]),"part points "+str(i))
+		if stage==3:check(ui.shown("%.1f s"%maxf(.1,u.recover_left[i])),"recovery "+str(i))
+	check(not (u.wear[0]==3 and ui.shown("就绪")),"premature ready")
+
+func run():
+	if not headless:
+		DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(OUT))
+		DisplayServer.window_set_flag(DisplayServer.WINDOW_FLAG_NO_FOCUS,true)
+		DisplayServer.window_set_position(Vector2i(30000,30000))
+	g=Fixture.new()
+	root.add_child(g)
+	g.checking=true
+	g.set_process(false)
+	g.set_process_input(false)
+	g.grade.set_shader_parameter("blackout",0.)
+	var canvas=g.ui.get_parent()
+	g.ui.queue_free()
+	ui=Probe.new()
+	ui.game=g
+	g.ui=ui
+	canvas.add_child(ui)
+	if headless:ui.size=Vector2(1600,900)
+	else:ui.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	g.cursor=3
+	await snap("classic")
+	check_preview(g.hero.profile)
+	g.choose(4)
+	await snap("manual")
+	for s in ui.PART_STATE:check(ui.shown(s),s)
+	g.choose(0)
+	g.choose(8)
+	g.roster_seed=31288
+	g.own_side=1
+	g.enemy_side=3
+	g.free_profile=Fleet.STUG
+	g.cursor=4
+	g.refresh_team()
+	await snap("deploy")
+	check_preview(Fleet.STUG)
+	check(not g.fun_pool and not g.friendly_fire and ui.rects.size()==15,"deployment defaults")
+	for i in ui.rects.size():
+		var row=ui.rects[i]
+		check(ui.hover(row.get_center())==i and row.end.y<ui.H,"deployment choice "+str(i))
+		if i>0:check(not row.intersects(ui.rects[i-1]),"overlapping choices "+str(i))
+	g.cursor=3
+	g.refresh_team()
+	await snap("opponent")
+	check_preview(g.roster_enemy[0])
+	g.cursor=11
+	g.choose(11)
+	g.cursor=12
+	g.choose(12)
+	check(g.fun_pool and g.friendly_fire,"free battle toggles")
+	g.cursor=8
+	g.choose(8)
+	check(g.mode=="lineup","open manual lineup")
+	g.lineup.teams[0].assign([Fleet.MAUS,Fleet.MINI,2,3,6,17])
+	g.lineup.teams[1].resize(Fleet.MAX_TEAM)
+	g.lineup.teams[1].fill(Fleet.MINI)
+	var apply=g.choices().find(["apply"])
+	g.choose(apply)
+	await snap("lineup-limit")
+	check(g.mode=="lineup" and ui.shown(g.lineup.problem()),"editor budget")
+	for i in 3-g.lineup.limit:g.choose(0)
+	await snap("lineup")
+	g.choose(apply)
+	await snap("manual-team")
+	check_preview(Fleet.MAUS)
+	check(ui.shown("<   手动 / 不限   >") and ui.shown("<   鼠式   >"),"manual budget and seat")
+	check(ui.shown("× 12") and ui.shown("娱乐"),"full roster")
+	check(ui.on_minus(Vector2(ui.rects[4].end.x-82,ui.rects[4].get_center().y)),"left selector")
+	g.manual_unlimited=false
+	await snap()
+	check(ui.shown("编队超预算"),"overspend")
+	g.choose(13)
+	g.roster_seed=31288
+	g.free_profile=Fleet.STUG
+	g.cursor=4
+	g.refresh_team()
+	g.choose(0)
+	g.radio_time=0.
+	g.mode="play"
+	g.aim_camera(.2)
+	var u=g.hero
+	await snap("ready")
+	check_table()
+	check(ui.shown("友军伤害开启"),"friendly fire banner")
+	u.wear=[1,2,3,0]
+	u.hp=u.max_hp*.59
+	g.report={"grade":2,"zone":1,"type":7,"facing":4,"loss":147,"distance":415,"down":false,"effect":"炮塔转速 −30%"}
+	g.report_timer=2.
+	g.under_fire=2.
+	g.event("部分贯穿   /   车体正面   −36",2)
+	await snap("damage")
+	check_table()
+	check_report()
+	g.hard=true
+	g.feedback_mode=0
+	g.change_zoom(1)
+	await snap("veteran")
+	check_table()
+	check(ui.shown("友军伤害开启"),"veteran friendly fire banner")
+	check(not ui.shown(g.report.effect),"veteran default")
+	g.feedback_mode=1
+	u.wear=[3,3,1,2]
+	await snap("optic")
+	check_table()
+	check_report()
+	check(ui.shown(g.report.effect),"detailed override")
+	u.recover_parts(8.)
+	check(u.wear==[2,2,1,2],"functional recovery")
+	await snap()
+	check_table()
+	g.change_zoom(0)
+	g.report_timer=0.
+	g.hide_ui=true
+	await snap()
+	check(ui.captions.is_empty() and ui.bars.is_empty(),"clean capture")
+	g.hide_ui=false
+	var original=u.profile
+	for id in Fleet.NAME.size():
+		u.configure(id)
+		u.wear=[id%4,(id+1)%4,(id+2)%4,(id+3)%4]
+		g.change_zoom(id%3)
+		await snap("heavy" if id==7 else "")
+		check_table()
+	if headless:
+		ui.set_anchors_preset(Control.PRESET_TOP_LEFT)
+		g.change_zoom(2)
+		for canvas_size in [Vector2(1600,1200),Vector2(1600,1000),Vector2(2100,900)]:
+			ui.size=canvas_size
+			await snap(str(canvas_size))
+			check_table()
+		ui.size=Vector2(1600,900)
+	u.configure(original)
+	g.change_zoom(0)
+	g.eliminate(u,g.units.back(),false,false)
+	g.hide_ui=true
+	g.show_map=true
+	await snap("respawn")
+	check(ui.bars.is_empty() and ui.shown("选择复活点"),"respawn")
+	g.hide_ui=false
+	g.show_map=false
+	g.finish_battle(false,"行动结束")
+	await snap("result")
+	check(ui.shown("0/%d HP"%u.max_hp),"debrief")
+	g.tour_side=3
+	g.tour_pick=7
+	g.deployment(true)
+	await snap("chapter")
+	check_preview(7)
+	check(ui.rects.size()==7 and not ui.shown("娱乐车型"),"campaign isolation")
+	g.choose(0)
+	g.show_map=true
+	await snap("desert-map")
+	check(g.arena_loaded==4 and not g.field.outcrops.is_empty(),"desert rock overlay")
+	if failed:
+		quit(1)
+		return
+	print("PASS HUD20 all profiles, controls, armor states, optical modes, respawn and debrief")
+	g.shutdown()

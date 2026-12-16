@@ -13,6 +13,9 @@ var following=false
 var swing=0.
 var assisting=false
 var max_speed=0.
+var hull_width=1.
+var hull_length=1.
+var framing=1.
 var response=1.
 var model=Vehicle.new()
 var enemy=false
@@ -29,25 +32,35 @@ var last_known=Vector3.ZERO
 var signal_time=0.
 var squad=0
 var code=0
-var hp=100.
+var max_hp:float=Fleet.HP[0]
+var hp:float=max_hp
 var speed=0.
 var yaw=0.
 var turn=0.
 var roll=0.
 var nod=0.
 var cooldown=0.
-# Four independent, fictional damage channels. Legacy saves store one name.
-var wear=[0,0,0,0]
+# Stages are derived from four independent numeric pools during play.
+var part_hp:Array=[0.,0.,0.,0.]
+var recover_left:Array=[0.,0.,0.,0.]
+var wear:Array=[0,0,0,0]:
+	set(levels):
+		for i in 4:
+			var stage=clampi(levels[i],0,3)
+			wear[i]=stage
+			part_hp[i]=roundf(part_cap(i)*[1.,.73,.32,0.][stage])
+			recover_left[i]=downtime(i) if stage==3 else 0.
 var damage:String:
 	get:
 		if wear[0]>0:return "crew"
 		if wear[1]>0:return "ring"
 		return "drive" if wear[2]+wear[3]>0 else ""
 	set(value):
-		wear=[0,0,0,0]
-		if value=="crew":wear[0]=2
-		if value=="ring":wear[1]=2
-		if value=="drive":wear[2]=2
+		var legacy=[0,0,0,0]
+		if value=="crew":legacy[0]=2
+		if value=="ring":legacy[1]=2
+		if value=="drive":legacy[2]=2
+		wear=legacy
 var danger_left=0.
 var danger_source=null
 var danger_player=false
@@ -62,19 +75,54 @@ var reload_cue=false
 const WINDOW=5.5
 const RESPONSE=1.25
 
-func add_wear(part:int,level:int):
-	var prev=wear[part]
-	wear[part]=mini(3,prev+level)
-	return wear[part]-prev
+func part_cap(part:int)->float:
+	return Fleet.PARTS[profile][mini(part,2)]
+
+func downtime(part:int)->float:
+	return Fleet.DAMAGE_RESPONSE[profile][3]*[1.,.85,.78,.78][part]
+
+func heal(fraction:float):
+	hp=minf(max_hp,hp+max_hp*fraction)
+
+func set_part(part:int,points:float):
+	var cap=part_cap(part)
+	part_hp[part]=clampf(points,0.,cap)
+	var left=part_hp[part]
+	wear[part]=0 if left>=cap else (1 if left>cap*.5 else (2 if left>0. else 3))
+	recover_left[part]=downtime(part) if left<=0. else 0.
+	if part>=2 and left<=0.:
+		speed=0.
+		turn=0.
+
+func load_parts(vals:Array,timers:Array):
+	for i in 4:
+		set_part(i,vals[i])
+		if wear[i]==3:recover_left[i]=clampf(timers[i],.001,downtime(i))
+
+func part_hit(part:int,loss:float):
+	# Repeated hits cannot restart the lockout on an already failed part.
+	if wear[part]==3:return
+	var before=cycle_scale()
+	set_part(part,part_hp[part]-loss)
+	if part==0:cooldown*=cycle_scale()/before
+
+func recover_parts(dt:float):
+	for i in 4:
+		if recover_left[i]<=0.:continue
+		recover_left[i]=maxf(0.,recover_left[i]-dt)
+		if recover_left[i]<=0.:set_part(i,roundf(part_cap(i)*.32))
 
 func cycle_scale()->float:
-	return 1.+.16*wear[0]
+	# Keep the reload fraction unchanged when a lockout ends at stage 2.
+	return 1.+Fleet.DAMAGE_RESPONSE[profile][0]*mini(2,wear[0])
 
 func slew_scale()->float:
-	return 1.-.16*wear[1]
+	return 0. if wear[1]==3 else 1.-Fleet.DAMAGE_RESPONSE[profile][1]*wear[1]
 
 func grip_scale()->float:
-	return maxf(.28,1.-.17*maxi(wear[2],wear[3])-.07*mini(wear[2],wear[3]))
+	var worse=maxi(wear[2],wear[3])
+	if worse==3:return 0.
+	return 1.-Fleet.DAMAGE_RESPONSE[profile][2]*(worse+.4*mini(wear[2],wear[3]))
 
 func aim_spread()->float:
 	return .00105+absf(speed)*.00084+absf(turn)*.0084+.004*bloom
@@ -96,6 +144,7 @@ func kick():
 	reload_cue=false
 
 func ready_gear():
+	cooldown/=cycle_scale()
 	wear=[0,0,0,0]
 
 func clear_alarm():
@@ -152,12 +201,18 @@ func make(p:Vector3,ang:float,is_enemy:bool,number:int,group:int):
 
 func configure(id:int):
 	profile=id
+	max_hp=Fleet.HP[id]
+	hp=max_hp
+	wear=[0,0,0,0]
 	fixed=id in Fleet.FIXED
 	outside_arc=false
 	following=false
 	assisting=false
 	swing=0.
 	max_speed=Fleet.SPEED[id]/3.6
+	hull_width=1.28 if id==Fleet.MAUS else (.68 if id==Fleet.MINI else 1.)
+	hull_length=1.36 if id==Fleet.MAUS else (.59 if id==Fleet.MINI else 1.)
+	framing=1.32 if id==Fleet.MAUS else (.77 if id==Fleet.MINI else 1.)
 	response=sqrt(31.6/Fleet.MASS[id])*Fleet.START[id]
 	if not contact_cache.has(id):contact_cache[id]=Contact.new(id)
 	shape=contact_cache[id]
@@ -238,13 +293,13 @@ func tick(dt:float,throttle:float,steer:float,brake:bool,game):
 	var grip=(terrain_grip if offroad else 1.)*grip_scale()
 	var old=speed
 	var pace=.83 if symmetric and (enemy or ally) else ((.66 if game.large else .57) if enemy else 1.)
-	var target=clampf(throttle,-1.,1.)*(max_speed if throttle>0 else 5.3)*grip*pace
+	var target=clampf(throttle,-1.,1.)*(max_speed if throttle>0 else minf(5.3,max_speed*.75))*grip*pace
 	var drag=(7.4 if brake else (4.5 if target*speed<0. else 2.6))
 	var traction=grip_scale() if not brake and absf(target)>absf(old) else 1.
 	speed=move_toward(speed,0. if brake else target,dt*drag*response*traction)
 	if absf(old)>.2:nod=clampf(nod+(speed-old)*.014,-.032,.026)
 	assisting=false
-	if fixed and following and absf(steer)<.001 and absf(throttle)<.001 and absf(speed)<.4:
+	if fixed and following and grip>0. and wear[1]<3 and absf(steer)<.001 and absf(throttle)<.001 and absf(speed)<.4:
 		var allowed=line and is_instance_valid(self.target) and self.target.alive if enemy or ally else not (game.scanning or game.show_map or game.service>0.)
 		if allowed:
 			assisting=true
@@ -252,7 +307,10 @@ func tick(dt:float,throttle:float,steer:float,brake:bool,game):
 	var omega=steer*Fleet.TURN[profile]*lerpf(.82,.47,absf(speed)/max_speed)*sqrt(grip)
 	# A slow belt makes the vehicle pull sideways. Bias reverses when backing up.
 	var pull=(wear[2]-wear[3])*.046*clampf(speed/4.5,-1.,1.)
-	turn=move_toward(turn,omega+pull,dt*2.6*response*sqrt(traction))
+	if grip==0.:
+		turn=0.
+		speed=0.
+	else:turn=move_toward(turn,omega+pull,dt*2.6*response*sqrt(traction))
 	roll=speed*turn*.004
 	yaw=wrapf(yaw+turn*dt,-PI,PI)
 	var move=forward()*speed*dt
@@ -287,7 +345,7 @@ func tick(dt:float,throttle:float,steer:float,brake:bool,game):
 		game.fx.puff(to_global(Vector3(.84,1.12,2.96)),true)
 	stagger=move_toward(stagger,0.,dt)
 	blink=move_toward(blink,0.,dt)
-	if cooldown>0:
+	if cooldown>0 and wear[0]<3:
 		cooldown=maxf(0.,cooldown-dt)
 		if not enemy and not ally:
 			if not reload_cue and cooldown<=1.1 and cooldown>0.:
@@ -297,7 +355,7 @@ func tick(dt:float,throttle:float,steer:float,brake:bool,game):
 
 func surface(a:Vector3,b:Vector3):
 	var center=position+global_basis.y*1.4
-	if Geometry3D.get_closest_point_to_segment(center,a,b).distance_squared_to(center)>23.04:return null
+	if Geometry3D.get_closest_point_to_segment(center,a,b).distance_squared_to(center)>(34. if profile==Fleet.MAUS else 23.04):return null
 	return shape.cast(model,a,b)
 
 func intersect(a:Vector3,b:Vector3):
@@ -366,7 +424,7 @@ func think(game,dt:float):
 	aim(aim_point,dt)
 	ready_time+=dt
 	watching=true
-	if deviation<.041 and cooldown<=0. and ready_time>(3.66 if game.hard else 4.35) and stagger<=0. and suppress<=0.:
+	if wear[0]<3 and deviation<.041 and cooldown<=0. and ready_time>(3.66 if game.hard else 4.35) and stagger<=0. and suppress<=0.:
 		var scatter=.53+distance*.011+abs(player.speed)*.077
 		if game.hard:scatter*=.93
 		if attack_count==0:scatter*=1.54
@@ -386,7 +444,7 @@ func restore_at(p:Vector3,heading:float,field):
 	model.revive()
 	model.visible=true
 	model.rotation=Vector3.ZERO
-	hp=100.
+	hp=max_hp
 	alive=true
 	active=true
 	ready_gear()

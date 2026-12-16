@@ -6,6 +6,7 @@ func _initialize():
 
 func run():
 	var g=load("res://main.tscn").instantiate()
+	g.settings_file="user://qa_fleet20.cfg"
 	root.add_child(g)
 	g.checking=true
 	g.hard=false
@@ -37,7 +38,7 @@ func run():
 	assert(g.units.size()==18)
 	for u in g.units:
 		assert(u.profile in [2,3] if u.enemy else u.profile==(0 if u==g.hero else 1))
-		assert(is_equal_approx(u.max_speed*3.6,[35.,42.,38.,38.][u.profile]))
+		assert(is_equal_approx(u.max_speed*3.6,u.Fleet.SPEED[u.profile]))
 	var hero=g.hero
 	var response=[]
 	for id in [0,1]:
@@ -49,7 +50,7 @@ func run():
 			hero.tick(1./30.,1.,0.,false,g)
 			if i==29:response.append(hero.speed)
 		print("ROAD ",hero.Fleet.NAME[id]," 1 second=",response[id]," m/s 6 seconds=",hero.speed*3.6," km/h")
-		assert(absf(hero.speed*3.6-[35.,42.][id])<.01)
+		assert(absf(hero.speed*3.6-hero.Fleet.SPEED[id])<.01)
 	assert(response[0]<response[1])
 	g.ops.issue(7)
 	var guard=g.ops.posted
@@ -72,6 +73,7 @@ func run():
 	g.choose(0)
 	assert(g.units.size()==22)
 	print("PASS FLEET road limits, inertia, order, auto post, recall, transfer and rosters")
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(g.settings_file))
 	g.loaded=false
 	for p in g.sound.get_children():
 		if p is AudioStreamPlayer:p.stop()

@@ -1,6 +1,7 @@
 extends "res://valley.gd"
 ## The shareable world layout used by the terrain baker, navigation, tactical map
 ## and scene builder. Every road runs on this height field, including the beach.
+const Layout=preload("res://climate_layout20.gd")
 const DESERT=4
 const COAST=5
 const BOCAGE=6
@@ -17,6 +18,7 @@ const PLACES=[
 const DIRS=["desert","pacific","bocage"]
 var district:int
 var hedges:Array[Rect2]=[]
+var outcrops:Array[Rect2]=[]
 func _init(id=4):
 	district=id
 	map_seed=[421024,440721,440706][id-4]
@@ -29,15 +31,7 @@ func _init(id=4):
 	var n=Vector2(0,-510)
 	hubs=[a,b,c,d,s,n]
 	if id==DESERT:
-		roads=[
-			[Vector2(36,700),s,Vector2(-18,348),Vector2(-47,197),Vector2(8,51),Vector2(38,-123),Vector2(25,-311),n,Vector2(-12,-700)],
-			[s,Vector2(-195,333),a,Vector2(-270,9),c,Vector2(-202,-392),n],
-			[s,Vector2(156,347),b,Vector2(267,27),d,Vector2(182,-323),n],
-			[Vector2(-575,169),a,Vector2(-47,197),b,Vector2(575,281)],
-			[Vector2(-575,-198),c,Vector2(38,-123),d,Vector2(575,-82)],
-			[Vector2(-270,9),Vector2(-107,63),Vector2(8,51),Vector2(267,27)],
-			[Vector2(-202,-392),Vector2(25,-311),Vector2(182,-323)],
-			[Vector2(-270,9),Vector2(-459,-64),Vector2(-486,-270),Vector2(-202,-392)]]
+		roads=Layout.desert_roads(a,b,c,d,s,n)
 	elif id==COAST:
 		roads=[
 			[Vector2(112,700),s,Vector2(16,396),Vector2(-15,296),a,Vector2(-74,94),Vector2(23,-18),Vector2(8,-95),Vector2(54,-180),d,Vector2(117,-347),n,Vector2(-40,-700)],
@@ -48,16 +42,7 @@ func _init(id=4):
 			[Vector2(-249,-293),Vector2(-67,-266),d,Vector2(335,-246),Vector2(575,-367)],
 			[Vector2(-176,-32),Vector2(-74,94),Vector2(134,136),Vector2(152,-72),d]]
 	else:
-		roads=[
-			[Vector2(-62,700),s,Vector2(5,372),Vector2(44,324),Vector2(32,183),Vector2(-29,115),Vector2(-28,22),Vector2(9,-20),Vector2(4,-135),Vector2(-75,-229),Vector2(-78,-366),n,Vector2(44,-700)],
-			[s,Vector2(-158,413),a,Vector2(-237,175),Vector2(-237,20),c,Vector2(-296,-216),Vector2(-222,-386),n],
-			[s,Vector2(164,443),Vector2(224,342),b,Vector2(230,38),Vector2(254,-106),d,Vector2(159,-343),n],
-			[Vector2(-575,234),a,Vector2(-88,252),Vector2(32,183),b,Vector2(575,117)],
-			[Vector2(-575,-101),c,Vector2(4,-135),Vector2(129,-144),Vector2(254,-106),Vector2(575,-122)],
-			[Vector2(-237,20),Vector2(-28,22),Vector2(102,-6),Vector2(230,38)],
-			[Vector2(-296,-216),Vector2(-75,-229),d,Vector2(322,-324)],
-			[Vector2(-237,175),Vector2(-369,86),Vector2(-366,-19),c],
-			[Vector2(224,342),Vector2(373,253),Vector2(376,39),Vector2(254,-106)]]
+		roads=Layout.bocage_roads(a,b,c,d,s,n)
 
 # The same curve defines the water shader, beach sand, traversable limit and map.
 func shore(z:float)->float:
@@ -70,13 +55,18 @@ func h(x:float,z:float)->float:
 	var micro=.096*sin(z*.072+x*.039)+.118*cos(z*.041-x*.054)
 	var rim=smoothstep(398.,715.,absf(x))+.85*smoothstep(540.,855.,absf(z))
 	if district==DESERT:
+		# A meandering wadi divides the market ridge from the limestone plateau.
+		# Flatten the rail bed on both banks and ease its approach on the high side.
 		var wind=x+z*.39
-		var roll=2.27*sin(.022*wind)+.86*cos(z*.033-x*.025)+1.09*cos(z*.013+x*.02)
-		var cut=4.1*exp(-pow((x+107.+sin(z*.018)*29.)/57.,2.))
-		var shelf=8.35*smoothstep(215.,315.,-x+sin(.014*z)*36.)
+		var roll=1.78*sin(.022*wind)+.88*cos(z*.033-x*.025)+1.05*cos(z*.013+x*.02)
+		var channel=x+112.+47.*sin((z+34.)*.011)
+		var cut=6.25*(1.-smoothstep(14.,83.,absf(channel)))
+		var shelf=11.4*smoothstep(216.,342.,-x+sin(.014*z)*32.)
+		var ridge=6.8*(1.-smoothstep(30.,116.,absf(x-9.-z*.15)))*smoothstep(63.,246.,z)*(1.-smoothstep(306.,516.,z))
 		var rise=27.+12.*sin(z*.013+x*.016)+6.*sin(x*.047+z*.028)
-		var plain=roll+micro-cut+shelf+rise*rim
-		return lerpf(2.65+.4*sin(x*.008)+.014*micro,plain,smoothstep(4.,74.,absf(z-rail_z(x))))
+		var plain=roll+micro-cut+shelf+ridge
+		var apron=smoothstep(6.,91.+2.75*shelf,absf(z-rail_z(x)))
+		return lerpf(2.65+.4*sin(x*.008)+.014*micro,plain+rise*rim,apron)
 	if district==COAST:
 		var w=x-shore(z)
 		var strand=clampf(.068*w,-4.,2.27)+micro*.36
@@ -85,9 +75,14 @@ func h(x:float,z:float)->float:
 		var crest=12.4*exp(-pow((x-106.+z*.159)/96.,2.))*smoothstep(0.,198.,w)
 		var peaks=54.+13.*sin(x*.032+z*.012)+17.*cos(z*.019-x*.022)
 		return strand+run*(hill+crest+rim*peaks)
-	var flat=3.2*sin(.009*x+.012*z)+1.38*cos(.019*z)+1.4*sin(x*.022-z*.012)+micro
-	var bank=smoothstep(3.9,10.,lane_distance(x,z)) if _distances else 1.
-	return flat+.82*bank+rim*(22.+9.*cos(z*.018-x*.021))
+	# Sunken lanes, a hill around the windmill, and a low village between
+	# the rolling western orchards and the higher eastern pastures.
+	var flat=2.8*sin(.009*x+.012*z)+1.38*cos(.019*z)+1.4*sin(x*.022-z*.012)+micro
+	var hill=11.2*(1.-smoothstep(34.,207.,Vector2(x-269.,z-146.).length()))
+	var hollow=4.6*(1.-smoothstep(32.,158.,Vector2(x+34.,z-21.).length()))
+	var manor=5.1*(1.-smoothstep(23.,117.,Vector2(x,z-394.).length()))
+	var bank=smoothstep(3.9,14.8,lane_distance(x,z)) if _distances else 1.
+	return flat+hill-hollow+manor+1.52*bank+rim*(22.+9.*cos(z*.018-x*.021))
 
 # Shared art and compact spatial batches. Layout, visibility and collision
 # belong only to the active field, including during deployment previews.
@@ -96,6 +91,7 @@ static var noise_tex:ImageTexture
 var layers={}
 var landmark_position:Vector3
 const MEASURE={
+	"gatehouse":Vector3(9.5,13.3,9.5),"freight":Vector3(18.4,5.7,9.9),"manor":Vector3(26.,11.3,12.),
 	"watertower":Vector3(6.8,15.1,6.8),"mill":Vector3(8,13.8,8),
 	"farm":Vector3(12,6,8),"barn":Vector3(14,6.2,9),"church":Vector3(10,9,18),
 	"hut":Vector3(9,4.4,7),"depot":Vector3(14,5.7,9),"lookout":Vector3(5,1.4,5),
@@ -142,6 +138,9 @@ func setup():
 			finish.roughness=.44 if id=="rail" else .87
 			shape.material=finish
 			art[id]=shape
+	if district!=COAST:
+		for kind in (["gatehouse","freight"] if district==DESERT else ["manor"]):
+			if not art.has(kind):art[kind]=preload("res://climate_houses.gd").new().landmark(kind)
 	architecture()
 	if district==DESERT:_railroad()
 	if district==BOCAGE:_banks()
@@ -247,6 +246,8 @@ func _building(kind:String,q:Vector2,turn:int)->bool:
 	if m.x>=5.:
 		houses.append(Vector4(q.x,q.y,spans.x,spans.y))
 		if kind=="church":block(q.x,q.y+5.*cos(turn*PI*.5),5.,5.,16.7)
+		if kind=="manor":
+			for side in [-1.,1.]:block(q.x+side*9.8,q.y+2.86,4.9,4.9,15.1)
 	return true
 
 func architecture():
@@ -258,31 +259,25 @@ func architecture():
 			if _building(feature,where,0):
 				landmark_position=pos(where.x,where.y)
 				break
-	var kinds=[["adobe","balcony","dome","drums"],["hut","depot","lookout","crates"],["farm","barn","church","hay"]][district-4]
+		Layout.settlements(self,district==DESERT)
+		return
+	# Keep the original Pacific settlements and random sequence unchanged.
+	var kinds=["hut","depot","lookout","crates"]
 	for j in 6:
 		var q:Vector2=hubs[j]
 		var placed=0
-		var landmark=(j==[0,3,2][district-4] or (j==4 and district==COAST))
-		var amount=[7,6,10][district-4] if j<4 else 5
-		if j==4:
-			# Use a landmark on the approach, visible from the deployment screen.
-			if district==DESERT:_building("dome",Vector2(-43,441),0)
-			elif district==COAST:_building("hut",Vector2(45,469),0)
-			else:_building("farm",Vector2(-35,454),0)
+		var landmark=j in [3,4]
+		var amount=6 if j<4 else 5
+		if j==4:_building("hut",Vector2(45,469),0)
 		for k in 42:
 			var turn=(j+k)%4
 			var spot=q+Vector2((int(k/4)%5-2)*18.,-48.-19.*(int(k/20))).rotated(-turn*PI*.5)
 			var idx=2 if landmark and placed==0 else (1 if (k+j)%3==0 else 0)
-			if idx==2 and district==BOCAGE and turn%2:continue
 			if _building(kinds[idx],spot,turn):placed+=1
 			if placed>=amount:break
 		for k in 19:
 			var spot=q+Vector2.from_angle(k*2.4)*(36.+1.4*k)
 			_building(kinds[3] if k%4 else "crates",spot,k%2)
-	if district==BOCAGE:
-		for j in 19:
-			var q=Vector2(rng.randf_range(-417.,417.),rng.randf_range(-460.,460.))
-			_building("barn" if j%3 else "farm",q,j%4)
 
 func _railroad():
 	# The road passes flush over the rails. Sleepers and ballast remain below the tracks.
@@ -308,24 +303,39 @@ func _railroad():
 				_add("wire",pos(along,rail_z(along)-6.+side)+Vector3.UP*y,tilt,Vector3(6.42,.046,.046))
 
 func _banks():
-	# Crop boundaries match the field pattern in the ground shader. Merge
-	# neighbouring pieces into collision spans, leaving broad gates by every road.
+	# A low carriage court and staggered orchard walls break up the crop grid.
+	# Keep the central approach to the manor and all gates open.
+	for row in [[-16,415,1,5],[16,415,1,5],[-33,349,0,5],
+			[-168,302,0,7],[-138,313,1,7],[-256,278,1,5],[-90,203,1,7],
+			[-280,-201,0,6],[-266,-157,0,7],[-214,-202,1,6],
+			[-314,108,0,10],[-314,123,1,8],[162,69,0,7],[203,81,1,6],
+			[143,-260,0,8],[144,-309,1,6],[242,-132,1,9]]:
+		_hedgerow(Vector2(row[0],row[1]),row[2],row[3])
+	# Align long banks with the crop shader, leaving a broad patch of grazing
+	# on the east ridge. The western side has frequent short field entrances.
 	for side in 2:
 		var step=Vector2.RIGHT if side==0 else Vector2.DOWN
 		for i in range(-6 if side==0 else -3,7 if side==0 else 5):
 			var origin=Vector2(-29.,96.*i-31.) if side==0 else Vector2(119.*i-29.,-31.)
 			for k in range(-4 if side==0 else -6,5 if side==0 else 7):
-				if rng.randf()<.27:continue
 				var first=origin+step*(k*(119 if side==0 else 96)+6.)
-				var run=[]
-				for j in (17 if side==0 else 13):
-					var q=first+step*5.91*j
-					var ok=absf(q.x)<477. and absf(q.y)<607. and not _central(q,5.) and not _near_lot(q) and _lane_free(q,11.6)
-					if not ok or run.size()==6:
-						_close_span(run,side)
-						run=[]
-					if ok:run.append(q)
-				_close_span(run,side)
+				var middle=first+step*(47. if side==0 else 36.)
+				if absf(middle.x)<65. and absf(middle.y-390.)<71.:continue
+				var pasture=middle.x>103. and middle.y<216.
+				if rng.randf()<(.68 if pasture else (.18 if middle.x<0. else .35)):continue
+				_hedgerow(first,side,17 if side==0 else 13,rng.randi_range(3,9) if rng.randf()<.39 else -4)
+
+func _hedgerow(first:Vector2,side:int,count:int,gap:int=-4):
+	var step=Vector2.RIGHT if side==0 else Vector2.DOWN
+	var run=[]
+	for j in count:
+		var q=first+step*5.91*j
+		var ok=absf(j-gap)>1 and absf(q.x)<477. and absf(q.y)<607. and not _central(q,5.) and not _near_lot(q) and _lane_free(q,11.6)
+		if not ok or run.size()==6:
+			_close_span(run,side)
+			run=[]
+		if ok:run.append(q)
+	_close_span(run,side)
 
 func _close_span(run:Array,side:int):
 	if run.size()<2:return
@@ -355,6 +365,22 @@ func _tree_at(q:Vector2,kind:String,s:float,clearance:float=12.):
 
 func forest():
 	if district==DESERT:
+		# Paired palms frame the market rather than obscuring its entrance.
+		for side in [-1.,1.]:
+			for z in [420,390,372]:
+				_tree_at(Vector2(12.7*side,z),"date",rng.randf_range(.91,1.11),10.)
+		# Connected limestone shelves, broken by the valley and the freight road.
+		for row in [[-89,194,6.,4.2],[-88,207,5.4,3.2],[-103,112,5.1,3.8],
+				[-88,116,4.6,2.8],[-191,9,6.,4.4],[-211,13,6.3,5.4],
+				[-229,15,4.5,3.1],[-345,-49,7.,5.1],[-365,-57,5.8,4.1],
+				[-337,221,5.,3.7],[-356,219,6.2,4.2],[75,202,4.6,3.6],
+				[93,204,4.7,3.1],[152,-233,6.,4.7],[134,-241,5.,3.8]]:
+			var q=Vector2(row[0],row[1])
+			var scale1=Vector3(row[2],row[3],row[2])
+			var size=Vector2(scale1.x*2.59,scale1.z*1.91)
+			if _reserve(q,size,scale1.y*1.09):
+				outcrops.append(Rect2(q-size*.5,size))
+				_add("rock",pos(q.x,q.y)-Vector3.UP*.23,rng.randf_range(-.16,.16),scale1)
 		for idx in [0,1,3,4,5]:
 			for j in (24 if idx==0 else 13):
 				var p=hubs[idx]+Vector2.from_angle(j*2.4)*rng.randf_range(37.,85.)
@@ -362,11 +388,11 @@ func forest():
 		for p in [Vector2(13,484),Vector2(16,477),Vector2(-25,462),Vector2(-22,453)]:
 			_plant("date",p,rng.randf_range(.92,1.32))
 		# Limestone rises above the sand in irregular rows along the western shelf.
-		for center in [Vector2(-345,321),Vector2(-134,247),Vector2(143,169),Vector2(-351,-211),Vector2(247,-291),Vector2(73,409),Vector2(-167,12),Vector2(105,-212),Vector2(-127,-300)]:
-			for j in 17:
+		for center in [Vector2(-346,224),Vector2(-112,158),Vector2(103,199),Vector2(-349,-52),Vector2(247,-291),Vector2(79,404),Vector2(-198,12),Vector2(148,-249),Vector2(-127,-300)]:
+			for j in 13:
 				var p=center+Vector2(rng.randfn(0.,24.),rng.randfn(0.,13.))
 				var s=rng.randf_range(.65,2.25)
-				if not _land(p,6.) or not _reserve(p,Vector2(2.1,1.67)*s,.99*s):continue
+				if not _land(p,6.) or not _reserve(p,Vector2(2.1,1.67)*s,.99*s,3.6):continue
 				_plant("rock",p,s)
 		return
 	var isle=district==COAST
@@ -393,15 +419,17 @@ func forest():
 			_plant("coconut",p,rng.randf_range(.8,1.27))
 			_plant("fern",p+Vector2(1.,-.2),1.35)
 	else:
-		for q in [Vector2(-297,316),Vector2(-147,425),Vector2(-165,-65),Vector2(76,246),Vector2(105,-307),Vector2(272,367),Vector2(310,-170),Vector2(-147,-480)]:
+		for q in [Vector2(-297,316),Vector2(-147,425),Vector2(-165,-65),Vector2(76,246),Vector2(-301,182),Vector2(272,367),Vector2(-151,295),Vector2(-147,-480)]:
 			for i in 9:
 				for j in 6:
 					_tree_at(q+Vector2(i*9.,j*8.),"apple",rng.randf_range(.73,1.1))
 		for i in 342:
 			var p=Vector2(rng.randf_range(-478.,478.),rng.randf_range(-622.,622.))
 			_tree_at(p,"oak",rng.randf_range(.63,1.18))
-		for p in [Vector2(-17,480),Vector2(20,460),Vector2(16,424)]:
-			_plant("oak",p,1.22)
+		for side in [-1.,1.]:
+			for z in [480.,437.,415.]:
+				var p=Vector2(side*16.,z)
+				if p not in tree_points:_plant("oak",p,1.22)
 	for lane in roads:
 		for i in range(1,lane.size()):
 			var a:Vector2=lane[i-1]

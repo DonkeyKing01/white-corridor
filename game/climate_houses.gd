@@ -34,29 +34,36 @@ func build(grain:Texture2D)->Dictionary:
 	mat.set_shader_parameter("stucco",preload("res://village/render.png"))
 	mat.set_shader_parameter("grain",grain)
 	for kind in ["farm","barn","church","adobe","balcony","dome","hut","depot","lookout","hay","drums","crates","watertower","mill"]:
-		_frame=Transform3D.IDENTITY
-		call("_"+kind)
-		var data=[]
-		data.resize(Mesh.ARRAY_MAX)
-		data[Mesh.ARRAY_VERTEX]=_vertices
-		data[Mesh.ARRAY_NORMAL]=_normals
-		data[Mesh.ARRAY_COLOR]=_tones
-		if kind=="mill":
-			var weights=PackedVector2Array()
-			weights.resize(_vertices.size())
-			for index in range(_sail_first,weights.size()):weights[index]=Vector2.RIGHT
-			data[Mesh.ARRAY_TEX_UV2]=weights
-		data[Mesh.ARRAY_INDEX]=_indices
-		var model=ArrayMesh.new()
-		model.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,data)
-		model.surface_set_material(0,mat)
-		if kind=="mill":model.custom_aabb=AABB(Vector3(-9.7,-1.8,-4.5),Vector3(19.4,23.6,9.7))
-		_library[kind]=model
-		_vertices.clear()
-		_normals.clear()
-		_tones.clear()
-		_indices.clear()
+		_library[kind]=_mesh(kind,mat)
 	return _library
+
+# The specialised silhouettes are only built when that map is first entered.
+func landmark(kind:String)->ArrayMesh:
+	return _mesh(kind,_library["farm"].surface_get_material(0))
+
+func _mesh(kind:String,mat:Material)->ArrayMesh:
+	_frame=Transform3D.IDENTITY
+	call("_"+kind)
+	var data=[]
+	data.resize(Mesh.ARRAY_MAX)
+	data[Mesh.ARRAY_VERTEX]=_vertices
+	data[Mesh.ARRAY_NORMAL]=_normals
+	data[Mesh.ARRAY_COLOR]=_tones
+	if kind=="mill":
+		var weights=PackedVector2Array()
+		weights.resize(_vertices.size())
+		for index in range(_sail_first,weights.size()):weights[index]=Vector2.RIGHT
+		data[Mesh.ARRAY_TEX_UV2]=weights
+	data[Mesh.ARRAY_INDEX]=_indices
+	var model=ArrayMesh.new()
+	model.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,data)
+	model.surface_set_material(0,mat)
+	if kind=="mill":model.custom_aabb=AABB(Vector3(-9.7,-1.8,-4.5),Vector3(19.4,23.6,9.7))
+	_vertices.clear()
+	_normals.clear()
+	_tones.clear()
+	_indices.clear()
+	return model
 
 func _face(a:Vector3,b:Vector3,c:Vector3,d:Vector3,hue:int,kind:int):
 	var n=_frame.basis*(b-a).cross(c-a).normalized()
@@ -426,6 +433,90 @@ func _dome():
 				_box(s*4.86,.49,2.03,.13,4.29,.13,TIMBER,WOOD)
 			_box(0,2.454,2.03,10.15,.11,.14,TIMBER,WOOD)
 
+
+# Paired square market towers. Keep the street open from ground to sky.
+func _gatehouse():
+	_terrace(9.,9.,12.6,0xcd8950)
+	_box(0,3.77,0,9.23,.23,9.23,0x9d5638)
+	_box(0,9.64,0,9.26,.32,9.26,0x904633)
+	_box(0,9.89,0,9.32,.14,9.32,LIME)
+	for i in 4:
+		_sides(9.,9.,i)
+		for j in 6:
+			var x=-3.75+1.5*j
+			_box(x,13.61,-.28,.89,1.17,.61,0xe0a96c)
+			_box(x,14.21,-.28,.99,.14,.69,0xe6c492)
+		for j in [-2.66,0.,2.66]:
+			_arch(j,10.42,.053,.87,.7,DARK,0xecc798,WOOD,.14)
+			_box(j,10.36,.11,1.36,.12,.42,0x904633)
+		for s in SIGNS:
+			_box(s*4.1,4.12,.056,.78,11.52,.31,0xd89255)
+			_screen(s*2.24,6.4,BLUE)
+			_box(s*2.16,8.39,.166,1.32,.25,.42,TIMBER,WOOD)
+		if i%2==0:
+			_arch(0,-.6,.12,3.04,2.32,0x3a5f64,0xf0d29e,WOOD,.38)
+			_panel(0,1.58,.16,.08,3.25,DARK)
+			for y in [.57,2.05]:_panel(0,y,.165,3.01,.11,IRON)
+			_rug(0,6.7,.16,1.57,3.72,0xa14731)
+		else:
+			_box(0,2.26,.093,1.4,.31,.34,0xe4b577)
+			_panel(0,1.69,.08,.72,.88,DARK)
+
+# A long, low transshipment shed with a deep shade over the loading doors.
+func _freight():
+	_box(0,1.42,0,18.,6.9,8.,0xa2724d,STONE)
+	_box(0,-.59,0,18.43,2.93,8.61,WALL,STONE)
+	_gable(18.,8.,4.87,6.94,0xc79a71,PLASTER,0x735444,METAL,.61)
+	for i in 4:
+		_sides(18.,8.,i)
+		if i%2:
+			_window(0,3.29,3.2,1.57)
+			for s in SIGNS:_box(s*3.8,1.84,.06,.35,6.04,.42,TIMBER,WOOD)
+		else:
+			for x in [-6.,0.,6.]:
+				_box(x,2.34,.1,4.23,3.11,.13,0x505b54,WOOD)
+				for side in SIGNS:
+					_brace(x-2.,2.34+side*1.47,x+2.,2.34-side*1.47,.2,.141)
+					_box(x+side*2.22,2.42,.16,.18,3.43,.26,TIMBER,WOOD)
+			_box(0,4.28,.86,18.23,.16,1.89,0x786c56,METAL,Basis(RIGHT,.19))
+			_box(0,.11,.48,18.36,1.31,.97,0x8b7865,STONE)
+
+# Twin slate turrets frame a raised limestone manor on the carriage loop.
+func _manor():
+	_box(0,2.95,0,21.,10.6,11.,0xd9c4a0)
+	_box(0,-.65,0,21.32,3.31,11.36,WALL,STONE)
+	_gable(21.,11.,8.25,13.,0xcbb282,STONE,0x465365,TILE,.43)
+	for h in [1.04,4.46,8.19]:_box(0,h,0,21.47,.27,11.55,0xd4caac,STONE)
+	for side in SIGNS:
+		var x=side*9.8
+		_frustum(x,2.86,-2.31,10.76,3.24,3.08,0xbda786,STONE,16)
+		for h in [1.,4.49,9.96,10.48]:
+			_frustum(x,2.86,h,h+.25,3.41,3.41,0xe5d5b1,STONE,16)
+		_frustum(x,2.86,10.67,11.6,3.74,2.86,0x435064,TILE,16)
+		_frustum(x,2.86,11.59,17.09,2.91,.16,0x425268,TILE,16)
+		_frustum(x,2.86,17.,18.31,.19,.048,IRON,PLASTER,8)
+		_box(6.35*side,12.51,-.7,1.18,3.46,1.,0x995e4a,STONE)
+		_box(6.35*side,14.25,-.7,1.32,.31,1.2,0xc59071)
+		for j in 3:
+			_frame.basis=Basis(UP,side*(j*PI*.25+PI/16.))
+			_frame.origin=Vector3(x,0.,2.86)+_frame.basis.z*3.13
+			for h in [2.8,6.16,8.71]:_window(0,h,.93,1.63)
+		_frame=Transform3D.IDENTITY
+	for i in [0,2]:
+		_sides(21.,11.,i)
+		_arch(0,.67,.14,2.04,2.15,0x40504c,0xe9d4a9,WOOD,.27)
+		_panel(0,2.29,.21,.063,3.06,IRON)
+		for t in 4:_box(0,.09+t*.18,.52-t*.125,3.32-t*.19,.22,1.23-t*.25,WALL,STONE)
+		for j in range(-2,3):
+			var x=j*2.68
+			if j:_window(x,2.62,1.24,2.03)
+			_window(x,6.17,1.24,2.13,0x526660 if j else 0)
+			if j%2==0:
+				_box(x,9.16,-.93,1.69,1.96,2.21,0xe0d0ae,STONE)
+				_frame.origin+=_frame.basis.z*.19
+				_window(x,9.21,1.,1.31)
+				_frame.origin-=_frame.basis.z*.19
+				for s in SIGNS:_box(x+s*.51,10.4,-.86,1.28,.18,2.36,SLATE,TILE,Basis(BACK,-s*.55))
 
 # Pacific: raised plank floors, deep palm-leaf eaves and timber bracing.
 func _piles(w,d,height):

@@ -74,7 +74,7 @@ func _rules():
 	foe.attack_count=op.LOAD
 	assert(not op.has_ammo(foe))
 	h.hp=41.
-	h.add_wear(0,2)
+	h.part_hit(0,h.part_cap(0)*.6)
 	g.supply=0
 	g.ammo=0
 	op.update(2.)
@@ -95,7 +95,7 @@ func _rules():
 	op.defeated(foe,h,true)
 	assert(op.score==[1,1])
 	op.update(8.1)
-	assert(h.alive and h.hp==100. and h.get_instance_id()==id and g.hero==h)
+	assert(h.alive and h.hp==h.max_hp and h.get_instance_id()==id and g.hero==h)
 	assert(not foe.alive and op.respawn_left==0.)
 	op.update(2.)
 	assert(foe.alive and op.respawns.is_empty())
@@ -107,6 +107,13 @@ func _rules():
 			if u!=foe:assert(foe.position.distance_squared_to(u.position)>60.)
 	assert(op.friendly_kills==12 and op.score==[13,1])
 	assert(g.wreck_cells.is_empty())
+	op.select_site(2)
+	op.issue(3)
+	friend.part_hit(2,100.)
+	g.eliminate(friend,foe,false,false)
+	op.update(10.1)
+	assert(friend.alive and friend.order=="push" and friend.destination==op.locations[2])
+	assert(friend.hp==friend.max_hp and friend.wear==[0,0,0,0])
 	g.time=180.
 	op.update(.01)
 	assert(g.mode=="win" and not op.draw and op.remaining==0.)

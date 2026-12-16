@@ -4,6 +4,7 @@ const PAINTS=["原厂旧化","松林绿","砂岩黄","冬季白","三色迷彩"]
 var cleared={}
 var classic_map=0
 var free_setup={}
+var lineup=preload("res://lineup.gd").new()
 var tour_side=2
 var tour_pick=-1
 var tour_paint=0
@@ -19,12 +20,19 @@ var ended=0.
 var sensitivity=1.
 var volume=70
 var detail=1
-const FRAME_LIMITS=[60,90,120]
+# Preserve the original indices in existing profiles.
+const FRAME_LIMITS=[60,90,120,30,45]
+const STABLE_LIMITS=[30,45,60]
+var stable_video:=OS.get_cmdline_user_args().has("--stable-video")
+var video_section: String="stable_video" if stable_video else "video"
+var fps_options: Array=STABLE_LIMITS if stable_video else FRAME_LIMITS
 var fps_index=2
 var focused=true
 func frame_pacing():
 	if checking:return
-	var cap=FRAME_LIMITS[fps_index] if mode=="play" else (60 if mode in ["menu","deploy","chapter"] else 30)
+	var cap=30
+	if mode=="play":cap=fps_options[fps_index]
+	elif not stable_video and mode in ["menu","deploy","chapter","lineup"]:cap=60
 	if not focused:cap=20
 	if Engine.max_fps!=cap:Engine.max_fps=cap
 var blackout=1.
@@ -51,9 +59,10 @@ var checkpoint_file="user://checkpoint_11.cfg"
 func _ready():
 	initial_clock=Time.get_ticks_msec()
 	get_tree().auto_accept_quit=false
-	Engine.max_fps=120
+	Engine.max_fps=30 if stable_video else 120
 	DisplayServer.window_set_min_size(Vector2i(960,540))
 	build_world()
+	if stable_video:get_viewport().size_changed.connect(_render_scale)
 	var layer=CanvasLayer.new()
 	add_child(layer)
 	var tint=ColorRect.new()
@@ -69,6 +78,10 @@ func _ready():
 	if not checking:
 		load_settings()
 		load_checkpoint()
+	elif stable_video:
+		detail=0
+		fps_index=1
+		apply_settings()
 	open_menu()
 	loaded=true
 	print("White Corridor | world ready in ",Time.get_ticks_msec()-initial_clock," ms | ",field.tree_points.size()," trees near road | ",field.houses.size()," buildings")
@@ -171,15 +184,18 @@ func shutdown():
 
 func load_settings():
 	var config=ConfigFile.new()
-	if RenderingServer.get_video_adapter_type()==RenderingDevice.DEVICE_TYPE_INTEGRATED_GPU:
+	if stable_video:
+		detail=0
+		fps_index=1
+	elif RenderingServer.get_video_adapter_type()==RenderingDevice.DEVICE_TYPE_INTEGRATED_GPU:
 		detail=0
 		fps_index=0
 	if config.load(settings_file)==OK:
 		sensitivity=clampf(config.get_value("controls","mouse",1.),.4,2.)
 		volume=clampi(config.get_value("audio","master",70),0,100)
-		detail=clampi(config.get_value("video","quality",detail),0,2)
+		detail=clampi(config.get_value(video_section,"quality",detail),0,2)
 		motion_intensity=clampf(config.get_value("video","motion",1.),0.,1.)
-		fps_index=clampi(config.get_value("video","fps_index",fps_index),0,2)
+		fps_index=clampi(config.get_value(video_section,"fps_index",fps_index),0,fps_options.size()-1)
 		tracer_mode=clampi(config.get_value("video","tracer_mode",0),0,2)
 		feedback_mode=clampi(config.get_value("play","hit_feedback",0),0,2)
 		hard=config.get_value("play","veteran",false)
@@ -191,20 +207,24 @@ func load_settings():
 		var plan=config.get_value("play","free_setup",{})
 		if plan is Dictionary:free_setup=plan
 		records=config.get_value("play","records",{})
-		if config.get_value("video","fullscreen",false):DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN)
+		if config.get_value(video_section,"fullscreen",false):DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN)
 	apply_settings()
 
 func save_settings():
 	if checking:return
 	var c=ConfigFile.new()
+	# Keep the other renderer's settings and any unknown keys through a save.
+	if FileAccess.file_exists(settings_file) and c.load(settings_file)!=OK:
+		push_warning("Settings could not be read, original file retained.")
+		return
 	c.set_value("controls","mouse",sensitivity)
 	c.set_value("audio","master",volume)
-	c.set_value("video","quality",detail)
+	c.set_value(video_section,"quality",detail)
 	c.set_value("video","motion",motion_intensity)
-	c.set_value("video","fps_index",fps_index)
+	c.set_value(video_section,"fps_index",fps_index)
 	c.set_value("video","tracer_mode",tracer_mode)
 	c.set_value("play","hit_feedback",feedback_mode)
-	c.set_value("video","fullscreen",fullscreen())
+	c.set_value(video_section,"fullscreen",fullscreen())
 	c.set_value("play","veteran",hard)
 	c.set_value("play","profile",chosen)
 	c.set_value("play","eastern_profile",eastern_choice)
@@ -219,7 +239,7 @@ func fullscreen():
 
 func apply_settings():
 	AudioServer.set_bus_volume_db(0,linear_to_db(maxf(.0001,volume*.01)))
-	field.env.ssao_enabled=detail>0
+	field.env.ssao_enabled=detail>0 and RenderingServer.get_current_rendering_method()=="forward_plus"
 	field.env.glow_enabled=detail>0
 	field.sun.directional_shadow_max_distance=[60.,143.,206.][detail]
 	field.sun.light_angular_distance=0. if detail==0 else .68
@@ -227,9 +247,19 @@ func apply_settings():
 		field.sun.directional_shadow_mode=DirectionalLight3D.SHADOW_ORTHOGONAL
 	else:
 		field.sun.directional_shadow_mode=DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS if valley_loaded else DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
-	get_viewport().scaling_3d_scale=[.74,1.,1.][detail]
-	get_viewport().msaa_3d=Viewport.MSAA_4X if detail==2 else Viewport.MSAA_DISABLED
+	_render_scale()
+	get_viewport().msaa_3d=Viewport.MSAA_4X if detail==2 and not stable_video else Viewport.MSAA_DISABLED
 	field.weather.visible=detail>0
+
+# Limit 3D fill cost on high DPI screens. The UI remains at window resolution.
+func _render_scale():
+	var viewport=get_viewport()
+	var scale_3d:float=[.74,1.,1.][detail]
+	if stable_video:
+		var size:Vector2i=viewport.size
+		var budget:float=[540.,648.,810.][detail]
+		scale_3d=clampf(minf(budget/maxi(1,size.y),budget*16./9./maxi(1,size.x)),.25,1.)
+	viewport.scaling_3d_scale=scale_3d
 
 func field_changed():
 	apply_settings()
@@ -239,6 +269,10 @@ func open_menu():
 	if skirmish:mission=classic_map
 	skirmish=false
 	campaign=false
+	fun_pool=false
+	friendly_fire=false
+	manual_enabled=false
+	manual_unlimited=false
 	east=mission==3
 	large=false
 	defense=false
@@ -263,10 +297,24 @@ func briefing():
 
 func remember_team():
 	free_setup={"own":own_side,"enemy":enemy_side,"profile":free_profile,"map":arena,
-		"paint":paint,"rival_paint":rival_paint,"budget":budget,"seconds":time_limit}
+		"paint":paint,"rival_paint":rival_paint,"budget":budget,"seconds":time_limit,
+		"fun":fun_pool,"friendly":friendly_fire,"manual":manual_enabled,"unlimited":manual_unlimited,
+		"home":manual_own.duplicate(),"away":manual_enemy.duplicate()}
 
 func deployment(story:bool,keep=false):
 	if skirmish:open_menu()
+	if story:
+		fun_pool=false
+		friendly_fire=false
+		manual_enabled=false
+		manual_unlimited=false
+	else:
+		fun_pool=free_setup.get("fun",false)==true
+		friendly_fire=free_setup.get("friendly",false)==true
+		manual_enabled=free_setup.get("manual",false)==true
+		manual_unlimited=free_setup.get("unlimited",false)==true
+		manual_own.assign(free_setup.get("home",[]))
+		manual_enemy.assign(free_setup.get("away",[]))
 	classic_map=mission
 	mode="chapter" if story else "deploy"
 	cursor=0
@@ -301,7 +349,10 @@ func refresh_team():
 		tour_side=own_side
 		tour_paint=paint
 	elif own_side==enemy_side:enemy_side=(own_side+1)%7
-	if free_profile not in FleetData.GROUPS[own_side]:free_profile=-1
+	if manual_enabled:
+		manual_enabled=legal_team(manual_own,own_side) and legal_team(manual_enemy,enemy_side)
+		if manual_enabled:free_profile=manual_own[0]
+	if free_profile not in FleetData.pool(own_side,fun_pool):free_profile=-1
 	if mode=="chapter":tour_pick=free_profile
 	else:remember_team()
 	draft()
@@ -333,21 +384,53 @@ func adjust_team(item:String,step:int):
 			return
 		"战区":arena=posmod(arena+step,MAPS.size())
 		"我方阵营","参战阵营":
+			manual_enabled=false
 			own_side=posmod(own_side+step,7)
 			chapter=mini(completed(own_side),Chapters.count(own_side)-1)
 			free_profile=-1
 		"对手阵营":
+			manual_enabled=false
 			enemy_side=posmod(enemy_side+step,7)
 			if enemy_side==own_side:enemy_side=posmod(enemy_side+step,7)
 		"行动章节":chapter=posmod(chapter+step,Chapters.count(own_side))
+		"手动编队":
+			lineup.open(self)
+			return
+		"娱乐车型":
+			fun_pool=not fun_pool
+			if manual_enabled and not fun_pool:
+				for team in [manual_own,manual_enemy]:
+					for id in FleetData.SPECIAL:
+						while team.has(id):team.erase(id)
+				if manual_own.is_empty():manual_own.append(FleetData.GROUPS[own_side][0])
+				if manual_enemy.is_empty():manual_enemy.append(FleetData.GROUPS[enemy_side][0])
+		"友军伤害":friendly_fire=not friendly_fire
 		"我的座车":
-			var ids=[-1]+FleetData.GROUPS[own_side]
+			if manual_enabled:
+				var types=[]
+				for id in manual_own:
+					if id not in types:types.append(id)
+				var pick=types[posmod(types.find(manual_own[0])+step,types.size())]
+				manual_own.sort()
+				manual_own.erase(pick)
+				manual_own.push_front(pick)
+				refresh_team()
+				return
+			var ids=[-1]+FleetData.pool(own_side,fun_pool)
 			free_profile=ids[posmod(ids.find(free_profile)+step,ids.size())]
 		"我方涂装":paint=posmod(paint+step,PAINTS.size())
 		"对手涂装":rival_paint=posmod(rival_paint+step,PAINTS.size())
-		"双方预算":budget=posmod(budget+step,3)
+		"双方预算":
+			if manual_enabled:
+				lineup.open(self)
+				cursor=0
+				return
+			budget=posmod(budget+step,3)
 		"对战时长":time_limit=FleetData.TIMES[posmod(FleetData.TIMES.find(time_limit)+step,FleetData.TIMES.size())]
-		"重新抽签":roster_seed=randi()
+		"重新抽签":
+			manual_enabled=false
+			manual_unlimited=false
+			roster_seed=randi()
 		"作战难度":hard=not hard
 		"返回标题":
 			save_settings()
@@ -358,9 +441,10 @@ func adjust_team(item:String,step:int):
 func title_camera():
 	var q=hero.position
 	var phase=sin(title_time*.122)
-	camera.position=q+Vector3(phase*.75,2.18+.14*sin(title_time*.17),9.55-.38*phase)
+	var framing=hero.framing*(1.14 if hero.profile==FleetData.MAUS else 1.)
+	camera.position=q+Vector3(phase*.75,2.18+.14*sin(title_time*.17),9.55-.38*phase)*framing
 	camera.fov=42.
-	camera.look_at(q+Vector3(-2.64,1.72,0))
+	camera.look_at(q+Vector3(-2.64,1.50 if hero.profile==FleetData.MAUS else 1.72,0)*framing)
 	field.weather.position=camera.position+Vector3(0,4,-6)
 
 func begin():
@@ -396,7 +480,8 @@ func reached_checkpoint():
 	checkpoint={"version":1,"profile":hero.profile,"stage":stage,"time":time,"ammo":ammo,"smoke":smoke_charges,"repairs":supply,
 		"fired":fired,"hits":hits,"tally":hit_tally.duplicate(),"kills":kills,"vehicles":[]}
 	for u in units:
-		var status={"wear":u.wear.duplicate(),"trauma":u.trauma,"handled":u.danger_handled,
+		var status={"wear":u.wear.duplicate(),"part_hp":u.part_hp.duplicate(),"max_hp":u.max_hp,
+			"recover_left":u.recover_left.duplicate(),"cooldown":u.cooldown,"max_reload":max_reload,"trauma":u.trauma,"handled":u.danger_handled,
 			"timer":u.danger_left,"from":units.find(u.danger_source),"credit":u.danger_player,
 			"auto":u.auto_save,"suppress":u.suppress}
 		checkpoint.vehicles.append([u.position,u.yaw,u.hp,u.damage,u.model.turret.rotation.y,status])
@@ -435,11 +520,17 @@ func restore_checkpoint():
 		u.position=state[0]
 		u.last_print=u.position
 		u.yaw=state[1]
-		u.hp=state[2]
+		# Checkpoints through 1.9.1 used a shared 100 point pool.
+		var saved_max=float(state[5].get("max_hp",100.)) if state.size()>=6 else 100.
+		u.hp=clampf(state[2]/maxf(saved_max,1.),0.,1.)*u.max_hp
 		u.damage=state[3]
 		if state.size()>=6:
 			var status=state[5]
-			u.wear=status.wear.duplicate()
+			if status.has("part_hp"):
+				u.load_parts(status.part_hp,status.recover_left)
+				u.cooldown=status.cooldown
+				if u==hero:max_reload=status.max_reload
+			else:u.wear=status.wear.duplicate()
 			u.trauma=status.trauma
 			u.danger_handled=status.handled
 			if u.hp>0 and status.timer>0.:
@@ -491,14 +582,15 @@ func pause_game():
 func resume():
 	quiet=.22
 	mode="play"
-	Input.mouse_mode=Input.MOUSE_MODE_CAPTURED
+	Input.mouse_mode=Input.MOUSE_MODE_CAPTURED if hero.alive else Input.MOUSE_MODE_VISIBLE
 	fx.process_mode=Node.PROCESS_MODE_INHERIT
 	fx.set_process(true)
 
 func choices():
 	match mode:
 		"menu":return ["出发","战场","难度","座车","操作手册","战地档案","设置","退出","自由作战","阵营战役"]+(["从检查点继续"] if can_resume() else [])
-		"deploy":return ["部署出发","战区","我方阵营","对手阵营","我的座车","我方涂装","对手涂装","双方预算","对战时长","作战难度","重新抽签","返回标题"]
+		"deploy":return ["部署出发","战区","我方阵营","对手阵营","我的座车","我方涂装","对手涂装","双方预算","手动编队","对战时长","作战难度","娱乐车型","友军伤害","重新抽签","返回标题"]
+		"lineup":return lineup.actions
 		"chapter":return ["部署出发","参战阵营","行动章节","我的座车","我方涂装","作战难度","返回标题"]
 		"pause":return ["继续行动","重新部署","操作手册","设置","返回标题"]
 		"settings":return ["主音量","鼠标灵敏度","画面质量","全屏显示","镜头震动","命中提示","曳光效果","帧率上限","返回"]
@@ -517,6 +609,9 @@ func choose(idx,direction=1):
 	var item=ops[idx]
 	menu_time=0.
 	sound.play("click")
+	if mode=="lineup":
+		lineup.act(self,idx,direction)
+		return
 	if mode in ["deploy","chapter"]:
 		adjust_team(item,direction)
 		return
@@ -571,7 +666,7 @@ func choose(idx,direction=1):
 		"鼠标灵敏度":
 			sensitivity=.4+posmod(roundi(sensitivity*10.)-4+2*direction,18)*.1
 		"全屏显示":toggle_display()
-		"帧率上限":fps_index=posmod(fps_index+direction,3)
+		"帧率上限":fps_index=posmod(fps_index+direction,fps_options.size())
 		"曳光效果":
 			tracer_mode=posmod(tracer_mode+direction,3)
 			flight.set_tracer_mode(tracer_mode)
@@ -589,7 +684,9 @@ func _input(e):
 			toggle_display()
 			return
 		if mode=="play":
-			if not hero.alive and e.keycode!=KEY_ESCAPE:return
+			if not hero.alive and e.keycode!=KEY_ESCAPE:
+				if skirmish and e.keycode>=KEY_0 and e.keycode<=KEY_5:ops.choose_spawn(e.keycode-KEY_0)
+				return
 			match e.keycode:
 				KEY_ESCAPE:pause_game()
 				KEY_1,KEY_2,KEY_3,KEY_4,KEY_5,KEY_6,KEY_7,KEY_8:
@@ -609,7 +706,7 @@ func _input(e):
 				KEY_R:
 					if supply<=0:event("抢修物资已耗尽")
 					elif hero.danger_left>0.:event("长按 F 处置险情",2)
-					elif hero.hp>=100. and hero.damage=="":event("车体完好")
+					elif hero.hp>=hero.max_hp and hero.damage=="":event("车体完好")
 					elif absf(hero.speed)>.36:event("停车后长按 R 抢修")
 		else:
 			var n=choices().size()
@@ -625,18 +722,19 @@ func _input(e):
 				KEY_DOWN,KEY_S:cursor=sequence[posmod(sequence.find(cursor)+1,n)]
 				KEY_ENTER,KEY_KP_ENTER,KEY_SPACE:choose(cursor)
 				KEY_LEFT,KEY_A,KEY_RIGHT,KEY_D:
-					if mode in ["deploy","chapter"] and cursor>0 and cursor<n-1:
+					if mode=="lineup":lineup.horizontal(self,1 if e.keycode in [KEY_RIGHT,KEY_D] else -1)
+					elif mode in ["deploy","chapter"] and cursor>0 and cursor<n-1:
 						choose(cursor,1 if e.keycode in [KEY_RIGHT,KEY_D] else -1)
 					elif mode=="menu" and cursor in [8,9]:cursor=17-cursor
 					elif mode=="settings" or (mode=="menu" and cursor in [1,2,3]):
 						if choices()[cursor]!="返回":choose(cursor,1 if e.keycode in [KEY_RIGHT,KEY_D] else -1)
 				KEY_ESCAPE:
 					if mode=="pause":resume()
-					elif mode in ["history","guide","settings","deploy","chapter"]:choose(n-1)
+					elif mode in ["history","guide","settings","deploy","chapter","lineup"]:choose(n-1)
 					elif mode in ["win","loss","draw"]:open_menu()
 	if e is InputEventMouseMotion:
 		if mode=="play":
-			if show_map or quiet>0:return
+			if not hero.alive or show_map or quiet>0:return
 			var ratio=.0023*sensitivity*[1.,.315,.137][zoom]
 			aim_yaw=wrapf(aim_yaw-e.screen_relative.x*ratio,-PI,PI)
 			aim_el=clampf(aim_el-e.screen_relative.y*ratio,-.48,.42)
@@ -645,10 +743,13 @@ func _input(e):
 			if idx>=0:cursor=idx
 	if e is InputEventMouseButton:
 		if mode=="play":
+			if not hero.alive:
+				if skirmish and e.pressed and e.button_index==MOUSE_BUTTON_LEFT:
+					ops.choose_spawn(ops.spawn_at(e.position))
+				return
 			if show_map and large and e.pressed and e.button_index in [MOUSE_BUTTON_LEFT,MOUSE_BUTTON_RIGHT]:
 				ui.map_click(e.position,e.button_index==MOUSE_BUTTON_RIGHT)
 				return
-			if not hero.alive:return
 			if e.button_index==MOUSE_BUTTON_MIDDLE:
 				free_look(e.pressed and not show_map)
 			if e.button_index==MOUSE_BUTTON_LEFT:
@@ -665,7 +766,9 @@ func _input(e):
 			var idx=ui.hover(e.position)
 			if idx<0 or idx>=choices().size():return
 			cursor=idx
-			if e.button_index==MOUSE_BUTTON_LEFT:
+			if mode=="lineup" and idx==0 and e.button_index==MOUSE_BUTTON_LEFT:
+				choose(idx,-1 if e.position.x<ui.rects[0].get_center().x else 1)
+			elif e.button_index==MOUSE_BUTTON_LEFT:
 				choose(idx,-1 if (mode in ["settings","deploy","chapter"] and ui.on_minus(e.position)) or (mode=="menu" and idx in [1,2,3] and e.position.x<ui.left+246) else 1)
 			elif (mode=="settings" or (mode in ["chapter","deploy"] and idx>0)) and idx<choices().size()-1 and e.button_index in [MOUSE_BUTTON_WHEEL_UP,MOUSE_BUTTON_WHEEL_DOWN]:
 				choose(idx,1 if e.button_index==MOUSE_BUTTON_WHEEL_UP else -1)
@@ -680,7 +783,7 @@ func _process(dt):
 	flash=move_toward(flash,0.,dt*2.43)
 	quiet=move_toward(quiet,0.,dt)
 	var danger=0.
-	var menu=mode in ["menu","deploy","chapter"] or (mode in ["settings","guide","history"] and parent_page=="menu")
+	var menu=mode in ["menu","deploy","chapter","lineup"] or (mode in ["settings","guide","history"] and parent_page=="menu")
 	if menu:
 		if mode=="deploy" and preview_enemy!=(cursor in [3,6]):refresh_team()
 		title_time+=dt
@@ -689,7 +792,7 @@ func _process(dt):
 			fx.puff(hero.to_global(Vector3(.74,1.21,3.)),true)
 	elif mode=="play":
 		var was_map=show_map
-		show_map=Input.is_key_pressed(KEY_TAB) or Input.is_key_pressed(KEY_M)
+		show_map=hero.alive and (Input.is_key_pressed(KEY_TAB) or Input.is_key_pressed(KEY_M))
 		if was_map!=show_map and large:
 			Input.mouse_mode=Input.MOUSE_MODE_VISIBLE if show_map else Input.MOUSE_MODE_CAPTURED
 			quiet=.13
@@ -702,7 +805,15 @@ func _process(dt):
 		var brake=Input.is_key_pressed(KEY_SPACE)
 		if not show_map or hard or not hero.alive:
 			var before=fired
+			var driving=hero.alive
 			simulation(dt,gas,steer,brake,(firing or pressed_for>0.) and not show_map and quiet<=0,Input.is_key_pressed(KEY_R),Input.is_key_pressed(KEY_F))
+			if skirmish and mode=="play" and driving!=hero.alive:
+				Input.mouse_mode=Input.MOUSE_MODE_CAPTURED if hero.alive else Input.MOUSE_MODE_VISIBLE
+				show_map=false
+				hide_ui=false
+				firing=false
+				pressed_for=0.
+				quiet=.3
 			pressed_for=0. if fired>before else move_toward(pressed_for,0.,dt)
 		else:
 			firing=false
@@ -719,13 +830,13 @@ func _process(dt):
 	var speed=(absf(hero.speed)+absf(hero.turn)*4.)/hero.max_speed if mode=="play" else 0.
 	sound.update(dt,speed,menu,danger)
 	grade.set_shader_parameter("blackout",blackout)
-	grade.set_shader_parameter("damage",minf(1.,under_fire*.64)+(.23 if hero.hp<35. else 0.))
+	grade.set_shader_parameter("damage",minf(1.,under_fire*.64)+(.23 if hero.hp<hero.max_hp*.35 else 0.))
 	grade.set_shader_parameter("flash",flash*(.38+.62*motion_intensity))
 	grade.set_shader_parameter("edge",.47 if menu else .26)
 	grade.set_shader_parameter("pressure",flight.pressure*motion_intensity)
 	grade.set_shader_parameter("pulse_side",flight.side_pulse*motion_intensity)
 	# Keep the static pages cheap even on high-refresh displays.
-	if mode in ["play","win","loss","draw","pause"] or cursor!=last_cursor or mode!=last_page or menu_time<=0.:
+	if mode=="play" or (mode in ["win","loss","draw"] and ended<1.0) or cursor!=last_cursor or mode!=last_page or menu_time<=0.:
 		ui.queue_redraw()
 		menu_time=.1
 		last_cursor=cursor

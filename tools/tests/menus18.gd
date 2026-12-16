@@ -75,7 +75,7 @@ func run():
 	await snap("score")
 	g.choose(2)
 	assert(g.mode=="deploy")
-	g.choose(11)
+	g.choose(g.choices().find("返回标题"))
 	assert(g.mode=="menu" and not g.skirmish)
 	g.choose(9)
 	g.cursor=2

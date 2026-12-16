@@ -9,8 +9,11 @@ func _initialize() -> void:
     var flint := OS.get_cmdline_user_args().has("--flint")
     var columns := OS.get_cmdline_user_args().has("--columns")
     var escorts := OS.get_cmdline_user_args().has("--escorts")
+    var bonus := OS.get_cmdline_user_args().has("--bonus20")
     var liveries := ["slate_", "cedar_", "birch_"]
-    if escorts:
+    if bonus:
+        liveries = ["mammoth_", "sprout_"]
+    elif escorts:
         liveries = ["rush_", "sand_", "elm_", "moss_", "oak_", "amber_", "fern_"]
     elif columns:
         liveries = ["thorn_", "swift_", "reed_", "dune_", "iris_"]
@@ -47,7 +50,7 @@ func _initialize() -> void:
                 quit(1)
                 return
             print("Saved %s" % name_)
-    if serials or variants or flint or columns or escorts:
+    if serials or variants or flint or columns or escorts or bonus:
         quit()
         return
     var raw := FileAccess.get_file_as_bytes(source_dir.path_join("weather.raw"))

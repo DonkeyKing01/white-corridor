@@ -1,0 +1,7 @@
+[[actions]]
+name = "play"
+path = "WhiteCorridor.exe"
+
+[[actions]]
+name = "Intel ECO"
+path = "WhiteCorridor-Stable.exe"

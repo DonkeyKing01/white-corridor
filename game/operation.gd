@@ -284,10 +284,10 @@ func capture(i):
 	if i==1:
 		g.ammo+=8
 		g.supply+=2
-	g.hero.hp=minf(100.,g.hero.hp+18.)
+	g.hero.heal(.18)
 	for u in friends():
 		if u.position.distance_to(locations[i])<95.:
-			u.hp=minf(100.,u.hp+28.)
+			u.heal(.28)
 			u.ready_gear()
 	g.message(NAMES[i]+"已控制。"+["预备队增加一个名额。","已取得额外补给。","向"+NAMES[3]+"前进。","道路已开放。"][i],5.)
 	if i<2 and not g.hard and (not posted or not posted.alive) and friends().size()>=2:

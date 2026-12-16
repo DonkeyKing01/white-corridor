@@ -28,12 +28,18 @@ New-Item -ItemType Directory -Path build -Force | Out-Null
 
 ### Windows 打包
 
+Windows 双显卡电脑可使用 Intel 核显启动器。将启动器编译到与游戏相同的目录。
+
+~~~powershell
+& "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /target:winexe /optimize+ /platform:x64 /codepage:65001 /out:build\WhiteCorridor-Stable.exe /reference:System.Windows.Forms.dll tools\windows\Stable.cs
+~~~
+
 完成导出后执行 `python tools/package.py`，使用 Python 3.9 或更新版本的标准库即可。脚本在 build 目录生成下列文件。
 
 | 文件 | 内容 |
 |---|---|
-| WhiteCorridor-1.9.zip | Windows 程序、玩家手册、测试记录、授权状态与第三方声明 |
-| WhiteCorridor-1.9-Source.zip | Godot 工程、资源生成代码、回归测试、文档、第三方声明与仓库配置 |
+| WhiteCorridor-2.0.zip | Windows 程序、玩家手册、测试记录、授权状态与第三方声明 |
+| WhiteCorridor-2.0-Source.zip | Godot 工程、资源生成代码、回归测试、文档、第三方声明与仓库配置 |
 | SHA256SUMS.txt | 本地导出程序及两个压缩包的 SHA-256 |
 
 仅制作源码包时执行 `python tools/package.py --source-only`。此模式生成独立的 `SHA256SUMS-source.txt`。打包脚本会按文件清单写入内容，并检查压缩包的 CRC。新增资产类型后请同步更新 `tools/package.py`。
@@ -47,10 +53,10 @@ New-Item -ItemType Directory -Path build -Force | Out-Null
 ```powershell
 & $engine --headless --path game --export-release "macOS" "../build/WhiteCorridor-macOS.zip"
 python tools/macos/package_mac.py --rcodesign ./rcodesign.exe
-python tools/macos/verify_bundle.py build/WhiteCorridor-1.9-macOS-Universal.zip
+python tools/macos/verify_bundle.py build/WhiteCorridor-2.0-macOS-Universal.zip
 ```
 
-省略 `--rcodesign` 和对应的路径会保留 Godot 的内置签名。打包脚本将应用、文档、第三方声明和启动说明写入 `build/WhiteCorridor-1.9-macOS-Universal.zip`，同时输出同名 `.zip.sha256` 校验文件。
+省略 `--rcodesign` 和对应的路径会保留 Godot 的内置签名。打包脚本将应用、文档、第三方声明和启动说明写入 `build/WhiteCorridor-2.0-macOS-Universal.zip`，同时输出同名 `.zip.sha256` 校验文件。
 
 验证脚本检查 ZIP 完整性、执行权限、资源清单、两个 Mach-O 架构和签名哈希。Mac 实机上的首次启动、图形渲染、输入和系统信任检查仍待验证。本次发行采用临时签名，尚未取得 Apple Developer ID 签名和公证。请参阅 [Apple 的应用安全说明](https://support.apple.com/guide/mac-help/mh40616/mac)。
 
@@ -67,3 +73,14 @@ python tools/macos/verify_bundle.py build/WhiteCorridor-1.9-macOS-Universal.zip
 - 地图烘焙见[山谷](../tools/valley/README.md)和[东线](../tools/eastern/README.md)。地形或道路调整后，暮色林场、双岭隘口、沙海驿站、椰林湾、树篱乡依次使用编号 2 至 6，运行 `& $engine --headless --path game --script "$PWD/tools/valley/bake.gd" -- 4` 可重建沙海驿站。
 - [车辆美术](../tools/vehicle/README.md)使用 Python 的 NumPy、SciPy、embreex。村庄材质脚本另用 Pillow。游戏内建筑和植被也包含由 GDScript 生成的网格。
 - 音频生成脚本在 `tools/audio`，使用 NumPy 和 SciPy。中文字体子集需用 fontTools 与自行准备的 Noto Sans SC 可变字体原文件 `engine/noto.ttf` 重建。修改游戏中文文案后先运行 `python tools/fonts.py`，再运行 `& $engine --headless --path game --script "$PWD/tools/bake_fonts.gd"`。
+
+## 2.0 回归
+
+~~~powershell
+& $engine --headless --path game --script "$PWD/tools/vehicle/ratings20.gd"
+foreach ($test in @("balance20","lineup20","hud20","spawn20","special20","damage15","nav24","drives18")) {
+    & $engine --headless --path game --script "$PWD/tools/tests/$test.gd"
+}
+~~~
+
+新车型与地形已烘焙并随仓库提供。需要重新生成娱乐车型时，先按车辆目录的说明安装依赖，执行 python -B tools/vehicle/bonus20.py，再用 Godot 执行 tools/vehicle/bake.gd -- --bonus20。表格 docs/vehicles.csv 由 ratings20.gd 直接读取项目参数生成。

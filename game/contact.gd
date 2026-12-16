@@ -6,8 +6,8 @@ const OUTCOME=["跳弹","未贯穿","部分贯穿","贯穿"]
 # All profiles share this abstract game bonus, independently of mesh scale.
 enum Face { FRONT, LEFT, RIGHT, REAR, FLAT }
 const FACE_LABEL=["正面","左侧","右侧","背面","顶底面"]
-const SHIELD=[1.20,1.,1.,.80,1.]
-const LOSS=[.85,1.,1.,1.20,1.]
+const SHIELD=[1.38,1.,1.,.70,1.]
+const LOSS=[.82,1.,1.,1.22,1.]
 var body:Array[Plane]=[]
 var top:Array[Plane]=[]
 var tread:Array[Plane]=[]
@@ -32,6 +32,14 @@ static func _shell(planes:Array[Plane],w:float,h:float,d:float,cut:float,bevel:f
 
 func _init(id:int):
 	_shell(tread,.268,.506,2.98,.15,.38)
+	# The special silhouettes use independently scaled running gear and upper bodies.
+	if id in preload("res://fleet.gd").SPECIAL:
+		var big=id==preload("res://fleet.gd").MAUS
+		_shell(body,1.32,.66,2.88,.34,.33 if big else .40)
+		top_center=Vector3(0,.67 if big else .36,.04)
+		if big:_shell(top,1.64,.67,1.66,.36,.16)
+		else:_shell(top,.69,.36,.72,.41,.11)
+		return
 	if id in preload("res://fleet.gd").FIXED:
 		body_center.y=.875
 		top_center=Vector3(0,.38,-.06)
@@ -109,10 +117,14 @@ static func surface_side(n:Vector3,step:Vector3)->int:
 # Dimensionless game ratings. No historical ammunition or protection tables.
 static func grade(face:Vector3,motion:Vector3,region:int,travel:float,attack:float,guard:float,facing:int=Face.FLAT):
 	var contact=clampf(-motion.normalized().dot(face),0.,1.)
-	if contact<.17:return 0
-	var weight=lerpf(.45,1.,smoothstep(.15,.9,contact))
+	# Deterministic grazing band. The same local surface, profiles and
+	# encounter always give the same feedback, independent of team or mode.
+	var defense=guard*SHIELD[facing]
+	var graze=lerpf(.25,.38,smoothstep(.55,1.65,defense/attack))
+	if contact<graze:return 0
+	var weight=lerpf(.45,1.,smoothstep(.20,.9,contact))
 	var range_band=lerpf(1.,.84,smoothstep(60.,370.,travel))
-	var rating=attack*weight*range_band/(guard*SHIELD[facing])*[1.,.96,.88][region]
+	var rating=attack*weight*range_band/defense*[1.,.96,.88][region]
 	if rating<.49:return 1
 	if rating<.88:return 2
 	return 3

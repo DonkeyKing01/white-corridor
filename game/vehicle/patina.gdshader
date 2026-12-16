@@ -56,9 +56,10 @@ void vertex() {
         VERTEX.y += .136 * bend * sin(6.887*p.z+p.x);
         VERTEX.x += .069 * bend * sin(3.287*p.z+1.33);
         VERTEX.y -= .063 * smoothstep(1.85,2.28,p.y);
-        if (p.y > 2.64) {
-            VERTEX.x += .79 * (p.y-2.64);
-            VERTEX.y -= .93 * (p.y-2.64);
+        float tip_height = style == 19 ? 3.44 : 2.64;
+        if (p.y > tip_height) {
+            VERTEX.x += .79 * (p.y-tip_height);
+            VERTEX.y -= .93 * (p.y-tip_height);
         }
     }
     metal_normal = NORMAL;
@@ -140,6 +141,12 @@ void fragment() {
             pigment = mix(vec3(.207,.24,.182),vec3(.334,.361,.246),field);
         } else if (style == 18) {
             pigment = mix(vec3(.242,.311,.24),vec3(.434,.471,.335),field);
+        } else if (style == 19) {
+            pigment = mix(vec3(.374,.411,.402),vec3(.194,.224,.217),field);
+            pigment = mix(pigment,vec3(.481,.318,.219),fleck*.78);
+        } else if (style == 20) {
+            pigment = mix(vec3(.435,.501,.246),vec3(.271,.348,.167),field);
+            pigment = mix(pigment,vec3(.572,.495,.267),fleck*.62);
         }
         paint = mix(paint, pigment*value, enamel);
     } else if (field_wash && region<4) {

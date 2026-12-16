@@ -25,14 +25,13 @@ func home():
 
 func drive(l:int,r:int,direction=1.):
 	home()
-	u.wear[2]=l
-	u.wear[3]=r
+	u.wear=[0,0,l,r]
 	for j in 120:u.tick(DT,direction,0.,false,g)
 	return Vector2(u.speed,rad_to_deg(u.yaw))
 
 func swivel(level:int):
 	home()
-	u.wear[1]=level
+	u.wear=[0,level,0,0]
 	var at=u.to_global(Vector3(-100,3.,0))
 	for j in 60:u.aim(at,DT)
 	return rad_to_deg(u.model.turret.rotation.y)
@@ -68,8 +67,8 @@ func run():
 		assert(is_zero_approx(undamaged.y) and left.y>0. and right.y<0. and back.y<0.)
 		assert(absf(left.y+right.y)<.01 and absf(both.y)<.01)
 		var normal=swivel(0)
-		var slow=swivel(3)
-		assert(absf(slow/normal-.52)<.002)
+		var slow=swivel(2)
+		assert(absf(slow/normal-u.slew_scale())<.002 and is_zero_approx(swivel(3)))
 		home()
 		u.cooldown=0.
 		g.fire_player()
@@ -81,9 +80,13 @@ func run():
 		for k in 60:u.tick(DT,0.,0.,false,g)
 		assert(is_equal_approx(u.recoil,0.) and is_equal_approx(u.model.gun.position.z,-.94))
 		u.cooldown=0.
-		u.wear[0]=3
+		u.wear=[3,0,0,0]
 		g.fire_player()
-		assert(is_equal_approx(u.cooldown,full*1.48))
+		assert(g.fired==rounds and u.cooldown==0.)
+		u.recover_parts(8.)
+		assert(u.wear[0]==2)
+		g.fire_player()
+		assert(is_equal_approx(u.cooldown,full*u.cycle_scale()))
 		print("PASS ",u.Fleet.CODE[profile]," speed t2 ",snappedf(undamaged.x,.01)," / L2 ",snappedf(left.x,.01)," / both3 ",snappedf(both.x,.01)," yaw L2/R2 ",snappedf(left.y,.01),"/",snappedf(right.y,.01)," slew ",snappedf(normal,.01),"/",snappedf(slow,.01)," cycle ",full,"/",snappedf(u.cooldown,.01))
 		for j in ceili(full*60.):u.tick(DT,0.,0.,false,g)
 		g.fire_player()
@@ -97,12 +100,12 @@ func run():
 	u.cooldown=2.
 	g.max_reload=4.
 	for i in 4:
-		u.hp=100.
+		u.hp=u.max_hp
 		synthetic_hit(u,foe,i)
 		assert(u.wear[i]>0)
 	assert(u.cooldown>2. and is_equal_approx(u.cooldown/g.max_reload,.5))
 	print("PASS concurrent hits ",u.wear," reload in progress ",u.cooldown,"/",g.max_reload)
-	u.hp=100.
+	u.hp=u.max_hp
 	g.under_fire=0.
 	var supplies=g.supply
 	g.maintain(6.,true)
@@ -133,13 +136,29 @@ func run():
 	assert(g.hot_units.is_empty() and g.secondaries.is_empty())
 	g.stage=1
 	g.hero.wear=[1,2,3,0]
+	g.hero.part_hit(1,2.)
+	g.hero.recover_parts(.41)
+	g.hero.hp=g.hero.max_hp*.72
+	g.hero.cooldown=2.3
+	g.max_reload=5.
+	var pools=g.hero.part_hp.duplicate()
+	var timers=g.hero.recover_left.duplicate()
 	g.part_tally=[9,8,7,6]
 	g.start_alarm(g.hero,g.units[2],false)
 	g.advance_alarms(.3,true)
 	g.reached_checkpoint()
 	g.restore_checkpoint()
 	assert(g.hero.wear==[1,2,3,0] and g.part_tally==[9,8,7,6])
+	assert(g.hero.part_hp==pools and g.hero.recover_left==timers)
+	assert(is_equal_approx(g.hero.hp,.72*g.hero.max_hp) and g.hero.cooldown==2.3 and g.max_reload==5.)
 	assert(g.hot_units.size()==1 and g.hero.danger_source==g.units[2] and is_equal_approx(g.hero.suppress,.3))
+	for state in g.checkpoint.vehicles:
+		state[2]=60.
+		state[5].erase("max_hp")
+		state[5].erase("part_hp")
+	g.restore_checkpoint()
+	assert(is_equal_approx(g.hero.hp,g.hero.max_hp*.60))
+	assert(g.hero.wear==[1,2,3,0] and g.hero.recover_left[2]>0.)
 	for state in g.checkpoint.vehicles:state.resize(5)
 	g.restore_checkpoint()
 	assert(g.hero.damage=="crew" and g.hot_units.is_empty())

@@ -7,12 +7,20 @@ const PLAYER_LOAD := 30
 const RETURN_DELAY := 8.
 const BOT_DELAY := 10.
 const CAPTURE := 8.
+const SAFE_RADIUS := 100.
+enum SpawnStatus { READY, NEUTRAL, ENEMY, CONTESTED, NEARBY }
 
 var score := [0,0]
 var owner := [0,0,0,0]
 var control := [0.,0.,0.,0.]
 var respawns := {}
 var respawn_left := 0.
+# Deployment is a one-life preference, separate from movement orders.
+# Keys 0 / 1 are automatic / home. Keys 2–5 map to relays A–D.
+var spawn_choice := 0
+var spawn_boxes:Array[Rect2]=[]
+var spawn_markers:Array[Vector2]=[]
+var spawn_note := ""
 var remaining := 0.
 var supply_site := -1
 var supply_time := 0.
@@ -183,6 +191,7 @@ func defeated(victim,source,credited):
 	if g.priority_target==victim:_autonomy()
 	if victim==g.hero:
 		deaths+=1
+		_reset_spawn()
 		respawn_left=RETURN_DELAY
 		supply_time=0.
 		supply_site=-1
@@ -209,24 +218,67 @@ func _space(center:Vector2,returning) -> Vector3:
 	return Vector3.INF
 
 
-func _return(u):
-	var side:=-1 if u.enemy else 1
-	var staging:=_north if u.enemy else BASE
+func _reset_spawn():
+	spawn_choice=0
+	spawn_note=""
+	spawn_boxes.clear()
+	spawn_markers.clear()
+
+
+func spawn_at(p:Vector2)->int:
+	for key in spawn_boxes.size():
+		if spawn_boxes[key].has_point(p):return key
+	# The rear base is the first map pin. Automatic has no fixed position.
+	for i in spawn_markers.size():
+		if p.distance_squared_to(spawn_markers[i])<=24.*24.:return i+1
+	return -1
+
+
+func spawn_status(i:int,enemy:bool=false)->int:
+	if contested[i]:return SpawnStatus.CONTESTED
+	if owner[i]==0:return SpawnStatus.NEUTRAL
+	if owner[i]!=(-1 if enemy else 1):return SpawnStatus.ENEMY
+	for v in g.units:
+		if v.alive and v.enemy!=enemy and v.position.distance_squared_to(locations[i])<SAFE_RADIUS*SAFE_RADIUS:
+			return SpawnStatus.NEARBY
+	return SpawnStatus.READY
+
+
+func choose_spawn(key:int)->bool:
+	if key<0 or key>5 or g.mode!="play" or g.hero.alive or not respawns.has(g.hero):return false
+	if key>=2 and spawn_status(key-2)!=SpawnStatus.READY:
+		spawn_note=LETTERS[key-2]+" 点暂不可用，请选择蓝色据点或后方基地"
+		return false
+	spawn_choice=key
+	spawn_note=""
+	return true
+
+
+func _check_spawn():
+	if spawn_choice>=2 and spawn_status(spawn_choice-2)!=SpawnStatus.READY:
+		spawn_note=LETTERS[spawn_choice-2]+" 点已不可用，已恢复自动选择"
+		spawn_choice=0
+
+
+func _staging(u)->Vector2:
+	var staging:Vector2=_north if u.enemy else BASE
+	if u==g.hero:
+		_check_spawn()
+		if spawn_choice==1:return BASE
+		if spawn_choice>=2:return SITES[spawn_choice-2]
+	var destination:Vector3=locations[selected] if u==g.hero else u.position
 	var best:=INF
 	for i in 4:
-		if owner[i]!=side or contested[i]:continue
-		var safe:=true
-		for v in g.units:
-			if v.alive and v.enemy!=u.enemy and v.position.distance_squared_to(locations[i])<10000.:
-				safe=false
-				break
-		if safe:
-			var destination:Vector3=locations[selected] if u==g.hero else u.position
-			var cost:float=destination.distance_to(locations[i])+_random.randf()*38.
-			if cost<best:
-				best=cost
-				staging=SITES[i]
-	var p:=_space(staging,u)
+		if spawn_status(i,u.enemy)!=SpawnStatus.READY:continue
+		var cost:float=destination.distance_to(locations[i])+_random.randf()*38.
+		if cost<best:
+			best=cost
+			staging=SITES[i]
+	return staging
+
+
+func _return(u):
+	var p:=_space(_staging(u),u)
 	if not p.is_finite():p=_space(_north if u.enemy else BASE,u)
 	if not p.is_finite():
 		respawns[u]=.5
@@ -235,6 +287,7 @@ func _return(u):
 	g.redeploy(u,p,PI if u.enemy else 0.)
 	if u==g.hero:
 		respawn_left=0.
+		_reset_spawn()
 		g.event("重新部署完成",1)
 	else:
 		_crews[u]=Crew.new()
@@ -305,15 +358,19 @@ func _decide(u,state:Crew):
 			var next:=_choose(u,true)
 			if i!=next:_dispatch(u,next,true)
 		return
-	if u.attack_count-state.first_shot>=LOAD-1 or u.hp<40. and not u.engaged:
+	if u.attack_count-state.first_shot>=LOAD-1 or u.hp<u.max_hp*.40 and not u.engaged:
 		_dispatch(u,_choose(u,true),true)
 		return
 	if u==posted or u.ally and assisted:
 		var command:String="guard" if u==posted else order
-		if u.order!=command or i>=0:
+		# A pooled vehicle can keep the previous order name even after
+		# restore_at resets its waypoint to the respawn position.
+		var goal:Vector3=assignment if u==posted else _marker
+		if u.order!=command or i>=0 or (command in ["push","guard"] and u.destination!=goal):
 			u.order=command
-			u.destination=assignment if u==posted else _marker
+			u.destination=goal
 			u.next_move=0.
+			u.waypoint=0
 			u.route.clear()
 			state.job=-1
 		return
@@ -370,10 +427,11 @@ func _service(dt:float):
 		var spot:=_dock(h)
 		if spot!=supply_site:supply_time=0.
 		supply_site=spot
-		if spot>=0 and g.service<=0. and (h.hp<100. or h.damage!="" or g.ammo<PLAYER_LOAD or g.supply<2 or g.smoke_charges<3):
+		if spot>=0 and g.service<=0. and (h.hp<h.max_hp or h.damage!="" or g.ammo<PLAYER_LOAD or g.supply<2 or g.smoke_charges<3):
 			supply_time+=dt
 			if supply_time>=REFILL:
-				h.hp=minf(100.,h.hp+22.)
+				h.heal(.22)
+				g.max_reload/=h.cycle_scale()
 				h.ready_gear()
 				_refill()
 				supply_time=0.
@@ -389,14 +447,14 @@ func _service(dt:float):
 			spot=4
 		if spot!=state.dock:state.wait=0.
 		state.dock=spot
-		if spot>=0 and (state.returning or u.hp<100. or u.damage!="" or u.attack_count>state.first_shot):
+		if spot>=0 and (state.returning or u.hp<u.max_hp or u.damage!="" or u.attack_count>state.first_shot):
 			state.wait+=dt
 			if state.wait>=REFILL:
-				u.hp=minf(100.,u.hp+22.)
+				u.heal(.22)
 				u.ready_gear()
 				state.first_shot=u.attack_count
 				state.wait=0.
-				if state.returning and u.hp>=80.:
+				if state.returning and u.hp>=u.max_hp*.80:
 					state.returning=false
 					state.job=-1
 					state.orders_at=0.
@@ -421,6 +479,7 @@ func update(dt):
 		support_eta=maxf(0.,support_eta-dt)
 		if support_eta<=0.:supply_drop()
 	_control(dt)
+	if spawn_choice>=2:_check_spawn()
 	_service(dt)
 
 

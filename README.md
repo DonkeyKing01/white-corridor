@@ -10,20 +10,21 @@
 </p>
 
 <p align="center">
-  <a href="#play"><img alt="Version 1.9.0" src="https://img.shields.io/badge/Version-1.9.0-d19736"></a>
+  <a href="https://github.com/DonkeyKing01/white-corridor/releases/tag/v2.0.0"><img alt="Version 2.0.0" src="https://img.shields.io/badge/Version-2.0.0-d19736"></a>
   <a href="https://godotengine.org/download/archive/4.5.1-stable/"><img alt="Godot 4.5.1" src="https://img.shields.io/badge/Godot-4.5.1-478CBF?logo=godotengine&logoColor=white"></a>
-  <a href="https://github.com/DonkeyKing01/white-corridor/releases/download/v1.9.0/WhiteCorridor-1.9.zip"><img alt="Windows x64" src="https://img.shields.io/badge/Windows-x64-1667AB"></a>
-  <a href="https://github.com/DonkeyKing01/white-corridor/releases/download/v1.9.0/WhiteCorridor-1.9-macOS-Universal.zip"><img alt="macOS Universal 2" src="https://img.shields.io/badge/macOS-Universal%202-333333"></a>
+  <a href="https://github.com/DonkeyKing01/white-corridor/releases/download/v2.0.0/WhiteCorridor-2.0.zip"><img alt="Windows x64" src="https://img.shields.io/badge/Windows-x64-1667AB"></a>
+  <a href="https://github.com/DonkeyKing01/white-corridor/releases/download/v2.0.0/WhiteCorridor-2.0-macOS-Universal.zip"><img alt="macOS Universal 2" src="https://img.shields.io/badge/macOS-Universal%202-333333"></a>
   <a href="#modes"><img alt="Single-player PvE" src="https://img.shields.io/badge/PvE-Single%20player-527450"></a>
   <a href="docs/说明与史料.md"><img alt="Simplified Chinese interface" src="https://img.shields.io/badge/Interface-zh--CN-525962"></a>
 </p>
 
 <p align="center">
-  <b>Seven factions · 16 campaign chapters · 19 vehicles · Seven maps</b><br>
-  <a href="#play">Play</a> · <a href="#footage">Watch gameplay</a> · <a href="#maps">Explore the maps</a> · <a href="#build">Build from source</a> · <a href="docs/说明与史料.md">Field manual (中文)</a>
+  <b>Seven factions · 16 campaign chapters · 19 vehicles + 2 bonus models · Seven maps</b><br>
+  <a href="#play">Play</a> · <a href="#skirmish">New in 2.0</a> · <a href="#footage">Watch gameplay</a> · <a href="#maps">Explore the maps</a> · <a href="#build">Build from source</a> · <a href="docs/说明与史料.md">Field manual (中文)</a>
 </p>
 
-<a href="#footage"><img src="docs/media/hero.jpg" width="880" alt="White Corridor • No. 32 crossing a snowy road at dusk"></a>
+<a href="#footage"><img src="docs/media/hero.jpg" width="880" alt="White Corridor 1.9 • No. 32 crossing a snowy road at dusk"></a><br>
+<sub>White Corridor 1.9 · Winter convoy</sub>
 
 *A single-player WWII tank game for Windows and macOS. Play offline with a mouse and keyboard. The in-game interface is in Simplified Chinese.*
 
@@ -34,13 +35,15 @@
 <a name="play"></a>
 ## Quick start
 
-**[Windows x64](https://github.com/DonkeyKing01/white-corridor/releases/download/v1.9.0/WhiteCorridor-1.9.zip)** · Extract the entire ZIP and run `WhiteCorridor.exe`. The first scene can take a few seconds to load.
+**[Windows x64](https://github.com/DonkeyKing01/white-corridor/releases/download/v2.0.0/WhiteCorridor-2.0.zip)** · Extract the entire ZIP and run `WhiteCorridor.exe` for Godot’s default GPU selection. The first scene can take a few seconds to load.
 
-**[macOS Universal 2](https://github.com/DonkeyKing01/white-corridor/releases/download/v1.9.0/WhiteCorridor-1.9-macOS-Universal.zip)** · For Apple silicon and Intel Macs. Extract the ZIP and move `White Corridor.app` to Applications. Some keyboards use Fn + F1 for the controls guide.
+**Windows ECO** · On a dual-GPU laptop with an Intel UHD, HD Graphics or Iris GPU and a 64-bit Vulkan driver, keep both executables together and run `WhiteCorridor-Stable.exe` as a standard user. Look for **ECO** in the main menu. It starts in a 1280 × 720 window at the low preset with a 45 FPS cap. Both launchers use your existing 1.9 saves and store graphics settings separately.
+
+**[macOS Universal 2](https://github.com/DonkeyKing01/white-corridor/releases/download/v2.0.0/WhiteCorridor-2.0-macOS-Universal.zip)** · For Apple silicon and Intel Macs. Extract the ZIP and move `White Corridor.app` to Applications. Some keyboards use Fn + F1 for the controls guide.
 
 The Mac build uses an ad hoc signature and has no Apple Developer ID signature or notarization. [macOS may block the first launch](https://support.apple.com/guide/mac-help/mh40616/mac). Both architectures and the game resources were checked on Windows. Testing on a Mac is pending.
 
-Both builds are also available on [itch.io](https://donkeyking01.itch.io/white-corridor).
+The game also has a page on [itch.io](https://donkeyking01.itch.io/white-corridor).
 
 **From source** · Open [game/project.godot](game/project.godot) in Godot 4.5.1 Standard. Wait for the import to finish and press **F5**. All runtime assets are included.
 
@@ -55,8 +58,34 @@ Choose **自由作战** (Skirmish) → **太平洋 · 椰林湾** (Pacific) → 
 | View the four capture points | Hold **Tab** or **M** |
 | Controls, HUD and fullscreen | **F1** · **H** · **F11** |
 
+<a name="skirmish"></a>
+## New in 2.0.0 · One Maus or four Beans?
+
+Both lineups cost **400 points**. Try a three-minute match in **双岭隘口** (Twin Ridge Pass), then swap sides and drive the little Bean. These two bonus vehicles have original models and fictional game stats.
+
+<p align="center">
+  <a href="docs/media/lineup20.png"><img src="docs/media/lineup20.png" width="820" alt="White Corridor 2.0 manual team editor"></a>
+</p>
+
+1. Open **自由作战** (Skirmish), choose both factions and turn on **娱乐车型** (Bonus vehicles). Either faction can now field the **鼠式** (Maus) and **豆式** (Bean).
+2. Open **手动编队** (Manual lineup). Select **清空** to clear each side. Use **+ / −** to add one Maus to your team and four Beans to the other. Each team takes **1–12 vehicles**, including yours. Pick a shared cap of 600, 900 or 1,200 points, or choose **不限点数** for unlimited points.
+3. The first vehicle on your side is yours to drive. To switch, select **设为座车** next to another model. Choose **应用编队** and **开始行动**. **重新抽签** restores random teams. **友军伤害** (Friendly fire) starts off. With it on, destroying a friendly vehicle awards zero points to both sides.
+
+The deployment preview shows HP, base damage, top speed, reload time and protection scores for each side of the vehicle. The figures describe game balance. [Compare all 21 profiles](docs/vehicles.csv).
+
+### During the match
+
+| On screen | What it means |
+|---|---|
+| **Vehicle and part bars** | Each model has its own speed, HP, damage and penalties. Player and AI vehicles of the same model share the damage rules. |
+| **Four independent parts** | Hull damage slows reloading. Turret or cabin damage slows aiming. The left and right tracks wear separately, affecting speed and steering. A damaged part turns critical at half HP and temporarily fails at zero. The countdown brings it back in critical condition. |
+| **Friendly point** | Four seconds of uninterrupted resupply at an uncontested friendly point restore all parts and up to 22% of maximum vehicle HP. Press **7** to let allied crews pick their own routes. |
+| **Respawn map** | During the countdown click a marker or list entry, or press **0** for automatic selection, **1** for base or **2–5** for a safe friendly point A–D. If it becomes unsafe, selection returns to automatic. |
+
+Veteran mode keeps your vehicle’s status visible. For detailed hit reports choose **设置 → 命中提示 → 详细**. In Classic, AI crews now avoid repeatedly searching the whole map when wrecks block a route.
+
 <a name="footage"></a>
-## In motion
+## In motion · 1.9
 
 <p align="center">
   <img src="docs/media/gameplay.gif" width="672" alt="Gameplay from the Pacific beach and a snowy road, including the in-game sight">
@@ -70,12 +99,22 @@ Choose **自由作战** (Skirmish) → **太平洋 · 椰林湾** (Pacific) → 
 |---|---|---|
 | **经典行动** · Classic | Take No. 32 through the farm junction and the village, then meet the convoy at the forest. | In White Corridor, hold the last zone for 25 seconds in total and clear the remaining opposition. Standard difficulty saves the first two junctions. |
 | **阵营战役** · Campaign | Carry mail, restore a connection or escort a convoy across 16 chapters. | Each faction has its own objectives, timer and progress. The German and Soviet campaigns each span three chapters. |
-| **自由作战** · Skirmish | Choose both teams, paint schemes and a budget of 600, 900 or 1,200 points per side. | Team eliminations decide the match at time. A tie is a draw. Secured sites provide supplies and respawns. |
+| **自由作战** · Skirmish | Set both factions and paint schemes, then draw random teams or choose each vehicle. | Team eliminations decide the match at time. A tie is a draw. Secured sites provide supplies and respawns. |
 
 **Why leave a captured point?** A crew can stay to recover or head out to help another group. AI vehicles choose destinations and return for supplies. A team can hold more territory and still lose on the scoreboard.
 
 <a name="maps"></a>
-## Three landscapes beyond the snow
+## Seven maps · Six new layouts
+
+<p align="center">
+  <a href="docs/media/district20.png"><img src="docs/media/district20.png" width="820" alt="An in-game view of a redesigned district in White Corridor 2.0"></a>
+</p>
+
+The winter valley now has twin streets around a clock tower and market stalls. The Vistula has a marked ice crossing beyond the bridge. At the timber yard, drive under the loading gantry and past the sawtooth roofs. In Twin Ridge Pass, all five stone arches are open.
+
+North Africa adds a dry riverbed and a market road. Normandy has sunken lanes, orchard gates and a manor courtyard. The Pacific keeps its beach and jungle routes.
+
+### Beyond the snow · 1.9 gallery
 
 <table>
 <tr>
@@ -90,10 +129,10 @@ Choose **自由作战** (Skirmish) → **太平洋 · 椰林湾** (Pacific) → 
 </tr>
 </table>
 
-These three in-engine scenes join four winter maps. Terrain and missions draw from historical settings, with routes and objectives designed for play. See the [source notes](docs/说明与史料.md).
+Terrain and missions draw from historical settings, with routes and objectives designed for play. See the [source notes](docs/说明与史料.md).
 
 <details>
-<summary>Open the gallery · Campaign, map and game views</summary>
+<summary>Open the 1.9 gallery · Campaign, map and game views</summary>
 
 **Campaign briefing · Orchard Rendezvous**
 
@@ -120,7 +159,7 @@ These three in-engine scenes join four winter maps. Terrain and missions draw fr
 <a name="build"></a>
 ## Build from source
 
-Install [Godot 4.5.1 Standard](https://godotengine.org/download/archive/4.5.1-stable/) and the matching export templates for your platform. Run these PowerShell commands from the repository root with the Godot executable on your PATH.
+Install [Godot 4.5.1 Standard](https://godotengine.org/download/archive/4.5.1-stable/) and the matching export templates for your platform. Run these PowerShell commands from the repository root with the Godot executable on your PATH. The Windows ECO launcher uses the .NET Framework C# compiler.
 
 ```powershell
 $engine = "godot"
@@ -128,15 +167,16 @@ $engine = "godot"
 & $engine --headless --path game -- --verify-assets
 New-Item -ItemType Directory -Path build -Force | Out-Null
 & $engine --headless --path game --export-release "Windows Desktop" "../build/WhiteCorridor.exe"
+& "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /target:winexe /platform:x64 /optimize+ /reference:System.Windows.Forms.dll /out:build/WhiteCorridor-Stable.exe tools/windows/Stable.cs
 python tools/package.py
 ```
 
-For macOS, replace the last two Windows commands with the following. Set the path to [rcodesign 0.29.0](https://github.com/indygreg/apple-platform-rs/releases/tag/apple-codesign%2F0.29.0) to apply the same ad hoc signing process as the release.
+For macOS, replace the last three Windows commands with the following. Set the path to [rcodesign 0.29.0](https://github.com/indygreg/apple-platform-rs/releases/tag/apple-codesign%2F0.29.0) to apply the same ad hoc signing process as the release.
 
 ```powershell
 & $engine --headless --path game --export-release "macOS" "../build/WhiteCorridor-macOS.zip"
 python tools/macos/package_mac.py --rcodesign ./rcodesign.exe
-python tools/macos/verify_bundle.py build/WhiteCorridor-1.9-macOS-Universal.zip
+python tools/macos/verify_bundle.py build/WhiteCorridor-2.0-macOS-Universal.zip
 ```
 
 Python 3.9+ packages the export. Run `python tools/package.py --source-only` for a source archive. [Extended build and asset notes in Chinese](docs/BUILD.zh-CN.md) cover rebuilding fonts, terrain and vehicles.
@@ -150,7 +190,7 @@ Python 3.9+ packages the export. Run `python tools/package.py --source-only` for
 | [tools/tests/](tools/tests/) | Automated playthroughs, map transitions and performance tests |
 | [docs/](docs/) | Player manual, historical references, screenshots and benchmark data |
 
-## What was tested
+## Archived test results · 1.9
 
 - The 1.9 headless runs completed all **16 chapters** on Standard with a scripted driver. The release check loaded **seven maps** and **19 vehicle profiles**.
 - [Six consecutive matches](docs/战区实测.csv) ran for 180 simulated seconds each with 14–19 vehicles. The median simulation step took **0.963 ms** at a fixed 20 Hz. [Rendering measurements](docs/优化与实测.md) are reported separately.

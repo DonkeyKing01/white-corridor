@@ -1,4 +1,4 @@
-白色走廊 2.2.1    /    WHITE CORRIDOR
+白色走廊 2.3.0    /    WHITE CORRIDOR
 macOS · Universal 2 · Apple Silicon + Intel x86_64
 
 解压 ZIP，将 White Corridor.app 拖入「应用程序」，双击运行。
@@ -29,3 +29,5 @@ https://github.com/DonkeyKing01/white-corridor
 2.2 在存档目录保存最近两次本机运行的帧耗时日志 frame-watch-a.log 和 frame-watch-b.log，每份上限 512 KiB。详细说明见《说明与史料》。
 
 自由作战开局按 1–4 切换快捷点，或点击地图蓝色区域。Return 确认，Esc 返回编队。
+
+自由作战默认采用战力积分和据点控制。击毁敌车按车价得分，误杀友车扣同等分数。每方对每处据点的首次占领得 25 分，控制每满 10 秒得 5 分，争夺期间暂停计时。可在编队页的「胜负规则」切换为纯击毁数。

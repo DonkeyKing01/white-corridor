@@ -1,16 +1,30 @@
 extends "res://operation.gd"
-## Independent relay points. The score counts eliminations only. The initial
-## roster doubles as the respawn pool for the entire match.
+## The initial roster doubles as the respawn pool for the entire match.
 const REFILL := 4.
 const LOAD := 12
 const PLAYER_LOAD := 30
 const RETURN_DELAY := 8.
 const BOT_DELAY := 10.
 const CAPTURE := 8.
+const FIRST_CAPTURE := 25
+const HOLD_PERIOD := 10.
+const HOLD_REWARD := 5
+const TIME_EPSILON := .0000001
 const SAFE_RADIUS := 100.
 enum SpawnStatus { READY, NEUTRAL, ENEMY, CONTESTED, NEARBY }
 
+# All pairs use [player's team, opposing team]. Campaign objectives use
+# eliminations, regardless of the last selected skirmish rule.
+var points_mode := false
 var score := [0,0]
+var eliminations := [0,0]
+var destroyed_value := [0,0]
+var loss_value := [0,0]
+var capture_points := [0,0]
+var hold_points := [0,0]
+var penalties := [0,0]
+var _captured_mask := [0,0]
+var _hold_time := [0.,0.,0.,0.]
 var owner := [0,0,0,0]
 var control := [0.,0.,0.,0.]
 var respawns := {}
@@ -49,6 +63,7 @@ class Crew:
 
 func setup(game):
 	g=game
+	points_mode=not g.campaign and g.points_mode
 	_random.seed=g.roster_seed
 	ai=preload("res://platoon_ai.gd").new()
 	remaining=float(g.time_limit)
@@ -100,7 +115,10 @@ func setup(game):
 			u.ally=not enemy
 			_crews[u]=Crew.new()
 			_dispatch(u,target,false)
-	g.message("限时对战，击毁数决定胜负。四处据点均可补给。按 7 让友军自主行动。",6.)
+	if points_mode:
+		g.message("击毁按车价计分。每处首占 +25，控制每 10 秒 +5，争夺暂停。",6.)
+	else:
+		g.message("限时对战，击毁数决定胜负。四处据点均可补给。按 7 让友军自主行动。",6.)
 
 
 func _provision():
@@ -182,14 +200,24 @@ func _refill():
 
 func defeated(victim,source,credited):
 	if respawns.has(victim):return
+	var lost:=int(victim.enemy)
+	var value:int=g.FleetData.COST[victim.profile]
+	loss_value[lost]+=value
 	if source!=null and source.enemy!=victim.enemy:
+		var side:=1-lost
+		eliminations[side]+=1
+		destroyed_value[side]+=value
+		score[side]+=value if points_mode else 1
 		if victim.enemy:
-			score[0]+=1
 			if credited:
 				g.kills+=1
-				if g.detail_reports():g.event("击毁   /   "+g.FleetData.CODE[victim.profile],1,2.3)
+				if g.detail_reports():
+					g.event("击毁   /   "+g.FleetData.CODE[victim.profile]+("   +%d"%value if points_mode else ""),1,2.3)
 			else:friendly_kills+=1
-		else:score[1]+=1
+	elif points_mode and g.friendly_fire and source!=null and source!=victim:
+		penalties[lost]+=value
+		score[lost]-=value
+		if lost==0:g.event("误杀友车   /   "+g.FleetData.CODE[victim.profile]+"   −%d"%value,2,3.)
 	if victim==posted:posted=null
 	if g.priority_target==victim:_autonomy()
 	if victim==g.hero:
@@ -421,17 +449,49 @@ func _control(dt:float):
 		contested[i]=us>0 and foes>0
 		if contested[i]:continue
 		var lead:=signi(us-foes)
+		var secured:=dt
 		if lead==0:
 			control[i]=move_toward(control[i],owner[i]*CAPTURE,dt*.4)
 		else:
-			control[i]=move_toward(control[i],lead*CAPTURE,dt*(1.+.15*mini(3,us+foes-1)))
+			var rate:=1.+.15*mini(3,us+foes-1)
+			if points_mode and lead!=owner[i]:
+				# A step can cross neutral and secure a point. Only the
+				# part after full capture contributes to holding time.
+				secured=maxf(0.,dt-(CAPTURE-lead*control[i])/rate)
+			control[i]=move_toward(control[i],lead*CAPTURE,dt*rate)
+			if points_mode:
+				if absf(control[i])<TIME_EPSILON:control[i]=0.
+				elif absf(lead*CAPTURE-control[i])<TIME_EPSILON:control[i]=lead*CAPTURE
 		var previous:int=owner[i]
 		if control[i]*previous<=0.:owner[i]=0
 		if absf(control[i])>=CAPTURE:owner[i]=int(signf(control[i]))
 		owned[i]=owner[i]==1
 		progress[i]=absf(control[i])
+		var bonus:=false
+		if points_mode:
+			if previous!=owner[i]:_hold_time[i]=0.
+			if owner[i]!=0 and (lead==0 or lead==owner[i]):
+				bonus=_score_site(i,previous!=owner[i],secured)
 		if previous!=owner[i] and (previous==1 or owner[i]==1):
-			g.event(LETTERS[i]+"  "+NAMES[i]+("   已控制" if owned[i] else "   失守"),1 if owned[i] else 2)
+			var label:="   失守"
+			if owned[i]:label="   首占 +%d"%FIRST_CAPTURE if bonus else "   已控制"
+			g.event(LETTERS[i]+"  "+NAMES[i]+label,1 if owned[i] else 2)
+
+
+func _score_site(i:int,acquired:bool,seconds:float)->bool:
+	var side:=0 if owner[i]==1 else 1
+	var first:bool=acquired and (_captured_mask[side] & (1<<i))==0
+	if first:
+		_captured_mask[side]|=1<<i
+		capture_points[side]+=FIRST_CAPTURE
+		score[side]+=FIRST_CAPTURE
+	_hold_time[i]+=seconds
+	if _hold_time[i]+TIME_EPSILON>=HOLD_PERIOD:
+		var periods:=floori((_hold_time[i]+TIME_EPSILON)/HOLD_PERIOD)
+		_hold_time[i]=maxf(0.,_hold_time[i]-periods*HOLD_PERIOD)
+		hold_points[side]+=periods*HOLD_REWARD
+		score[side]+=periods*HOLD_REWARD
+	return first
 
 
 func _dock(u,circles:int) -> int:
@@ -487,8 +547,10 @@ func _service(dt:float):
 
 
 func update(dt):
+	if remaining<=0.:return
 	remaining=maxf(0.,float(g.time_limit)-g.time)
 	if remaining<=0.:
+		if points_mode:_control(maxf(0.,dt+float(g.time_limit)-g.time))
 		_timeout()
 		return
 	if not respawns.is_empty():

@@ -15,6 +15,7 @@ func _prepare(east:bool,own:int,other:int,budget:int):
 	g.arena=1 if east else 0
 	g.defense=false
 	g.skirmish=true
+	g.points_mode=false # Exercise the original eliminations-only option.
 	g.own_side=own
 	g.enemy_side=other
 	g.budget=budget

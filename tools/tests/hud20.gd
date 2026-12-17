@@ -171,7 +171,7 @@ func run():
 	g.refresh_team()
 	await snap("deploy")
 	check_preview(Fleet.STUG)
-	check(not g.friendly_fire and ui.rects.size()==14 and g.choices()[11]=="友军伤害","deployment defaults")
+	check(not g.friendly_fire and g.points_mode and ui.rects.size()==15 and g.choices()[11]=="友军伤害" and g.choices()[12]=="胜负规则","deployment defaults")
 	for nation in Fleet.SIDES.size():
 		var pool=Fleet.pool(nation)
 		check(pool.has(Fleet.MAUS)==(nation==1) and pool.has(Fleet.MINI)==(nation==4) and pool.has(Fleet.KV2)==(nation==2),"national roster "+Fleet.SIDES[nation])
@@ -213,7 +213,7 @@ func run():
 	g.manual_unlimited=false
 	await snap()
 	check(ui.shown("编队超预算"),"overspend")
-	g.choose(12)
+	g.choose(g.choices().find("重新抽签"))
 	g.own_side=2
 	g.free_profile=Fleet.KV2
 	g.cursor=4

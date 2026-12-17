@@ -1,6 +1,7 @@
 extends SceneTree
 ## Fixed 30 Hz replay with real AI, object pools, camera, audio scheduler and HUD.
 ## --fixed-fps 30 --disable-vsync --audio-driver Dummy -- --stable-video 1200 6 2
+## Add score-check to enable friendly fire and reconcile both teams each tick.
 ## Arguments: --stable-video or regular, seconds, arena, repetitions without process restart. No saves or real input.
 class Rig extends "res://main.gd":
 	var path_us:=0
@@ -101,6 +102,7 @@ func run():
 	var secs=int(args[1])
 	var world=int(args[2])
 	var repeats=int(args[3])
+	var audit:=args.has("score-check")
 	if DisplayServer.get_name()!="headless":
 		DisplayServer.window_set_flag(DisplayServer.WINDOW_FLAG_NO_FOCUS,true)
 		DisplayServer.window_set_position(Vector2i(30000,30000))
@@ -120,6 +122,7 @@ func run():
 	await process_frame
 	print("START22 ",ProjectSettings.get_setting("application/config/version")," arena=",world," seconds=",secs," gpu=",RenderingServer.get_video_adapter_name()," size=",root.size," scale=",root.scaling_3d_scale)
 	for match_id in repeats:
+		g.friendly_fire=audit
 		g.reset_session(secs,world)
 		if args.has("atlas2048") and DisplayServer.get_name()!="headless":
 			RenderingServer.directional_shadow_atlas_set_size(2048,true)
@@ -138,6 +141,18 @@ func run():
 		while g.mode=="play" and frame<secs*30+5:
 			var start=Time.get_ticks_usec()
 			var cpu=g.frame(1./30.)
+			if audit:
+				var op=g.ops
+				for j in 2:
+					var total=op.destroyed_value[j]+op.capture_points[j]+op.hold_points[j]-op.penalties[j]
+					if op.score[j]!=total or op.loss_value[j]!=op.destroyed_value[1-j]+op.penalties[j] or op.capture_points[j]>100 or op.hold_points[j]>20*floori((g.time+0.000001)/10.):
+						push_error("Ledger mismatch %s at %.3f s"%[str(op.score),g.time])
+						quit(3)
+						return
+				if op.eliminations[0]!=g.kills+op.friendly_kills:
+					push_error("Player/AI kill count mismatch")
+					quit(3)
+					return
 			await process_frame
 			var duration=Time.get_ticks_usec()-start
 			frame+=1
@@ -156,6 +171,9 @@ func run():
 			if frame%900==0:
 				print("SAMPLE22 ",match_id," ",frame/30," mem=",OS.get_static_memory_usage()/1024," nodes=",get_node_count()," objects=",int(Performance.get_monitor(Performance.OBJECT_COUNT))," nav=",g.nav_heights.size()," ko=",ko," spawn=",rs," peakfx=",peak," frame=",metrics(sub))
 				sub.clear()
+		if audit:
+			var o=g.ops
+			print("SCORE23 frames=",frame," kills=",o.eliminations," value=",o.destroyed_value," losses=",o.loss_value," captures=",o.capture_points," held=",o.hold_points," penalties=",o.penalties)
 		print("FINISH22 match=",match_id," frame=",metrics(totals)," sim=",metrics(steps)," paths=",g.path_calls," path_us=",g.path_total," longest=",g.path_max," score=",g.ops.score," ko=",ko," spawn=",rs," result=",g.mode," t=",g.time)
 		if g.mode not in ["win","loss","draw"] or g.units.size()!=24:
 			push_error("Invalid result")

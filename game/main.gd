@@ -335,7 +335,7 @@ func briefing():
 func remember_team():
 	free_setup={"own":own_side,"enemy":enemy_side,"profile":free_profile,"map":arena,
 		"paint":paint,"rival_paint":rival_paint,"budget":budget,"seconds":time_limit,
-		"friendly":friendly_fire,"manual":manual_enabled,"unlimited":manual_unlimited,
+		"friendly":friendly_fire,"points":points_mode,"manual":manual_enabled,"unlimited":manual_unlimited,
 		"home":manual_own.duplicate(),"away":manual_enemy.duplicate()}
 
 # 2.0 allowed Maus and Type 94 in every army. Keep the valid seats in order.
@@ -353,6 +353,7 @@ func deployment(story:bool,keep=false):
 		manual_unlimited=false
 	else:
 		friendly_fire=free_setup.get("friendly",false)==true
+		points_mode=free_setup.get("points",true)!=false
 		manual_enabled=free_setup.get("manual",false)==true
 		manual_unlimited=free_setup.get("unlimited",false)==true
 		manual_own.assign(free_setup.get("home",[]))
@@ -442,6 +443,7 @@ func adjust_team(item:String,step:int):
 			lineup.open(self)
 			return
 		"友军伤害":friendly_fire=not friendly_fire
+		"胜负规则":points_mode=not points_mode
 		"我的座车":
 			if manual_enabled:
 				var types=[]
@@ -669,7 +671,7 @@ func resume():
 func choices():
 	match mode:
 		"menu":return ["出发","战场","难度","座车","操作手册","战地档案","设置","退出","自由作战","阵营战役"]+(["从检查点继续"] if can_resume() else [])
-		"deploy":return ["部署出发","战区","我方阵营","对手阵营","我的座车","我方涂装","对手涂装","双方预算","手动编队","对战时长","作战难度","友军伤害","重新抽签","返回标题"]
+		"deploy":return ["部署出发","战区","我方阵营","对手阵营","我的座车","我方涂装","对手涂装","双方预算","手动编队","对战时长","作战难度","友军伤害","胜负规则","重新抽签","返回标题"]
 		"insertion":return ["确认出发","返回编队"]
 		"lineup":return lineup.actions
 		"chapter":return ["部署出发","参战阵营","行动章节","我的座车","我方涂装","作战难度","返回标题"]

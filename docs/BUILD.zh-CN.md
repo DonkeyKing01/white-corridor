@@ -1,4 +1,4 @@
-# 在本地运行与导出 2.2.1
+# 在本地运行与导出 2.3.0
 
 ## 从源码运行
 
@@ -38,8 +38,8 @@ Windows 双显卡电脑可使用 Intel 核显启动器。将启动器编译到�
 
 | 文件 | 内容 |
 |---|---|
-| WhiteCorridor-2.2.1.zip | Windows 程序、玩家手册、测试记录、授权状态与第三方声明 |
-| WhiteCorridor-2.2.1-Source.zip | Godot 工程、资源生成代码、回归测试、文档、第三方声明与仓库配置 |
+| WhiteCorridor-2.3.0.zip | Windows 程序、玩家手册、测试记录、授权状态与第三方声明 |
+| WhiteCorridor-2.3.0-Source.zip | Godot 工程、资源生成代码、回归测试、文档、第三方声明与仓库配置 |
 | SHA256SUMS.txt | 本地导出程序及两个压缩包的 SHA-256 |
 
 仅制作源码包时执行 `python tools/package.py --source-only`。此模式生成独立的 `SHA256SUMS-source.txt`。打包脚本会按文件清单写入内容，并检查压缩包的 CRC。新增资产类型后请同步更新 `tools/package.py`。
@@ -53,12 +53,22 @@ Windows 双显卡电脑可使用 Intel 核显启动器。将启动器编译到�
 ```powershell
 & $engine --headless --path game --export-release "macOS" "../build/WhiteCorridor-macOS.zip"
 python tools/macos/package_mac.py --rcodesign ./rcodesign.exe
-python tools/macos/verify_bundle.py build/WhiteCorridor-2.2.1-macOS-Universal.zip
+python tools/macos/verify_bundle.py build/WhiteCorridor-2.3.0-macOS-Universal.zip
 ```
 
-省略 `--rcodesign` 和对应的路径会保留 Godot 的内置签名。打包脚本将应用、文档、第三方声明和启动说明写入 `build/WhiteCorridor-2.2.1-macOS-Universal.zip`，同时输出同名 `.zip.sha256` 校验文件。
+省略 `--rcodesign` 和对应的路径会保留 Godot 的内置签名。打包脚本将应用、文档、第三方声明和启动说明写入 `build/WhiteCorridor-2.3.0-macOS-Universal.zip`，同时输出同名 `.zip.sha256` 校验文件。
 
 验证脚本检查 ZIP 完整性、执行权限、资源清单、两个 Mach-O 架构和签名哈希。Mac 实机上的首次启动、图形渲染、输入和系统信任检查仍待验证。本次发行采用临时签名，尚未取得 Apple Developer ID 签名和公证。请参阅 [Apple 的应用安全说明](https://support.apple.com/guide/mac-help/mh40616/mac)。
+
+## 2.3.0 自由作战计分
+
+在「自由作战 → 胜负规则」切换计分方式。默认「战力积分＋据点控制」按击毁敌车的编队点数加分，误毁友车按友车价格扣分。每方首次夺取每处据点得 25 分，稳控每满 10 秒得 5 分。争夺或敌方单独压点会暂停计时，据点中立或易主后重新计时。首次奖励每方每点每局只发一次。「纯击毁数」仅统计击毁敌车的辆数，误杀和据点均不计分。时间到时总分高者胜，同分平局。阵营战役沿用章节目标。
+
+用以下命令运行计分回归。人工核对时可设为 3 辆鼠式对 12 辆豆坦。若击毁数为 8 比 3，双方据点得分与误杀扣分均为零，默认规则下应为 800 比 1,200。结算页可逐项核对双方的总击毁辆数、击毁价值、战损价值、据点得分和误杀扣分。战损价值仅作统计。
+
+```powershell
+& $engine --headless --path game --script "$PWD/tools/tests/scoring23.gd"
+```
 
 ## 2.2.1 开局选点
 
@@ -125,9 +135,9 @@ open "/Applications/White Corridor.app" --args -- --no-frame-log
 - [车辆美术](../tools/vehicle/README.md)使用 Python 的 NumPy、SciPy、embreex。村庄材质脚本另用 Pillow。游戏内建筑和植被也包含由 GDScript 生成的网格。
 - 音频生成脚本在 `tools/audio`，使用 NumPy 和 SciPy。中文字体子集需用 fontTools 与自行准备的 Noto Sans SC 可变字体原文件 `engine/noto.ttf` 重建。修改游戏中文文案后先运行 `python tools/fonts.py`，再运行 `& $engine --headless --path game --script "$PWD/tools/bake_fonts.gd"`。
 
-## 2.2.1 回归与车型资源
+## 2.3.0 回归与车型资源
 
-在仓库根目录运行下列测试。`migrate21` 使用独立配置检查 2.0 手动编队迁移、东线选车和阵营战役名单。`hud20` 覆盖 22 款车型、14 项自由作战菜单和东线档案。
+在仓库根目录运行下列测试。`migrate21` 使用独立配置检查 2.0 手动编队迁移、东线选车和阵营战役名单。`hud20` 覆盖 22 款车型、自由作战菜单和东线档案。
 
 ```powershell
 foreach ($test in @("migrate21","balance20","lineup20","hud20","spawn20","special20","damage15","nav24","drives18")) {

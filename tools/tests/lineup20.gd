@@ -120,6 +120,9 @@ func run():
 	g.deployment(false)
 	check(g.choices().find("友军伤害")==11 and "娱乐车型" not in g.choices(),"deployment controls")
 	select("友军伤害")
+	check(g.points_mode,"new setup defaults to points")
+	select("胜负规则")
+	check(not g.points_mode,"select kills only")
 	select("手动编队")
 	check_editor()
 	await snap("editing21")
@@ -150,13 +153,16 @@ func run():
 	check(g.roster_own==[19,19,17,6],"cancel")
 	g.open_menu()
 	g.free_setup={}
+	g.points_mode=true
 	g.load_settings()
 	g.deployment(false)
 	check(g.manual_enabled and g.manual_unlimited and g.friendly_fire and g.free_profile==19,"load settings")
+	check(not g.points_mode,"restore saved kills-only rule")
+	select("胜负规则")
 	check(g.roster_own==[19,19,17,6] and g.roster_enemy==[21,4,4,5],"load both teams")
 	check_rosters()
 	launch_team()
-	check(g.units.size()==8 and g.hero.profile==19,"spawn")
+	check(g.units.size()==8 and g.hero.profile==19 and g.ops.points_mode,"spawn with points rule")
 	for i in 35:g.simulation(.05,1.,0.,false,false,false)
 	g.radio_time=0.
 	await snap("maus21-play")

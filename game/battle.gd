@@ -11,6 +11,7 @@ var budget=1
 var roster_seed=1945
 var free_profile=-1
 var friendly_fire=false
+var points_mode=true
 var manual_enabled=false
 var manual_unlimited=false
 var manual_own:Array[int]=[]
@@ -1056,6 +1057,10 @@ func finish_battle(win,reason):
 	Input.mouse_mode=Input.MOUSE_MODE_VISIBLE
 
 func simulation(dt,gas,steer,brake,trigger,repair,emergency=false):
+	# Resolve the final shell and control interval at the match deadline.
+	if skirmish and ops.points_mode:
+		var left:float=float(time_limit)-time
+		if dt+ops.TIME_EPSILON>=left:dt=maxf(0.,left)
 	time+=dt
 	kick_timer+=dt
 	hit_timer+=dt

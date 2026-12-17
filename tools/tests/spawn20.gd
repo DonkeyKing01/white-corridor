@@ -58,10 +58,14 @@ func down():
 func arrive(at:Vector2):
 	var id:int=game.hero.get_instance_id()
 	var score=op.score.duplicate()
+	var sites=op.hold_points.duplicate()
+	var captures=op.capture_points.duplicate()
 	var deaths:int=op.deaths
 	op.update(op.respawn_left+.01)
 	check(game.hero.alive and id==game.hero.get_instance_id(),"Player not restored in place")
-	check(op.score==score and op.deaths==deaths,"Deployment affected score")
+	for side in 2:
+		var change=op.hold_points[side]-sites[side]+op.capture_points[side]-captures[side]
+		check(op.score[side]==score[side]+change and op.deaths==deaths,"Deployment affected score")
 	check(game.hero.position.distance_to(op.point(at))<17.,"Unexpected destination %s, wanted %s"%[game.hero.position,at])
 	check(op.respawn_left==0. and op.spawn_choice==0 and op.spawn_boxes.is_empty() and op.spawn_markers.is_empty(),"Stale selection or hit area")
 	check(game.hero.hp==game.hero.max_hp and game.ammo==op.PLAYER_LOAD,"Missing player refill")

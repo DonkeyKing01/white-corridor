@@ -10,17 +10,17 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/DonkeyKing01/white-corridor/releases/tag/v2.2.1"><img alt="Version 2.2.1" src="https://img.shields.io/badge/Version-2.2.1-d19736"></a>
+  <a href="https://github.com/DonkeyKing01/white-corridor/releases/tag/v2.3.0"><img alt="Version 2.3.0" src="https://img.shields.io/badge/Version-2.3.0-d19736"></a>
   <a href="https://godotengine.org/download/archive/4.5.1-stable/"><img alt="Godot 4.5.1" src="https://img.shields.io/badge/Godot-4.5.1-478CBF?logo=godotengine&logoColor=white"></a>
-  <a href="https://github.com/DonkeyKing01/white-corridor/releases/download/v2.2.1/WhiteCorridor-2.2.1.zip"><img alt="Windows x64" src="https://img.shields.io/badge/Windows-x64-1667AB"></a>
-  <a href="https://github.com/DonkeyKing01/white-corridor/releases/download/v2.2.1/WhiteCorridor-2.2.1-macOS-Universal.zip"><img alt="macOS Universal 2" src="https://img.shields.io/badge/macOS-Universal%202-333333"></a>
+  <a href="https://github.com/DonkeyKing01/white-corridor/releases/download/v2.3.0/WhiteCorridor-2.3.0.zip"><img alt="Windows x64" src="https://img.shields.io/badge/Windows-x64-1667AB"></a>
+  <a href="https://github.com/DonkeyKing01/white-corridor/releases/download/v2.3.0/WhiteCorridor-2.3.0-macOS-Universal.zip"><img alt="macOS Universal 2" src="https://img.shields.io/badge/macOS-Universal%202-333333"></a>
   <a href="#modes"><img alt="Single-player PvE" src="https://img.shields.io/badge/PvE-Single%20player-527450"></a>
   <a href="docs/说明与史料.md"><img alt="Simplified Chinese interface" src="https://img.shields.io/badge/Interface-zh--CN-525962"></a>
 </p>
 
 <p align="center">
   <b>Seven factions · 16 campaign chapters · 22 vehicles · Seven maps</b><br>
-  <a href="#play">Play</a> · <a href="#deployment">New in 2.2.1</a> · <a href="#performance">Performance</a> · <a href="#skirmish">Skirmish</a> · <a href="#footage">Watch gameplay</a> · <a href="#maps">Explore the maps</a> · <a href="#build">Build from source</a> · <a href="docs/说明与史料.md">Field manual (中文)</a>
+  <a href="#play">Play</a> · <a href="#scoring">New in 2.3.0</a> · <a href="#deployment">Starting positions</a> · <a href="#performance">Performance</a> · <a href="#skirmish">Skirmish</a> · <a href="#footage">Watch gameplay</a> · <a href="#maps">Explore the maps</a> · <a href="#build">Build from source</a> · <a href="docs/说明与史料.md">Field manual (中文)</a>
 </p>
 
 <a href="#footage"><img src="docs/media/hero.jpg" width="880" alt="White Corridor 1.9 • No. 32 crossing a snowy road at dusk"></a><br>
@@ -35,13 +35,13 @@
 <a name="play"></a>
 ## Quick start
 
-**[Windows x64](https://github.com/DonkeyKing01/white-corridor/releases/download/v2.2.1/WhiteCorridor-2.2.1.zip)** · Extract the entire ZIP and run `WhiteCorridor.exe` for Godot’s default GPU selection. The first scene can take a few seconds to load.
+**[Windows x64](https://github.com/DonkeyKing01/white-corridor/releases/download/v2.3.0/WhiteCorridor-2.3.0.zip)** · Extract the entire ZIP and run `WhiteCorridor.exe` for Godot’s default GPU selection. The first scene can take a few seconds to load.
 
 **Windows ECO** · On a dual-GPU laptop with an Intel UHD, HD Graphics or Iris GPU and a 64-bit Vulkan driver, keep both executables together and run `WhiteCorridor-Stable.exe` as a standard user. Look for **ECO** in the main menu. It starts in a 1280 × 720 window at the low preset with a 45 FPS cap. Both launchers share your saves and store graphics settings separately.
 
-**[macOS Universal 2](https://github.com/DonkeyKing01/white-corridor/releases/download/v2.2.1/WhiteCorridor-2.2.1-macOS-Universal.zip)** · For Apple silicon and Intel Macs. Extract the ZIP and move `White Corridor.app` to Applications. Some keyboards use Fn + F1 for the controls guide.
+**[macOS Universal 2](https://github.com/DonkeyKing01/white-corridor/releases/download/v2.3.0/WhiteCorridor-2.3.0-macOS-Universal.zip)** · For Apple silicon and Intel Macs. Extract the ZIP and move `White Corridor.app` to Applications. Some keyboards use Fn + F1 for the controls guide.
 
-The Mac build uses an ad hoc signature and has no Apple Developer ID signature or notarization. [macOS may block the first launch](https://support.apple.com/guide/mac-help/mh40616/mac). Both architectures and the game resources were checked on Windows. Testing on a Mac is pending.
+The Mac build uses an ad hoc signature and has no Apple Developer ID signature or notarization. [macOS may block the first launch](https://support.apple.com/guide/mac-help/mh40616/mac). Testing on a Mac is pending.
 
 The game also has a page on [itch.io](https://donkeyking01.itch.io/white-corridor).
 
@@ -58,8 +58,31 @@ Choose **自由作战** (Skirmish) → **太平洋 · 椰林湾** (Pacific). To 
 | View the four capture points | Hold **Tab** or **M** |
 | Controls, HUD and fullscreen | **F1** · **H** · **F11** |
 
+<a name="scoring"></a>
+## New in 2.3.0 · How do you win a Skirmish?
+
+**Three Maus tanks face twelve Type 94 tankettes.** Each team costs 1,200 points. Germany destroys eight tankettes and Japan destroys three Maus tanks. With zero objective points and no friendly fire, the winner depends on the rule you pick under **自由作战 → 胜负规则** (Skirmish → Victory rules).
+
+| Rule | Germany · Maus | Japan · Type 94 | Winner |
+|---|---:|---:|---|
+| **战力积分＋据点控制** · Vehicle value and control points (default) | 8 × 100 = 800 | 3 × 400 = 1,200 | Japan |
+| **纯击毁数** · Kills only | 8 | 3 | Germany |
+
+Under the default rule, destroying an enemy vehicle earns its lineup cost. Destroying a friendly vehicle costs your team that vehicle’s value. Each of the four objectives also earns points independently.
+
+- **First capture** · Each team earns **25 points** the first time it takes a given objective in a match. Retaking it earns no second bonus.
+- **Holding ground** · Each objective earns **5 points every 10 seconds** under secure control. Its timer pauses while both sides contest it or an enemy occupies it alone. The timer resumes if you keep control and resets if the objective turns neutral or changes hands.
+
+In **Kills only**, each enemy vehicle destroyed earns one point. Friendly kills and objectives score zero. Under either rule the higher team score wins when time runs out. Equal scores mean a draw. Campaign chapters keep their original objectives.
+
+The results screen shows each team’s kills, the value of enemy vehicles destroyed, the value of its own losses, objective points and friendly fire penalties. The value of your own losses is for reference only.
+
+<p align="center">
+  <a href="docs/media/scoring-230.png"><img src="docs/media/scoring-230.png" width="900" alt="The victory rules selector with a 1,200-point Maus vs Type 94 match."></a>
+</p>
+
 <a name="deployment"></a>
-## New in 2.2.1 · Choose where you start
+## 2.2.1 · Choose where you start
 
 **All seven Skirmish maps** now let you pick your tank’s starting position after assembling the teams. The clock and both teams wait while you plan. Press **1** or **2** to start near A or B, **3** to assemble in the center or **4** to leave from the rear base.
 
@@ -118,7 +141,7 @@ Find the logs in `%APPDATA%\WhiteCorridor44` on Windows or `~/Library/Applicatio
   <a href="docs/media/lineup21.png"><img src="docs/media/lineup21.png" width="820" alt="White Corridor 2.1 · Manual lineup editor with separate national rosters"></a>
 </p>
 
-Each side takes **1–12 vehicles**, including yours. Set a shared cap of 600, 900 or 1,200 points, or choose **不限点数** for unlimited points. **重新抽签** restores random teams. **友军伤害** (Friendly fire) is off by default. Destroying a friendly vehicle awards zero points to both sides.
+Each side takes **1–12 vehicles**, including yours. Set a shared cap of 600, 900 or 1,200 points, or choose **不限点数** for unlimited points. **重新抽签** restores random teams. **友军伤害** (Friendly fire) is off by default. When enabled, the [victory rule](#scoring) determines the penalty for destroying a friendly vehicle.
 
 **Upgrading from 2.0?** Skirmish keeps eligible vehicles in their original order. If a saved lineup ends up empty, the game adds the first vehicle on that faction’s roster.
 
@@ -150,9 +173,9 @@ Veteran mode keeps your vehicle’s status visible. For detailed hit reports cho
 |---|---|---|
 | **经典行动** · Classic | Take No. 32 through the farm junction and the village, then meet the convoy at the forest. | In White Corridor, hold the last zone for 25 seconds in total and clear the remaining opposition. Standard difficulty saves the first two junctions. |
 | **阵营战役** · Campaign | Carry mail, restore a connection or escort a convoy across 16 chapters. | Each faction has its own objectives, timer and progress. The German and Soviet campaigns each span three chapters. |
-| **自由作战** · Skirmish | Set factions and paint schemes, draw random teams or choose each vehicle, then pick a starting position. | Team eliminations decide the match at time. A tie is a draw. Secured sites provide supplies and respawns. |
+| **自由作战** · Skirmish | Set factions and paint schemes, draw random teams or choose each vehicle, then pick a starting position. | Choose vehicle value and control points or kills only. The higher score wins at the time limit. Equal scores mean a draw. |
 
-**Why leave a captured point?** A crew can stay to recover or head out to help another group. AI vehicles choose destinations and return for supplies. A team can hold more territory and still lose on the scoreboard.
+**Should you stay after taking a point?** Friendly objectives offer supplies and respawns. AI crews choose routes and return for supplies on their own. Under the default rule, holding two uncontested objectives for a minute earns 60 points. Check the map for approaching enemies before heading out to help another crew.
 
 <a name="maps"></a>
 ## Seven maps · Six redesigned in 2.0
@@ -216,6 +239,7 @@ Install [Godot 4.5.1 Standard](https://godotengine.org/download/archive/4.5.1-st
 $engine = "godot"
 & $engine --headless --path game --import
 & $engine --headless --path game -- --verify-assets
+& $engine --headless --path game --script "$PWD/tools/tests/scoring23.gd"
 New-Item -ItemType Directory -Path build -Force | Out-Null
 & $engine --headless --path game --export-release "Windows Desktop" "../build/WhiteCorridor.exe"
 & "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /target:winexe /platform:x64 /optimize+ /codepage:65001 /reference:System.Windows.Forms.dll /out:build/WhiteCorridor-Stable.exe tools/windows/Stable.cs
@@ -227,7 +251,7 @@ For macOS, replace the last three Windows commands with the following. Set the p
 ```powershell
 & $engine --headless --path game --export-release "macOS" "../build/WhiteCorridor-macOS.zip"
 python tools/macos/package_mac.py --rcodesign ./rcodesign.exe
-python tools/macos/verify_bundle.py build/WhiteCorridor-2.2.1-macOS-Universal.zip
+python tools/macos/verify_bundle.py build/WhiteCorridor-2.3.0-macOS-Universal.zip
 ```
 
 Python 3.9+ packages the export. Run `python tools/package.py --source-only` for a source archive. [Extended build and asset notes in Chinese](docs/BUILD.zh-CN.md) cover rebuilding fonts, terrain and vehicles.

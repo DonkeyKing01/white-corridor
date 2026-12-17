@@ -509,7 +509,11 @@ func field_optic():
 	if game.large:platoon_symbols()
 	if game.skirmish:
 		text_at(timer_label(ceili(game.ops.remaining)),x,C.y-89,20,GOLD,mono,2)
-		text_at("%d   /   %d"%game.ops.score,x,C.y-59,19,PAPER,mono,2)
+		if game.campaign:
+			text_at("%d   /   %d"%game.ops.score,x,C.y-59,19,PAPER,mono,2)
+		else:
+			text_at("积分" if game.ops.points_mode else "击毁数",x-77,C.y-89,17,CYAN,BOLD,2)
+			text_at("%d / %d"%game.ops.score,x,C.y-59,19,PAPER,mono,2)
 		if friendly_fire_on():text_at("友军伤害开启",x,C.y-124,17,RUST,BOLD,2)
 		if game.campaign:text_at(game.ops.mission_line(),C.x,H-57,18,GOLD,BOLD,1,4)
 	text_at("×3" if game.zoom==1 else "×7",x,C.y-5,22,brass,mono,2)
@@ -643,9 +647,23 @@ func arena_order():
 		text_at(op.LETTERS[j]+(" !" if op.contested[j] else ""),x+32,124,18,tone,mono,1)
 	var x=W-38
 	panel(x-326,31,326,110,Color(DEEP,.66))
-	text_at(Fleet.SIDES[game.own_side],x-307,64,20,CYAN,BOLD)
-	text_at("%02d   /   %02d"%op.score,x-163,65,24,PAPER,mono,1)
-	text_at(Fleet.SIDES[game.enemy_side],x-17,64,20,RUST,BOLD,2)
+	if game.campaign:
+		text_at(Fleet.SIDES[game.own_side],x-307,64,20,CYAN,BOLD)
+		text_at("%02d   /   %02d"%op.score,x-163,65,24,PAPER,mono,1)
+		text_at(Fleet.SIDES[game.enemy_side],x-17,64,20,RUST,BOLD,2)
+	else:
+		# Two fixed number columns leave the center mark and nation names in
+		# place when a signed score gains a digit.
+		var ours=str(op.score[0])
+		var theirs=str(op.score[1])
+		var digits=maxi(ours.length(),theirs.length())
+		var fs=25 if digits<=4 else 21 if digits==5 else 18 if digits==6 else 16
+		text_at(Fleet.SIDES[game.own_side],x-307,63,17,CYAN,BOLD)
+		text_at(ours,x-177,64,fs,PAPER,mono,2)
+		text_at("/",x-163,64,20,DULL,mono,1)
+		text_at(theirs,x-149,64,fs,PAPER,mono)
+		text_at(Fleet.SIDES[game.enemy_side],x-17,63,17,RUST,BOLD,2)
+		text_at("积分" if op.points_mode else "击毁",x-180,114,16,CYAN,BOLD,1)
 	line(x-307,78,x-18,78)
 	text_at(timer_label(ceili(op.remaining)),x-307,119,30,GOLD,mono)
 	text_at("个人击毁  %d"%game.kills,x-17,115,17,PAPER,BOLD,2)
@@ -802,27 +820,40 @@ func big_map():
 		var start=map_to(op.BASE.x,op.BASE.y)
 		draw_circle(start,8.,MAP_BLUE)
 		text_at("出发地",start.x+15,start.y+5,16,MAP_BLUE,BOLD)
-		text_at(game.MAPS[game.arena],x,138,43,PAPER,BOLD)
-		text_at("%s   %d    /    %d   %s       %s"%[Fleet.SIDES[game.own_side],op.score[0],op.score[1],Fleet.SIDES[game.enemy_side],timer_label(ceili(op.remaining))],x,184,22,GOLD,BOLD)
-		line(x,209,x+475,209)
+		var dy=0. if game.campaign else C.y-450.
+		text_at(game.MAPS[game.arena],x,138+dy,43,PAPER,BOLD)
+		if game.campaign:
+			text_at("%s   %d    /    %d   %s       %s"%[Fleet.SIDES[game.own_side],op.score[0],op.score[1],Fleet.SIDES[game.enemy_side],timer_label(ceili(op.remaining))],x,184,22,GOLD,BOLD)
+		else:
+			text_at(Fleet.SIDES[game.own_side],x,183+dy,19,CYAN,BOLD)
+			text_at(str(op.score[0]),x+160,184+dy,22,PAPER,mono,2)
+			text_at("/",x+176,184+dy,20,DULL,mono,1)
+			text_at(str(op.score[1]),x+192,184+dy,22,PAPER,mono)
+			text_at(Fleet.SIDES[game.enemy_side],x+350,183+dy,19,RUST,BOLD,2)
+			text_at(timer_label(ceili(op.remaining)),x+475,184+dy,24,GOLD,mono,2)
+		line(x,209+dy,x+475,209+dy)
 		for j in 4:
-			var py=254+j*47
+			var py=254+j*47+dy
 			var tone=CYAN if op.owner[j]>0 else (RUST if op.owner[j]<0 else DULL)
 			text_at(op.LETTERS[j]+"    "+op.NAMES[j],x,py,21,GOLD if j==op.selected else PAPER,BOLD)
 			panel(x+180,py-10,132,4,hair)
 			panel(x+180,py-10,132*absf(op.control[j])/8.,4,CYAN if op.control[j]>0 else RUST)
 			text_at("争夺中" if op.contested[j] else ["中立","我方补给","对方控制"][op.owner[j]],x+470,py,19,tone,REG,2)
-		line(x,432,x+475,432)
-		text_at(op.mission_line() if game.campaign else "限时结束，全队累计击毁数高者胜。",x,478,20,GOLD,BOLD)
-		if game.campaign:text_at(game.briefing().goal,x,514,17,PAPER)
-		elif friendly_fire_on():text_at("友军伤害开启    /    击毁友车不计分",x,514,17,RUST,BOLD)
-		text_at("开局选出发位置，阵亡按 0–5 选复活点。",x,558,18,DULL)
-		text_at("左键点据点下令推进，右键派车驻守。",x,599,18,PAPER)
-		text_at("1 跟随    2 驻守    3 推进    4 集火",x,645,18,GOLD)
-		text_at("5 换目标    6 补给    7 自主行动",x,683,18,GOLD)
+		line(x,432+dy,x+475,432+dy)
+		if game.campaign:
+			text_at(op.mission_line(),x,478,20,GOLD,BOLD)
+			text_at(game.briefing().goal,x,514,17,PAPER)
+		else:
+			text_at(POINTS_RULE+"    /    击毁加车价" if op.points_mode else KILLS_RULE+"    /    击毁敌车多者胜",x,468+dy,20,GOLD,BOLD)
+			text_at(SITE_RULE if op.points_mode else "据点可补给和复活，占领不计分。",x,497+dy,17,PAPER)
+			if friendly_fire_on():text_at("友军伤害开启    /    "+fire_rule(op.points_mode),x,526+dy,17,RUST,BOLD)
+		text_at("开局选出发位置，阵亡按 0–5 选复活点。",x,558+dy,18,DULL)
+		text_at("左键点据点下令推进，右键派车驻守。",x,599+dy,18,PAPER)
+		text_at("1 跟随    2 驻守    3 推进    4 集火",x,645+dy,18,GOLD)
+		text_at("5 换目标    6 补给    7 自主行动",x,683+dy,18,GOLD)
 		if game.arena_loaded>=4:
-			text_at(["棕色块是岩脊，北部铁路沿线可通行","蓝色海域为边界，西岸沙滩可通行","深绿线是树篱，留白处可通行"][game.arena_loaded-4],x,726,18,DULL)
-		text_at("松开地图键返回   /   "+("战斗继续" if game.hard else "战斗暂停"),x,768,18,PAPER)
+			text_at(["棕色块是岩脊，北部铁路沿线可通行","蓝色海域为边界，西岸沙滩可通行","深绿线是树篱，留白处可通行"][game.arena_loaded-4],x,726+dy,18,DULL)
+		text_at("松开地图键返回   /   "+("战斗继续" if game.hard else "战斗暂停"),x,768+dy,18,PAPER)
 		return
 	text_at("维斯瓦河畔" if game.east else "山谷会战",x,136,45,PAPER,BOLD)
 	text_at("1.19 km²    /    每格 100 米    /    上北下南",x,174,18,GOLD)

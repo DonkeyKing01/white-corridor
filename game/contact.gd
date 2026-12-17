@@ -1,6 +1,7 @@
 extends RefCounted
 # Convex visual proxies live in model space, independent of visible LOD.
 # Each part has a separate transform. These are artistic gameplay volumes.
+const Fleet=preload("res://fleet.gd")
 const LABEL=["车体","炮塔","行走机构"]
 const OUTCOME=["跳弹","未贯穿","部分贯穿","贯穿"]
 # All profiles share this abstract game bonus, independently of mesh scale.
@@ -33,14 +34,19 @@ static func _shell(planes:Array[Plane],w:float,h:float,d:float,cut:float,bevel:f
 func _init(id:int):
 	_shell(tread,.268,.506,2.98,.15,.38)
 	# The special silhouettes use independently scaled running gear and upper bodies.
-	if id in preload("res://fleet.gd").SPECIAL:
-		var big=id==preload("res://fleet.gd").MAUS
-		_shell(body,1.32,.66,2.88,.34,.33 if big else .40)
-		top_center=Vector3(0,.67 if big else .36,.04)
-		if big:_shell(top,1.64,.67,1.66,.36,.16)
-		else:_shell(top,.69,.36,.72,.41,.11)
+	if id==Fleet.KV2:
+		_shell(body,1.32,.66,2.88,.34,.37)
+		top_center=Vector3(0,.84,.21)
+		_shell(top,1.27,.84,1.45,.24,.12)
 		return
-	if id in preload("res://fleet.gd").FIXED:
+	if id in [Fleet.MAUS,Fleet.MINI]:
+		var big=id==Fleet.MAUS
+		_shell(body,1.32,.66,2.88,.34,.33 if big else .40)
+		top_center=Vector3(0,.67 if big else .313,.04)
+		if big:_shell(top,1.64,.67,1.66,.36,.16)
+		else:_shell(top,.585,.313,.61,.32,.09)
+		return
+	if id in Fleet.FIXED:
 		body_center.y=.875
 		top_center=Vector3(0,.38,-.06)
 		_shell(body,1.32,.525,2.88,.34,.29)

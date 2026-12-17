@@ -1,5 +1,5 @@
 extends RefCounted
-## Original winter scenarios. Indices follow FleetData.SIDES.
+## Original scenarios. Indices follow FleetData.SIDES.
 const DATA = [
 	[
 		["篱间来电","诺曼底的电话线刚接通。到苹果园或老磨坊值守，等接线员传完消息。","在己方 A 或 B 累计驻留 14 秒",1,6,0,210,"anchor"],
@@ -33,6 +33,20 @@ const DATA = [
 	],
 ]
 
+
+# Keep the original courier/patrol pacing and Normandy opposition.
+# Picking a vehicle explicitly always drafts around that seat.
+const STARTERS={
+	"inspect":[5,15,4,4,4],
+	"beacon":[12,12,12,9,12,9,9,9],
+}
+const OPPOSITION={
+	"inspect":[6,2,17,6,17],
+	"anchor":[6,17,3],
+	"power":[2,6,6,3,6],
+	"rally":[17,2,3,6,2],
+	"ferry":[17,2,2,6,6,17,2],
+}
 
 static func count(side:int) -> int:
 	return DATA[side].size()

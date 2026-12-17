@@ -188,6 +188,7 @@ func title():
 	entry(1,x,top+109,w,42,"战场","<    "+("东线  ·  " if game.east else "西线  ·  ")+game.MISSIONS[game.mission]+"    >")
 	entry(2,x,top+151,w,42,"作战难度","<    老兵    >" if game.hard else "<    标准    >")
 	var vehicle="三号突击炮  ·  G 型" if game.hero.fixed else Fleet.CODE[game.selected_profile()]+"   ·   "+str(Fleet.SPEED[game.selected_profile()])+" km/h"
+	if game.selected_profile()==Fleet.MAUS:vehicle="鼠式  ·  原型车"
 	entry(3,x,top+193,w,42,("德军座车" if game.german() else "苏军座车") if game.east else "座车","<   "+vehicle+"   >")
 	for i in range(4,8):
 		entry(i,x,top+235+(i-4)*37,w,37,game.choices()[i])
@@ -202,8 +203,9 @@ func title():
 		var detail=["装甲排指挥   /   四处据点   /   1.19 km²","单车突围   /   三段任务   /   检查点","暮色防御   /   四波敌军   /   限区坚守","南线反攻   /   切换座车可更换阵营" if game.german() else "北站攻势   /   切换座车可更换阵营"][game.mission]
 		if game.mission==0:detail="新战区   /   北非沙漠、太平洋丛林、诺曼底"
 		if game.hero.fixed:detail="固定战斗室   /   停车跟随   /   中键自由观察"
+		if game.selected_profile()==Fleet.MAUS:detail="鼠式为德国原型车，本次参战为架空设定。"
 		if game.mission==1 and game.hard:detail="单车突围   /   三段任务   /   老兵"
-		if game.cursor==8:detail="七图任选   /   等额预算   /   限时比分"
+		if game.cursor==8:detail="七图任选   /   手动或随机编队   /   限时比分"
 		if game.cursor==9:detail="七国战役   /   东线、北非、太平洋与诺曼底"
 		text_at(detail,x+8,827+y,17,GOLD)
 	if game.cursor==3:
@@ -236,15 +238,15 @@ func team_panel(x,y,w,side,ids,tint):
 	var over=not unlimited and cost>budget
 	var price="%d / 不限"%cost if unlimited else "%d / %d"%[cost,budget]
 	text_at(price,x+w-18,y+38,18,RUST if over else PAPER,REG if unlimited else mono,2)
-	var pool=Fleet.pool(side,game.fun_pool)
+	var pool=Fleet.pool(side)
 	var spacing=minf(35.,142./maxi(1,pool.size()-1))
 	for j in pool.size():
 		var id=pool[j]
 		var dy=y+69+spacing*j
 		var count=ids.count(id)
-		var extra=id in Fleet.SPECIAL
-		text_at(Fleet.CODE[id],x+19,dy,17,PAPER if count>0 else DULL,BOLD if extra else mono)
-		if extra:text_at("娱乐",x+71,dy,15,GOLD if count>0 else DULL,REG)
+		text_at(Fleet.CODE[id],x+19,dy,17,PAPER if count>0 else DULL,BOLD if id in [Fleet.MAUS,Fleet.MINI] else mono)
+		if id==Fleet.MAUS:text_at("原型车",x+73,dy,15,GOLD,REG)
+		if id==Fleet.MINI:text_at("豆坦",x+88,dy,15,DULL,REG)
 		text_at(str(Fleet.COST[id]),x+w-94,dy,17,DULL,mono,2)
 		text_at("× "+str(count),x+w-17,dy,17,tint if count>0 else DULL,BOLD,2)
 
@@ -278,11 +280,11 @@ func deployment():
 		var budget=("手动 / " if manual else "")+("不限" if unlimited else "%d 点"%Fleet.FUNDS[b])
 		values=["",game.MAPS[game.arena],Fleet.SIDES[side],Fleet.SIDES[game.enemy_side],seat,
 			game.PAINTS[game.paint],game.PAINTS[game.rival_paint],budget,"",str(int(game.time_limit/60))+" 分钟",
-			"老兵" if game.hard else "标准","开 · 鼠式 / 豆式" if game.fun_pool else "关","开" if game.friendly_fire else "关","",""]
+			"老兵" if game.hard else "标准","开" if game.friendly_fire else "关","",""]
 	option_centers.resize(items.size())
 	for i in items.size():
-		var top=193+y+i*64 if story else y+(186 if i==0 else 241+(i-1)*40)
-		var h=60 if story else (50 if i==0 else 38)
+		var top=193+y+i*64 if story else y+(186 if i==0 else 241+(i-1)*43)
+		var h=60 if story else (50 if i==0 else 41)
 		var label=items[i] if i else ("先完成前章" if locked else ("编队超预算" if over else "开始行动"))
 		var info=values[i]
 		if info!="":info="<   "+info+"   >"
@@ -299,11 +301,12 @@ func deployment():
 		var tip="双方随机编队。进入手动编队可逐辆调整。" if not manual else "手动编队已启用，双方各可编入 %d 辆。"%Fleet.MAX_TEAM
 		match items[game.cursor]:
 			"手动编队":tip="自选双方车型和数量，也可解除预算限制。"
-			"娱乐车型":tip="开启后，双方阵营都可选用鼠式和豆式。"
+			"我方阵营","对手阵营":tip="德国 · 鼠式原型车    日本 · 九四式    苏联 · KV-2"
+			"我的座车":tip="可在我方编队内切换座车。" if manual else "切换座车可查看本阵营各车型的游戏数值。"
 			"友军伤害":tip="开启后可误伤友车，击毁友车不计分。"
 		if over:tip="编队超预算，请调整车辆或更改预算。"
 		text_at(tip,x+8,y+837,16,RUST if over else DULL)
-	var preview="对手预览" if game.preview_enemy else "座车预览"
+	var preview=Fleet.SIDES[game.enemy_side if game.preview_enemy else side]+("  ·  对手预览" if game.preview_enemy else "  ·  座车预览")
 	text_at(preview+"     /     游戏数值     /     "+game.PAINTS[game.rival_paint if game.preview_enemy else game.paint],W-left,73,18,GOLD,BOLD,2,3)
 	text_at(Fleet.NAME[pv],W-left,120,35,PAPER,BOLD,2,4)
 	text_at("%d 点    /    "%Fleet.COST[pv]+Fleet.NOTE[pv],W-left,154,19,PAPER,REG,2,4)
@@ -399,7 +402,7 @@ func book():
 			text_at("地图左键选点，右键派驻",dx,649,19,GOLD)
 			text_at("四处据点均可争夺" if game.skirmish else "攻占 D 后守备 22 秒" if game.east else "先占 A 或 B，再占 C 和 D",dx,693,19,DULL)
 		if not game.campaign:
-			text_at("自由作战可手动编队，开启娱乐车型后双方均可选用鼠式、豆式。",left+314,H-104,17,DULL)
+			text_at("自由作战按阵营编队。德国可选鼠式原型车，日本可选九四式（豆坦），苏联可选 KV-2。",left+314,H-104,17,DULL)
 			text_at("开启友军伤害后可误伤友车。命中友车不计入个人命中统计，击毁友车不计分。",left+314,H-73,17,RUST if friendly_fire_on() else GOLD)
 	else:
 		header("战地档案","AFTER  ACTION     /     "+("VISTULA" if game.east else "ARDENNES"))
@@ -419,7 +422,7 @@ func book():
 				lines[2]="德方的虚构反攻从北站出发，经西林或东侧坡地向南。"
 				lines[3]="过桥后抵达南线公路，保持通路并守住 22 秒。"
 		for i in lines.size():text_at(lines[i],left,299+i*46,22,PAPER)
-		text_at("三号突击炮 G 型采用固定战斗室。本章地图、编成和战斗数值为游戏创作。" if game.east else "地图、车号、敌军编成与战斗数值均为游戏创作。",left,504,21,CYAN)
+		text_at("本章地图、编成和战斗数值为游戏创作。鼠式原型车参战为架空设定。" if game.east else "地图、车号、敌军编成与战斗数值均为游戏创作。",left,504,21,CYAN)
 		line(left,545,left+890,545)
 		text_at("史料索引",left,593,22,GOLD,BOLD)
 		if game.east:
@@ -432,13 +435,15 @@ func book():
 		var dx=left+973
 		text_at("车辆档案    /    游戏极速",dx,239,23,GOLD,BOLD)
 		var ids=Fleet.EAST if game.east else [0,1,2,3]
+		var compact=ids.size()>5
 		for j in ids.size():
 			var i=ids[j]
-			var y=293+j*(92 if game.east else 112)
-			text_at(Fleet.NAME[i],dx,y,23,PAPER,BOLD)
-			text_at(Fleet.summary(i),dx,y+31,18,CYAN)
-			text_at(Fleet.NOTE[i],dx,y+61,17,DULL)
-			line(dx,y+77,dx+391,y+77)
+			var y=280+j*81 if compact else 293+j*(92 if game.east else 112)
+			text_at(Fleet.NAME[i],dx,y,20 if compact else 23,PAPER,BOLD)
+			text_at(Fleet.summary(i),dx,y+(24 if compact else 31),17 if compact else 18,CYAN)
+			text_at(Fleet.NOTE[i],dx,y+(46 if compact else 61),16 if compact else 17,DULL)
+			var underline=y+(56 if compact else 77)
+			line(dx,underline,dx+391,underline)
 	entry(0,left,H-139,269,56,"返回","ESC",true)
 
 func result():

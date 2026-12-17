@@ -9,7 +9,7 @@ var warning=""
 
 func open(g):
 	teams=[g.roster_own.duplicate(),g.roster_enemy.duplicate()]
-	pools=[F.pool(g.own_side,g.fun_pool),F.pool(g.enemy_side,g.fun_pool)]
+	pools=[F.pool(g.own_side),F.pool(g.enemy_side)]
 	limit=3 if g.manual_enabled and g.manual_unlimited else g.budget
 	warning=""
 	actions=[["limit"]]
@@ -122,6 +122,6 @@ static func draw(ui,g):
 			i+=1
 	ui.text_at("选中车型后，按左右键可连续增减。按 Esc 放弃本次调整。",x0,y0+724,19,ui.DULL)
 	var msg=editor.warning if editor.warning!="" else editor.problem()
-	ui.text_at(msg if msg!="" else ("娱乐车型可供双方选用" if g.fun_pool else "在部署页开启娱乐车型，可为双方加入鼠式和豆式。"),x0,y0+776,21,ui.RUST if msg!="" else ui.CYAN,ui.BOLD)
+	ui.text_at(msg if msg!="" else "车型随阵营开放    /    德国鼠式 · 日本九四式 · 苏联 KV-2",x0,y0+776,21,ui.RUST if msg!="" else ui.CYAN,ui.BOLD)
 	button(ui,g,x0+1134,y0+701,262,79,"应用编队",ui.GOLD,editor.problem()=="",24)
 	button(ui,g,x0+914,y0+701,198,79,"取消",ui.PAPER,false,22)

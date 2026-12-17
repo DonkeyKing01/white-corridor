@@ -1,4 +1,4 @@
-白色走廊 2.0.0    /    WHITE CORRIDOR
+白色走廊 2.1.0    /    WHITE CORRIDOR
 macOS · Universal 2 · Apple Silicon + Intel x86_64
 
 解压 ZIP，将 White Corridor.app 拖入「应用程序」，双击运行。

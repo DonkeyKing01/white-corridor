@@ -1,22 +1,42 @@
 extends SceneTree
 const F=preload("res://fleet.gd")
+const EXPECTED=[[0,1,16],[2,3,6,17,19],[4,5,15,21],[7,8,18],[9,12,20],[10,13],[11,14]]
+var errors:=0
+func check(ok:bool,detail:String):
+	if ok:return
+	errors+=1
+	if errors<10:push_error(detail)
+
 func _initialize():
-	var samples=0
-	for i in 7:
+	var samples:=0
+	var draws:=0
+	var all_seen={}
+	check(F.NAME.size()==22 and F.SIDES.size()==EXPECTED.size(),"Fleet or nation count")
+	for i in EXPECTED.size():
+		var pool=F.pool(i)
+		var expected=EXPECTED[i]
+		check(pool==F.GROUPS[i] and pool.size()==expected.size(),"Pool size "+F.SIDES[i])
+		for model in expected:check(pool.count(model)==1,"%s missing or duplicate model %d"%[F.SIDES[i],model])
 		var seen={}
-		for b in 3:
+		for b in F.FUNDS.size():
 			for n in 300:
 				var ids=F.roster(i,b,n)
-				for id in ids:seen[id]=true
-				assert(F.spent(ids)<=F.FUNDS[b] and F.FUNDS[b]-F.spent(ids)<100)
-				assert(ids.size()>=2 and ids.size()<=12)
-				assert(ids==F.roster(i,b,n))
-				for first in F.GROUPS[i]:
+				for id in ids:
+					seen[id]=true
+					all_seen[id]=true
+					check(id in expected,"Foreign vehicle from draft")
+				var unused=F.FUNDS[b]-F.spent(ids)
+				check(unused>=0 and unused<100,"Unexpected budget remainder")
+				check(ids.size()>=2 and ids.size()<=12,"Invalid team size")
+				check(ids==F.roster(i,b,n),"Same seed produced different roster")
+				draws+=1
+				for first in expected:
 					var special=F.roster(i,b,n,first)
-					assert(special.front()==first and F.spent(special)<=F.FUNDS[b])
-					assert(special.all(func(id):return id in F.GROUPS[i]))
+					check(not special.is_empty() and special.front()==first and F.spent(special)<=F.FUNDS[b],"Reservation or budget")
+					check(special.size()<=F.MAX_TEAM and special.all(func(id):return id in expected),"Reserved team crossed nation")
 					samples+=1
 		print("Pool ",F.SIDES[i]," ",seen.keys())
-		assert(seen.size()==F.GROUPS[i].size())
-	print("PASS all 19 models reachable, 6300 random, ",samples," reserved")
-	quit()
+		check(seen.size()==expected.size(),"Unreachable profiles in "+F.SIDES[i])
+	check(all_seen.size()==22,"Unreachable models")
+	print("ROSTER21 reachable=",all_seen.size()," random=",draws," reserved=",samples," errors=",errors)
+	quit(1 if errors else 0)

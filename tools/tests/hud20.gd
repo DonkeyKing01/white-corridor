@@ -1,7 +1,9 @@
 extends SceneTree
-# Run from the repository root with --headless --path game --script <absolute path>.
-# A graphical run also saves review frames without touching the player's profile.
-const OUT="res://../checks/v20/hud"
+# Headless: --headless --path game --log-file "$PWD/checks/v21/hud/smoke.log" --script "$PWD/tools/tests/hud20.gd" --quit-after 330
+# With an explicitly selected display adapter, keep the script and set --log-file
+# "$PWD/checks/v21/hud/render.log" --windowed --resolution 1280x720 -- --stable-video.
+# The graphical run also saves review frames without touching the player's profile.
+const OUT="res://../checks/v21/hud"
 const Fleet=preload("res://fleet.gd")
 
 class Fixture extends "res://main.gd":
@@ -44,7 +46,7 @@ func _initialize():run.call_deferred()
 func check(condition,msg):
 	if condition:return
 	failed=true
-	push_error("HUD20: "+str(msg))
+	push_error("HUD21: "+str(msg))
 
 func snap(label=""):
 	var before=ui.frame
@@ -55,17 +57,34 @@ func snap(label=""):
 	check(ui.frame>before,"redraw "+label)
 	if g.mode!="play":check(ui.rects.size()==g.choices().size(),"menu controls "+label)
 	if label=="":return
-	print("HUD20 ",label," ",ui.size," ",ui.captions.size()," labels")
+	print("HUD21 ",label," ",ui.size," ",ui.captions.size()," labels")
 	if not headless:
 		await RenderingServer.frame_post_draw
 		check(root.get_texture().get_image().save_png(OUT.path_join(label+".png"))==OK,label)
 
 func check_preview(id):
+	check(ui.shown(Fleet.NAME[id]),"profile name "+Fleet.CODE[id])
+	check(ui.captions.any(func(a):return a[0].contains(Fleet.NOTE[id])),"profile note "+Fleet.CODE[id])
+	if g.mode in ["deploy","chapter"]:
+		var nation=g.enemy_side if g.preview_enemy else g.own_side
+		check(id in Fleet.pool(nation) and ui.captions.any(func(a):return a[0].begins_with(Fleet.SIDES[nation]+"  ·  ") and a[2]==73),"national preview "+Fleet.CODE[id])
 	check(ui.shown("%d HP"%Fleet.HP[id]) and ui.shown("%d km/h"%Fleet.SPEED[id]),"preview HP and speed")
 	check(ui.shown("单发参考") and ui.shown(str(roundi(Fleet.BASE_DAMAGE*Fleet.HIT[id]))),"reference points")
 	check(ui.shown("游戏防护分") and ui.shown("侧面"),"profile guard labels")
 	for face in [0,1,3]:
 		check(ui.shown(str(roundi(100.*Fleet.GUARD[id]*g.Contact.SHIELD[face]))),"guard "+str(face))
+	for a in ui.captions:
+		if a[0].contains(Fleet.NOTE[id]):
+			check(a[1]>=ui.W-ui.left-(418 if g.mode=="menu" else 764) and a[3]<=ui.W-ui.left,"profile text bounds "+str(a))
+
+func check_archive():
+	var last=0.
+	for id in Fleet.EAST:
+		check(ui.shown(Fleet.NAME[id]) and ui.shown(Fleet.NOTE[id]),"archive "+Fleet.CODE[id])
+		for a in ui.captions:
+			if a[0] in [Fleet.NAME[id],Fleet.summary(id),Fleet.NOTE[id]] and a[1]>ui.W*.6:
+				check(a[2]-last>=21. and a[2]<ui.H-58. and a[3]<ui.W-ui.left,"archive bounds "+str(a))
+				last=a[2]
 
 func check_report():
 	var row=ui.captions.filter(func(a):return a[2]==ui.C.y+109 and a[1]>ui.C.x+400.)
@@ -122,17 +141,41 @@ func run():
 	g.choose(4)
 	await snap("manual")
 	for s in ui.PART_STATE:check(ui.shown(s),s)
+	check(ui.captions.any(func(a):return a[0].contains("鼠式原型车") and a[0].contains("九四式") and a[0].contains("KV-2") and a[3]<ui.W-ui.left),"manual roster guide")
 	g.choose(0)
+	g.mission=3
+	g.eastern_choice=Fleet.MAUS
+	g.open_menu()
+	g.cursor=3
+	await snap("east-maus")
+	check_preview(Fleet.MAUS)
+	check(g.german() and ui.captions.any(func(a):return a[0].contains("架空")),"prototype disclaimer")
+	g.choose(5)
+	await snap("east-archive")
+	check_archive()
+	g.choose(0)
+	g.eastern_choice=Fleet.KV2
+	g.hero.configure(g.selected_profile())
+	g.cursor=3
+	await snap("east-kv2")
+	check_preview(Fleet.KV2)
+	check(not g.german(),"KV-2 allegiance")
+	g.mission=0
+	g.open_menu()
 	g.choose(8)
 	g.roster_seed=31288
 	g.own_side=1
-	g.enemy_side=3
+	g.enemy_side=4
 	g.free_profile=Fleet.STUG
 	g.cursor=4
 	g.refresh_team()
 	await snap("deploy")
 	check_preview(Fleet.STUG)
-	check(not g.fun_pool and not g.friendly_fire and ui.rects.size()==15,"deployment defaults")
+	check(not g.friendly_fire and ui.rects.size()==14 and g.choices()[11]=="友军伤害","deployment defaults")
+	for nation in Fleet.SIDES.size():
+		var pool=Fleet.pool(nation)
+		check(pool.has(Fleet.MAUS)==(nation==1) and pool.has(Fleet.MINI)==(nation==4) and pool.has(Fleet.KV2)==(nation==2),"national roster "+Fleet.SIDES[nation])
+	check(ui.shown("原型车") and ui.shown("豆坦"),"roster annotations")
 	for i in ui.rects.size():
 		var row=ui.rects[i]
 		check(ui.hover(row.get_center())==i and row.end.y<ui.H,"deployment choice "+str(i))
@@ -141,15 +184,14 @@ func run():
 	g.refresh_team()
 	await snap("opponent")
 	check_preview(g.roster_enemy[0])
+	check(ui.captions.any(func(a):return a[0].contains("德国 · 鼠式") and a[3]<=ui.rects[3].end.x),"deployment hint width")
 	g.cursor=11
 	g.choose(11)
-	g.cursor=12
-	g.choose(12)
-	check(g.fun_pool and g.friendly_fire,"free battle toggles")
+	check(g.friendly_fire,"friendly fire toggle")
 	g.cursor=8
 	g.choose(8)
 	check(g.mode=="lineup","open manual lineup")
-	g.lineup.teams[0].assign([Fleet.MAUS,Fleet.MINI,2,3,6,17])
+	g.lineup.teams[0].assign([Fleet.MAUS,2,3,6,17])
 	g.lineup.teams[1].resize(Fleet.MAX_TEAM)
 	g.lineup.teams[1].fill(Fleet.MINI)
 	var apply=g.choices().find(["apply"])
@@ -162,12 +204,24 @@ func run():
 	await snap("manual-team")
 	check_preview(Fleet.MAUS)
 	check(ui.shown("<   手动 / 不限   >") and ui.shown("<   鼠式   >"),"manual budget and seat")
-	check(ui.shown("× 12") and ui.shown("娱乐"),"full roster")
+	check(ui.shown("× 12") and ui.shown("九四式"),"full roster")
 	check(ui.on_minus(Vector2(ui.rects[4].end.x-82,ui.rects[4].get_center().y)),"left selector")
+	g.cursor=3
+	g.refresh_team()
+	await snap("type94")
+	check_preview(Fleet.MINI)
 	g.manual_unlimited=false
 	await snap()
 	check(ui.shown("编队超预算"),"overspend")
-	g.choose(13)
+	g.choose(12)
+	g.own_side=2
+	g.free_profile=Fleet.KV2
+	g.cursor=4
+	g.refresh_team()
+	await snap("kv2")
+	check_preview(Fleet.KV2)
+	g.own_side=1
+	g.enemy_side=3
 	g.roster_seed=31288
 	g.free_profile=Fleet.STUG
 	g.cursor=4
@@ -244,7 +298,7 @@ func run():
 	g.deployment(true)
 	await snap("chapter")
 	check_preview(7)
-	check(ui.rects.size()==7 and not ui.shown("娱乐车型"),"campaign isolation")
+	check(ui.rects.size()==7 and not ui.shown("友军伤害"),"campaign isolation")
 	g.choose(0)
 	g.show_map=true
 	await snap("desert-map")
@@ -252,5 +306,5 @@ func run():
 	if failed:
 		quit(1)
 		return
-	print("PASS HUD20 all profiles, controls, armor states, optical modes, respawn and debrief")
+	print("PASS HUD21 ",Fleet.NAME.size()," profiles, national rosters, prototype, controls, armor states, optical modes, respawn and debrief")
 	g.shutdown()

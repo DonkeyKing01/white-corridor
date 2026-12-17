@@ -10,17 +10,17 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/DonkeyKing01/white-corridor/releases/tag/v2.0.0"><img alt="Version 2.0.0" src="https://img.shields.io/badge/Version-2.0.0-d19736"></a>
+  <a href="https://github.com/DonkeyKing01/white-corridor/releases/tag/v2.1.0"><img alt="Version 2.1.0" src="https://img.shields.io/badge/Version-2.1.0-d19736"></a>
   <a href="https://godotengine.org/download/archive/4.5.1-stable/"><img alt="Godot 4.5.1" src="https://img.shields.io/badge/Godot-4.5.1-478CBF?logo=godotengine&logoColor=white"></a>
-  <a href="https://github.com/DonkeyKing01/white-corridor/releases/download/v2.0.0/WhiteCorridor-2.0.zip"><img alt="Windows x64" src="https://img.shields.io/badge/Windows-x64-1667AB"></a>
-  <a href="https://github.com/DonkeyKing01/white-corridor/releases/download/v2.0.0/WhiteCorridor-2.0-macOS-Universal.zip"><img alt="macOS Universal 2" src="https://img.shields.io/badge/macOS-Universal%202-333333"></a>
+  <a href="https://github.com/DonkeyKing01/white-corridor/releases/download/v2.1.0/WhiteCorridor-2.1.zip"><img alt="Windows x64" src="https://img.shields.io/badge/Windows-x64-1667AB"></a>
+  <a href="https://github.com/DonkeyKing01/white-corridor/releases/download/v2.1.0/WhiteCorridor-2.1-macOS-Universal.zip"><img alt="macOS Universal 2" src="https://img.shields.io/badge/macOS-Universal%202-333333"></a>
   <a href="#modes"><img alt="Single-player PvE" src="https://img.shields.io/badge/PvE-Single%20player-527450"></a>
   <a href="docs/说明与史料.md"><img alt="Simplified Chinese interface" src="https://img.shields.io/badge/Interface-zh--CN-525962"></a>
 </p>
 
 <p align="center">
-  <b>Seven factions · 16 campaign chapters · 19 vehicles + 2 bonus models · Seven maps</b><br>
-  <a href="#play">Play</a> · <a href="#skirmish">New in 2.0</a> · <a href="#footage">Watch gameplay</a> · <a href="#maps">Explore the maps</a> · <a href="#build">Build from source</a> · <a href="docs/说明与史料.md">Field manual (中文)</a>
+  <b>Seven factions · 16 campaign chapters · 22 vehicles · Seven maps</b><br>
+  <a href="#play">Play</a> · <a href="#skirmish">New in 2.1</a> · <a href="#footage">Watch gameplay</a> · <a href="#maps">Explore the maps</a> · <a href="#build">Build from source</a> · <a href="docs/说明与史料.md">Field manual (中文)</a>
 </p>
 
 <a href="#footage"><img src="docs/media/hero.jpg" width="880" alt="White Corridor 1.9 • No. 32 crossing a snowy road at dusk"></a><br>
@@ -35,11 +35,11 @@
 <a name="play"></a>
 ## Quick start
 
-**[Windows x64](https://github.com/DonkeyKing01/white-corridor/releases/download/v2.0.0/WhiteCorridor-2.0.zip)** · Extract the entire ZIP and run `WhiteCorridor.exe` for Godot’s default GPU selection. The first scene can take a few seconds to load.
+**[Windows x64](https://github.com/DonkeyKing01/white-corridor/releases/download/v2.1.0/WhiteCorridor-2.1.zip)** · Extract the entire ZIP and run `WhiteCorridor.exe` for Godot’s default GPU selection. The first scene can take a few seconds to load.
 
-**Windows ECO** · On a dual-GPU laptop with an Intel UHD, HD Graphics or Iris GPU and a 64-bit Vulkan driver, keep both executables together and run `WhiteCorridor-Stable.exe` as a standard user. Look for **ECO** in the main menu. It starts in a 1280 × 720 window at the low preset with a 45 FPS cap. Both launchers use your existing 1.9 saves and store graphics settings separately.
+**Windows ECO** · On a dual-GPU laptop with an Intel UHD, HD Graphics or Iris GPU and a 64-bit Vulkan driver, keep both executables together and run `WhiteCorridor-Stable.exe` as a standard user. Look for **ECO** in the main menu. It starts in a 1280 × 720 window at the low preset with a 45 FPS cap. Both launchers share your saves and store graphics settings separately.
 
-**[macOS Universal 2](https://github.com/DonkeyKing01/white-corridor/releases/download/v2.0.0/WhiteCorridor-2.0-macOS-Universal.zip)** · For Apple silicon and Intel Macs. Extract the ZIP and move `White Corridor.app` to Applications. Some keyboards use Fn + F1 for the controls guide.
+**[macOS Universal 2](https://github.com/DonkeyKing01/white-corridor/releases/download/v2.1.0/WhiteCorridor-2.1-macOS-Universal.zip)** · For Apple silicon and Intel Macs. Extract the ZIP and move `White Corridor.app` to Applications. Some keyboards use Fn + F1 for the controls guide.
 
 The Mac build uses an ad hoc signature and has no Apple Developer ID signature or notarization. [macOS may block the first launch](https://support.apple.com/guide/mac-help/mh40616/mac). Both architectures and the game resources were checked on Windows. Testing on a Mac is pending.
 
@@ -49,7 +49,7 @@ The game also has a page on [itch.io](https://donkeyking01.itch.io/white-corrido
 
 ### Your first three minutes
 
-Choose **自由作战** (Skirmish) → **太平洋 · 椰林湾** (Pacific) → **3 分钟** → **开始行动** (Start). Set the US and Japan as the two teams and give each **1,200** points to try the setup shown in the clip. The vehicle draw changes with the seed.
+Choose **自由作战** (Skirmish) → **太平洋 · 椰林湾** (Pacific). To try the setup in the clip, select the US and Japan, set a budget of **1,200** points per team and choose **3 分钟** (three minutes). Select **开始行动** (Start). Each draw can give you a different lineup.
 
 | In-game control | Input |
 |---|---|
@@ -59,19 +59,35 @@ Choose **自由作战** (Skirmish) → **太平洋 · 椰林湾** (Pacific) → 
 | Controls, HUD and fullscreen | **F1** · **H** · **F11** |
 
 <a name="skirmish"></a>
-## New in 2.0.0 · One Maus or four Beans?
+## New in 2.1.0 · KV-2 vs. Maus on the Vistula
 
-Both lineups cost **400 points**. Try a three-minute match in **双岭隘口** (Twin Ridge Pass), then swap sides and drive the little Bean. These two bonus vehicles have original models and fictional game stats.
+**Choose a faction to see its vehicles.** In Skirmish, both random draws and manual lineups use each side’s own roster. You can also drive these three vehicles in their respective campaigns. In Classic, select **东线 · 维斯瓦河畔** (Eastern Front) to drive the KV-2 or the Maus.
 
 <p align="center">
-  <a href="docs/media/lineup20.png"><img src="docs/media/lineup20.png" width="820" alt="White Corridor 2.0 manual team editor"></a>
+  <a href="docs/media/kv2-21.png"><img src="docs/media/kv2-21.png" width="820" alt="White Corridor 2.1 · A Soviet KV-2 in a one-on-one Skirmish against a German Maus on the Vistula"></a>
 </p>
 
-1. Open **自由作战** (Skirmish), choose both factions and turn on **娱乐车型** (Bonus vehicles). Either faction can now field the **鼠式** (Maus) and **豆式** (Bean).
-2. Open **手动编队** (Manual lineup). Select **清空** to clear each side. Use **+ / −** to add one Maus to your team and four Beans to the other. Each team takes **1–12 vehicles**, including yours. Pick a shared cap of 600, 900 or 1,200 points, or choose **不限点数** for unlimited points.
-3. The first vehicle on your side is yours to drive. To switch, select **设为座车** next to another model. Choose **应用编队** and **开始行动**. **重新抽签** restores random teams. **友军伤害** (Friendly fire) starts off. With it on, destroying a friendly vehicle awards zero points to both sides.
+| Faction | Vehicle | Points | In the game |
+|---|---|---:|---|
+| Soviet Union · 苏联 | **KV-2** | 275 | A dedicated model with a tall, boxy turret at all three levels of detail. |
+| Germany · 德国 | **Maus** · 鼠式 | 400 | A German prototype. Its combat appearances in White Corridor are fictional. |
+| Japan · 日本 | **Type 94 tankette** · 九四式轻装甲车（豆坦） | 100 | Look for **九四式** on the Japanese roster. |
 
-The deployment preview shows HP, base damage, top speed, reload time and protection scores for each side of the vehicle. The figures describe game balance. [Compare all 21 profiles](docs/vehicles.csv).
+### Set up the duel
+
+1. Open **自由作战** (Skirmish). Choose **维斯瓦河畔** (Vistula), **苏联** for your side and **德国** for the opposition. Set the timer to three minutes.
+2. Open **手动编队** (Manual lineup) and choose **清空** on both sides. Use **+** to add one KV-2 and one Maus to their respective teams. Choose **应用编队 → 开始行动** to play.
+3. For a rematch, give the Soviet team a 125-point SU-76M. Now each team costs **400 points**. Select **设为座车** beside either Soviet vehicle to choose which one you drive.
+
+<p align="center">
+  <a href="docs/media/lineup21.png"><img src="docs/media/lineup21.png" width="820" alt="White Corridor 2.1 · Manual lineup editor with separate national rosters"></a>
+</p>
+
+Each side takes **1–12 vehicles**, including yours. Set a shared cap of 600, 900 or 1,200 points, or choose **不限点数** for unlimited points. **重新抽签** restores random teams. **友军伤害** (Friendly fire) is off by default. Destroying a friendly vehicle awards zero points to both sides.
+
+**Upgrading from 2.0?** Skirmish keeps eligible vehicles in their original order. If a saved lineup ends up empty, the game adds the first vehicle on that faction’s roster.
+
+The deployment preview shows HP, base damage, top speed, reload time and front, side and rear protection scores. [Compare all 22 vehicles’ game stats](docs/vehicles.csv).
 
 ### During the match
 
@@ -104,7 +120,7 @@ Veteran mode keeps your vehicle’s status visible. For detailed hit reports cho
 **Why leave a captured point?** A crew can stay to recover or head out to help another group. AI vehicles choose destinations and return for supplies. A team can hold more territory and still lose on the scoreboard.
 
 <a name="maps"></a>
-## Seven maps · Six new layouts
+## Seven maps · Six redesigned in 2.0
 
 <p align="center">
   <a href="docs/media/district20.png"><img src="docs/media/district20.png" width="820" alt="An in-game view of a redesigned district in White Corridor 2.0"></a>
@@ -167,7 +183,7 @@ $engine = "godot"
 & $engine --headless --path game -- --verify-assets
 New-Item -ItemType Directory -Path build -Force | Out-Null
 & $engine --headless --path game --export-release "Windows Desktop" "../build/WhiteCorridor.exe"
-& "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /target:winexe /platform:x64 /optimize+ /reference:System.Windows.Forms.dll /out:build/WhiteCorridor-Stable.exe tools/windows/Stable.cs
+& "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /target:winexe /platform:x64 /optimize+ /codepage:65001 /reference:System.Windows.Forms.dll /out:build/WhiteCorridor-Stable.exe tools/windows/Stable.cs
 python tools/package.py
 ```
 
@@ -176,7 +192,7 @@ For macOS, replace the last three Windows commands with the following. Set the p
 ```powershell
 & $engine --headless --path game --export-release "macOS" "../build/WhiteCorridor-macOS.zip"
 python tools/macos/package_mac.py --rcodesign ./rcodesign.exe
-python tools/macos/verify_bundle.py build/WhiteCorridor-2.0-macOS-Universal.zip
+python tools/macos/verify_bundle.py build/WhiteCorridor-2.1-macOS-Universal.zip
 ```
 
 Python 3.9+ packages the export. Run `python tools/package.py --source-only` for a source archive. [Extended build and asset notes in Chinese](docs/BUILD.zh-CN.md) cover rebuilding fonts, terrain and vehicles.

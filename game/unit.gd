@@ -13,6 +13,12 @@ var following=false
 var swing=0.
 var assisting=false
 var max_speed=0.
+# Horizontal footprint and chase camera scale, in game space.
+const PROFILE_SIZES={
+	Fleet.MAUS:Vector3(1.28,1.36,1.32),
+	Fleet.MINI:Vector3(.68,.59,.77),
+	Fleet.KV2:Vector3(1.08,1.13,1.17),
+}
 var hull_width=1.
 var hull_length=1.
 var framing=1.
@@ -210,9 +216,10 @@ func configure(id:int):
 	assisting=false
 	swing=0.
 	max_speed=Fleet.SPEED[id]/3.6
-	hull_width=1.28 if id==Fleet.MAUS else (.68 if id==Fleet.MINI else 1.)
-	hull_length=1.36 if id==Fleet.MAUS else (.59 if id==Fleet.MINI else 1.)
-	framing=1.32 if id==Fleet.MAUS else (.77 if id==Fleet.MINI else 1.)
+	var size:Vector3=PROFILE_SIZES.get(id,Vector3.ONE)
+	hull_width=size.x
+	hull_length=size.y
+	framing=size.z
 	response=sqrt(31.6/Fleet.MASS[id])*Fleet.START[id]
 	if not contact_cache.has(id):contact_cache[id]=Contact.new(id)
 	shape=contact_cache[id]

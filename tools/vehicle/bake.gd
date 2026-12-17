@@ -12,7 +12,7 @@ func _initialize() -> void:
     var bonus := OS.get_cmdline_user_args().has("--bonus20")
     var liveries := ["slate_", "cedar_", "birch_"]
     if bonus:
-        liveries = ["mammoth_", "sprout_"]
+        liveries = ["mammoth_", "sprout_", "taiga_"]
     elif escorts:
         liveries = ["rush_", "sand_", "elm_", "moss_", "oak_", "amber_", "fern_"]
     elif columns:

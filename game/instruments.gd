@@ -5,6 +5,7 @@ const MAP_BG=Color("#d6d1b9")
 const MAP_INK=Color("#403f33")
 const MAP_RED=Color("#a33a27")
 const MAP_BLUE=Color("#1c4b60")
+const TAGGED_MODELS=[3,5,Fleet.STUG,Fleet.MAUS,Fleet.MINI,Fleet.KV2]
 var map_scale=1.82
 var origin:Vector2
 var cartography:SubViewport
@@ -422,8 +423,10 @@ func pointers():
 		draw_polyline(mark,Color(DEEP,.77),5.,true)
 		draw_polyline(mark,t,3.,true)
 		if game.zoom==0:
-			var mark_text=(Fleet.CODE[u.profile]+"  " if u.profile in [3,5,Fleet.STUG] else "")+str(roundi(u.distance))
-			text_at(mark_text,v.x,v.y-20,15,GOLD if u.profile==3 else PAPER,mono,1,4)
+			var tagged=u.profile in TAGGED_MODELS
+			var mark_text=(Fleet.CODE[u.profile]+"  " if tagged else "")+str(roundi(u.distance))
+			var center=clampf(v.x,70.,W-70.) if tagged else v.x
+			text_at(mark_text,center,v.y-20,15,GOLD if u.profile==3 else PAPER,BOLD if tagged else mono,1,4)
 
 func optic():
 	var r=optic_radius()

@@ -56,7 +56,7 @@ void vertex() {
         VERTEX.y += .136 * bend * sin(6.887*p.z+p.x);
         VERTEX.x += .069 * bend * sin(3.287*p.z+1.33);
         VERTEX.y -= .063 * smoothstep(1.85,2.28,p.y);
-        float tip_height = style == 19 ? 3.44 : 2.64;
+        float tip_height = style == 19 || style == 21 ? 3.44 : 2.64;
         if (p.y > tip_height) {
             VERTEX.x += .79 * (p.y-tip_height);
             VERTEX.y -= .93 * (p.y-tip_height);
@@ -145,8 +145,11 @@ void fragment() {
             pigment = mix(vec3(.374,.411,.402),vec3(.194,.224,.217),field);
             pigment = mix(pigment,vec3(.481,.318,.219),fleck*.78);
         } else if (style == 20) {
-            pigment = mix(vec3(.435,.501,.246),vec3(.271,.348,.167),field);
-            pigment = mix(pigment,vec3(.572,.495,.267),fleck*.62);
+            pigment = mix(vec3(.491,.425,.267),vec3(.277,.321,.214),field);
+            pigment = mix(pigment,vec3(.351,.247,.167),fleck*.66);
+        } else if (style == 21) {
+            pigment = mix(vec3(.248,.298,.201),vec3(.344,.393,.267),field);
+            pigment = mix(pigment,vec3(.214,.259,.169),fleck*.43);
         }
         paint = mix(paint, pigment*value, enamel);
     } else if (field_wash && region<4) {

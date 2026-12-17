@@ -1,4 +1,5 @@
 extends Node3D
+const Chapters=preload("res://chapters.gd")
 const FleetData=preload("res://fleet.gd")
 const Contact=preload("res://contact.gd")
 var campaign=false
@@ -10,7 +11,6 @@ var budget=1
 var roster_seed=1945
 var free_profile=-1
 var friendly_fire=false
-var fun_pool=false
 var manual_enabled=false
 var manual_unlimited=false
 var manual_own:Array[int]=[]
@@ -27,7 +27,7 @@ const LANDSCAPE=["雪谷与锯木场","冰河与铁路","林场与山路","山�
 const THEATERS=["阿登山地","维斯瓦河","暮色林场","双岭隘口","埃及西部沙漠","关岛西海岸","法国西北部"]
 func legal_team(team:Array,nation:int)->bool:
 	if team.is_empty() or team.size()>FleetData.MAX_TEAM:return false
-	var pool=FleetData.pool(nation,fun_pool)
+	var pool=FleetData.pool(nation)
 	for id in team:
 		if id not in pool:return false
 	return manual_unlimited or FleetData.spent(team)<=FleetData.FUNDS[budget]
@@ -38,9 +38,15 @@ func draft():
 		roster_own.assign(manual_own)
 		roster_enemy.assign(manual_enemy)
 		return
-	var fun=custom and fun_pool
-	roster_own=FleetData.roster(own_side,budget,roster_seed,free_profile,fun)
-	roster_enemy=FleetData.roster(enemy_side,budget,roster_seed^0x6dbcd72a,-1,fun)
+	roster_own=FleetData.roster(own_side,budget,roster_seed,free_profile)
+	roster_enemy=FleetData.roster(enemy_side,budget,roster_seed^0x6dbcd72a)
+	if custom:return
+	var op=Chapters.get_mission(own_side,chapter)
+	if free_profile<0 and Chapters.STARTERS.has(op.kind):
+		roster_own.assign(Chapters.STARTERS[op.kind])
+	if enemy_side==op.enemy and Chapters.OPPOSITION.has(op.kind):
+		roster_enemy.assign(Chapters.OPPOSITION[op.kind])
+
 var chosen=0
 var east=false
 var east_loaded=false
@@ -85,7 +91,7 @@ func reset_view_effects():
 
 
 func german():
-	return not skirmish and east and eastern_choice in [2,3,FleetData.STUG]
+	return not skirmish and east and eastern_choice in FleetData.pool(1)
 
 func selected_profile():
 	if skirmish and not roster_own.is_empty():return roster_own[0]

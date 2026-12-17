@@ -1,5 +1,4 @@
 extends "res://battle.gd"
-const Chapters=preload("res://chapters.gd")
 const PAINTS=["原厂旧化","松林绿","砂岩黄","冬季白","三色迷彩"]
 var cleared={}
 var classic_map=0
@@ -200,7 +199,8 @@ func load_settings():
 		feedback_mode=clampi(config.get_value("play","hit_feedback",0),0,2)
 		hard=config.get_value("play","veteran",false)
 		chosen=clampi(config.get_value("play","profile",0),0,1)
-		eastern_choice=clampi(config.get_value("play","eastern_profile",4),2,FleetData.STUG)
+		eastern_choice=int(config.get_value("play","eastern_profile",4))
+		if eastern_choice not in FleetData.EAST:eastern_choice=4
 		var saved=config.get_value("play","chapters",{})
 		if saved is Dictionary:cleared=saved
 		tour_side=clampi(config.get_value("play","tour_side",2),0,6)
@@ -269,7 +269,6 @@ func open_menu():
 	if skirmish:mission=classic_map
 	skirmish=false
 	campaign=false
-	fun_pool=false
 	friendly_fire=false
 	manual_enabled=false
 	manual_unlimited=false
@@ -298,18 +297,23 @@ func briefing():
 func remember_team():
 	free_setup={"own":own_side,"enemy":enemy_side,"profile":free_profile,"map":arena,
 		"paint":paint,"rival_paint":rival_paint,"budget":budget,"seconds":time_limit,
-		"fun":fun_pool,"friendly":friendly_fire,"manual":manual_enabled,"unlimited":manual_unlimited,
+		"friendly":friendly_fire,"manual":manual_enabled,"unlimited":manual_unlimited,
 		"home":manual_own.duplicate(),"away":manual_enemy.duplicate()}
+
+# 2.0 allowed Maus and Type 94 in every army. Keep the valid seats in order.
+func migrate_team(team:Array[int],side:int):
+	var available=FleetData.pool(side)
+	for index in range(team.size()-1,-1,-1):
+		if team[index] not in available:team.remove_at(index)
+	if team.is_empty():team.append(available[0])
 
 func deployment(story:bool,keep=false):
 	if skirmish:open_menu()
 	if story:
-		fun_pool=false
 		friendly_fire=false
 		manual_enabled=false
 		manual_unlimited=false
 	else:
-		fun_pool=free_setup.get("fun",false)==true
 		friendly_fire=free_setup.get("friendly",false)==true
 		manual_enabled=free_setup.get("manual",false)==true
 		manual_unlimited=free_setup.get("unlimited",false)==true
@@ -335,6 +339,9 @@ func deployment(story:bool,keep=false):
 			rival_paint=clampi(free_setup.get("rival_paint",0),0,4)
 			free_profile=free_setup.get("profile",-1)
 			roster_seed=randi()
+	if not story and manual_enabled and free_setup.has("fun"):
+		migrate_team(manual_own,own_side)
+		migrate_team(manual_enemy,enemy_side)
 	refresh_team()
 
 func refresh_team():
@@ -352,7 +359,7 @@ func refresh_team():
 	if manual_enabled:
 		manual_enabled=legal_team(manual_own,own_side) and legal_team(manual_enemy,enemy_side)
 		if manual_enabled:free_profile=manual_own[0]
-	if free_profile not in FleetData.pool(own_side,fun_pool):free_profile=-1
+	if free_profile not in FleetData.pool(own_side):free_profile=-1
 	if mode=="chapter":tour_pick=free_profile
 	else:remember_team()
 	draft()
@@ -396,14 +403,6 @@ func adjust_team(item:String,step:int):
 		"手动编队":
 			lineup.open(self)
 			return
-		"娱乐车型":
-			fun_pool=not fun_pool
-			if manual_enabled and not fun_pool:
-				for team in [manual_own,manual_enemy]:
-					for id in FleetData.SPECIAL:
-						while team.has(id):team.erase(id)
-				if manual_own.is_empty():manual_own.append(FleetData.GROUPS[own_side][0])
-				if manual_enemy.is_empty():manual_enemy.append(FleetData.GROUPS[enemy_side][0])
 		"友军伤害":friendly_fire=not friendly_fire
 		"我的座车":
 			if manual_enabled:
@@ -416,7 +415,7 @@ func adjust_team(item:String,step:int):
 				manual_own.push_front(pick)
 				refresh_team()
 				return
-			var ids=[-1]+FleetData.pool(own_side,fun_pool)
+			var ids=[-1]+FleetData.pool(own_side)
 			free_profile=ids[posmod(ids.find(free_profile)+step,ids.size())]
 		"我方涂装":paint=posmod(paint+step,PAINTS.size())
 		"对手涂装":rival_paint=posmod(rival_paint+step,PAINTS.size())
@@ -441,10 +440,17 @@ func adjust_team(item:String,step:int):
 func title_camera():
 	var q=hero.position
 	var phase=sin(title_time*.122)
-	var framing=hero.framing*(1.14 if hero.profile==FleetData.MAUS else 1.)
-	camera.position=q+Vector3(phase*.75,2.18+.14*sin(title_time*.17),9.55-.38*phase)*framing
+	var framing=hero.framing*(1.14 if hero.profile in [FleetData.MAUS,FleetData.KV2] else 1.)
+	var focus_height=1.50 if hero.profile==FleetData.MAUS else 1.72
+	var eye_height=2.18
+	if mode in ["deploy","chapter"]:
+		# Frame the entire silhouette between the stats and the team lists.
+		framing*=1.40 if hero.profile==FleetData.KV2 else 1.32
+		focus_height=.84
+		eye_height=1.61
+	camera.position=q+Vector3(phase*.75,eye_height+.14*sin(title_time*.17),9.55-.38*phase)*framing
 	camera.fov=42.
-	camera.look_at(q+Vector3(-2.64,1.50 if hero.profile==FleetData.MAUS else 1.72,0)*framing)
+	camera.look_at(q+Vector3(-2.64,focus_height,0)*framing)
 	field.weather.position=camera.position+Vector3(0,4,-6)
 
 func begin():
@@ -589,7 +595,7 @@ func resume():
 func choices():
 	match mode:
 		"menu":return ["出发","战场","难度","座车","操作手册","战地档案","设置","退出","自由作战","阵营战役"]+(["从检查点继续"] if can_resume() else [])
-		"deploy":return ["部署出发","战区","我方阵营","对手阵营","我的座车","我方涂装","对手涂装","双方预算","手动编队","对战时长","作战难度","娱乐车型","友军伤害","重新抽签","返回标题"]
+		"deploy":return ["部署出发","战区","我方阵营","对手阵营","我的座车","我方涂装","对手涂装","双方预算","手动编队","对战时长","作战难度","友军伤害","重新抽签","返回标题"]
 		"lineup":return lineup.actions
 		"chapter":return ["部署出发","参战阵营","行动章节","我的座车","我方涂装","作战难度","返回标题"]
 		"pause":return ["继续行动","重新部署","操作手册","设置","返回标题"]

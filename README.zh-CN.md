@@ -10,17 +10,17 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/DonkeyKing01/white-corridor/releases/tag/v2.0.0"><img alt="Version 2.0.0" src="https://img.shields.io/badge/Version-2.0.0-d19736"></a>
+  <a href="https://github.com/DonkeyKing01/white-corridor/releases/tag/v2.1.0"><img alt="Version 2.1.0" src="https://img.shields.io/badge/Version-2.1.0-d19736"></a>
   <a href="https://godotengine.org/download/archive/4.5.1-stable/"><img alt="Godot 4.5.1" src="https://img.shields.io/badge/Godot-4.5.1-478CBF?logo=godotengine&logoColor=white"></a>
-  <a href="https://github.com/DonkeyKing01/white-corridor/releases/download/v2.0.0/WhiteCorridor-2.0.zip"><img alt="Windows x64" src="https://img.shields.io/badge/Windows-x64-1667AB"></a>
-  <a href="https://github.com/DonkeyKing01/white-corridor/releases/download/v2.0.0/WhiteCorridor-2.0-macOS-Universal.zip"><img alt="macOS Universal 2" src="https://img.shields.io/badge/macOS-Universal%202-333333"></a>
+  <a href="https://github.com/DonkeyKing01/white-corridor/releases/download/v2.1.0/WhiteCorridor-2.1.zip"><img alt="Windows x64" src="https://img.shields.io/badge/Windows-x64-1667AB"></a>
+  <a href="https://github.com/DonkeyKing01/white-corridor/releases/download/v2.1.0/WhiteCorridor-2.1-macOS-Universal.zip"><img alt="macOS Universal 2" src="https://img.shields.io/badge/macOS-Universal%202-333333"></a>
   <a href="#modes"><img alt="Single-player PvE" src="https://img.shields.io/badge/PvE-Single%20player-527450"></a>
   <a href="docs/说明与史料.md"><img alt="Simplified Chinese interface" src="https://img.shields.io/badge/Interface-zh--CN-525962"></a>
 </p>
 
 <p align="center">
-  <b>七个阵营 · 十六章战役 · 19 款常规车型和 2 款娱乐车型 · 七张地图</b><br>
-  <a href="#play">开始游戏</a> · <a href="#skirmish">2.0 新玩法</a> · <a href="#footage">实机片段</a> · <a href="#maps">战场一览</a> · <a href="#build">源码编译</a> · <a href="docs/说明与史料.md">玩家手册与史料</a>
+  <b>七个阵营 · 十六章战役 · 22 款车型 · 七张地图</b><br>
+  <a href="#play">开始游戏</a> · <a href="#skirmish">2.1 新玩法</a> · <a href="#footage">实机片段</a> · <a href="#maps">战场一览</a> · <a href="#build">源码编译</a> · <a href="docs/说明与史料.md">玩家手册与史料</a>
 </p>
 
 <a href="#footage"><img src="docs/media/hero.jpg" width="880" alt="白色走廊 1.9 · 暮色中的雪地车队"></a><br>
@@ -35,11 +35,11 @@
 <a name="play"></a>
 ## 快速开始
 
-**[Windows x64](https://github.com/DonkeyKing01/white-corridor/releases/download/v2.0.0/WhiteCorridor-2.0.zip)**　完整解压 ZIP，双击 `WhiteCorridor.exe`，由 Godot 默认选择显卡。首次加载场景和着色器可能需要几秒钟。
+**[Windows x64](https://github.com/DonkeyKing01/white-corridor/releases/download/v2.1.0/WhiteCorridor-2.1.zip)**　完整解压 ZIP，双击 `WhiteCorridor.exe`，由 Godot 默认选择显卡。首次加载场景和着色器可能需要几秒钟。
 
-**Windows 核显模式**　双显卡笔记本配有 Intel UHD、HD Graphics 或 Iris 核显及 64 位 Vulkan 驱动时，以普通用户身份双击同目录的 `WhiteCorridor-Stable.exe`。主菜单右下角会显示 **ECO**，默认以 1280 × 720 窗口、流畅画质、45 FPS 上限运行。两个入口共用 1.9 版存档，显示设置分开保存。
+**Windows 核显模式**　双显卡笔记本配有 Intel UHD、HD Graphics 或 Iris 核显及 64 位 Vulkan 驱动时，以普通用户身份双击同目录的 `WhiteCorridor-Stable.exe`。主菜单右下角会显示 **ECO**，默认以 1280 × 720 窗口、流畅画质、45 FPS 上限运行。两个入口共用存档，显示设置分开保存。
 
-**[macOS 通用版](https://github.com/DonkeyKing01/white-corridor/releases/download/v2.0.0/WhiteCorridor-2.0-macOS-Universal.zip)**　适用于 Apple 芯片和 Intel Mac。解压后将 `White Corridor.app` 拖入「应用程序」。部分键盘需按 Fn + F1 查看操作手册。
+**[macOS 通用版](https://github.com/DonkeyKing01/white-corridor/releases/download/v2.1.0/WhiteCorridor-2.1-macOS-Universal.zip)**　适用于 Apple 芯片和 Intel Mac。解压后将 `White Corridor.app` 拖入「应用程序」。部分键盘需按 Fn + F1 查看操作手册。
 
 Mac 版使用临时签名，尚未取得 Apple Developer ID 签名和公证。[macOS 可能拦截首次启动](https://support.apple.com/guide/mac-help/mh40616/mac)。已在 Windows 上检查双架构程序和游戏资源，Mac 实机运行待验证。
 
@@ -59,19 +59,35 @@ Mac 版使用临时签名，尚未取得 Apple Developer ID 签名和公证。[m
 | 查看操作手册、隐藏界面、切换全屏 | **F1** · **H** · **F11** |
 
 <a name="skirmish"></a>
-## 2.0.0 新玩法 · 一辆鼠式，打得过四辆豆式吗？
+## 2.1.0 新玩法 · 维斯瓦河畔，KV-2 对鼠式
 
-两边各用 **400 点**。选「双岭隘口」，先开鼠式打一局三分钟的对战，再交换编队，换你开小豆坦。两款娱乐车型都采用原创造型和虚构游戏数值。
+**选定阵营，就能看到对应的车型。** 自由作战中，双方都从各自阵营的名单里抽签或手动编队。下列三款车也可在所属阵营的战役中驾驶。经典行动选择「东线 · 维斯瓦河畔」，还能开上 KV-2 或鼠式。
 
 <p align="center">
-  <a href="docs/media/lineup20.png"><img src="docs/media/lineup20.png" width="820" alt="白色走廊 2.0 · 自由作战手动编队界面"></a>
+  <a href="docs/media/kv2-21.png"><img src="docs/media/kv2-21.png" width="820" alt="白色走廊 2.1 · 维斯瓦河畔自由作战，苏联 KV-2 与德国鼠式一对一"></a>
 </p>
 
-1. 进入 **自由作战**，选好双方阵营，打开 **娱乐车型**。双方都能选鼠式和豆式。
-2. 进入 **手动编队**，分别点两边的 **清空**。用 **＋ / −** 给我方加一辆鼠式，给对手加四辆豆式。每方可编入 **1–12 辆**，含玩家座车。双方预算可选 600、900、1,200 点或 **不限点数**。
-3. 我方第一辆车默认是你的座车。换车时，在其他车型旁点 **设为座车**。确认后点 **应用编队 → 开始行动**。想换回随机编队，点 **重新抽签**。**友军伤害** 默认关闭，开启后误毁友车，双方均得 0 分。
+| 阵营 | 车型 | 编队点数 | 游戏内说明 |
+|---|---|---:|---|
+| 苏联 | **KV-2 重型坦克** | 275 | 新增独立模型，近、中、远三档都保留高大的方形炮塔。 |
+| 德国 | **鼠式**（Maus） | 400 | 德国原型车，游戏中的参战情节为架空设定。 |
+| 日本 | **九四式轻装甲车**（豆坦） | 100 | 在日本的编队名单中选择「九四式」。 |
 
-部署页可以预览整车耐久、单发参考伤害、极速、装填时间，以及正面、侧面和背面的游戏防护分。[对比 21 款车型的游戏数值](docs/vehicles.csv)。
+### 开一局三分钟的对决
+
+1. 进入 **自由作战**，战区选 **维斯瓦河畔**，我方选 **苏联**，对手选 **德国**，时长设为 **3 分钟**。
+2. 进入 **手动编队**，分别点两边的 **清空**。用 **＋** 给我方加一辆 KV-2，给对手加一辆鼠式，再点 **应用编队 → 开始行动**。
+3. 再赛一局，给苏联加一辆 125 点的 SU-76M，双方就都花了 **400 点**。在想开的车型旁点 **设为座车** 即可换车。
+
+<p align="center">
+  <a href="docs/media/lineup21.png"><img src="docs/media/lineup21.png" width="820" alt="白色走廊 2.1 · 手动编队界面，双方各有自己的阵营车型名单"></a>
+</p>
+
+每方可编入 **1–12 辆**，含玩家座车。双方预算可选 600、900、1,200 点或 **不限点数**。点 **重新抽签** 可恢复随机编队。**友军伤害** 默认关闭，开启后误毁友车，双方均得 0 分。
+
+**从 2.0 升级时**，自由作战会按原顺序保留属于各自阵营的车辆。若某一方的旧编队因此清空，游戏会自动补入该阵营名单上的第一款车。
+
+部署页可预览整车耐久、单发参考伤害、极速、装填时间及正面、侧面、背面的游戏防护分。[对比 22 款车型的游戏数值](docs/vehicles.csv)。
 
 ### 对局里看这几处
 
@@ -104,7 +120,7 @@ Mac 版使用临时签名，尚未取得 Apple Developer ID 签名和公证。[m
 **占了点，还要留下来吗？** 友车会自己选择路线，也会回到据点补给。你可以等车辆恢复再走，也可以赶去接应另一队。地图上占的地方多，结算时仍可能输在击毁数上。
 
 <a name="maps"></a>
-## 七张地图，六处战场重新布局
+## 七张地图 · 2.0 重做了六处战场布局
 
 <p align="center">
   <a href="docs/media/district20.png"><img src="docs/media/district20.png" width="820" alt="白色走廊 2.0 · 重新布局的战场实景"></a>
@@ -167,7 +183,7 @@ $engine = "godot"
 & $engine --headless --path game -- --verify-assets
 New-Item -ItemType Directory -Path build -Force | Out-Null
 & $engine --headless --path game --export-release "Windows Desktop" "../build/WhiteCorridor.exe"
-& "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /target:winexe /platform:x64 /optimize+ /reference:System.Windows.Forms.dll /out:build/WhiteCorridor-Stable.exe tools/windows/Stable.cs
+& "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /target:winexe /platform:x64 /optimize+ /codepage:65001 /reference:System.Windows.Forms.dll /out:build/WhiteCorridor-Stable.exe tools/windows/Stable.cs
 python tools/package.py
 ```
 
@@ -176,7 +192,7 @@ python tools/package.py
 ```powershell
 & $engine --headless --path game --export-release "macOS" "../build/WhiteCorridor-macOS.zip"
 python tools/macos/package_mac.py --rcodesign ./rcodesign.exe
-python tools/macos/verify_bundle.py build/WhiteCorridor-2.0-macOS-Universal.zip
+python tools/macos/verify_bundle.py build/WhiteCorridor-2.1-macOS-Universal.zip
 ```
 
 最后一步用 Python 3.9 以上版本打包。单独生成源码包可执行 `python tools/package.py --source-only`。字体、地形和车辆资源的制作方法见[编译与资源重建](docs/BUILD.zh-CN.md)。

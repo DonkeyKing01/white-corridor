@@ -27,19 +27,21 @@ const MODELS := [
     [preload("res://vehicle/fern_hull.res"), OLIVE[1], OLIVE[2]],
     [preload("res://vehicle/mammoth_hull.res"), preload("res://vehicle/mammoth_turret.res"), preload("res://vehicle/mammoth_gun.res")],
     [preload("res://vehicle/sprout_hull.res"), preload("res://vehicle/sprout_turret.res"), preload("res://vehicle/sprout_gun.res")],
+    [preload("res://vehicle/taiga_hull.res"), preload("res://vehicle/taiga_turret.res"), preload("res://vehicle/taiga_gun.res")],
 ]
 const MAMMOTH := 19
 const SPROUT := 20
+const TAIGA := 21
 const BODY_WIDTH := [
     1.0, 1.0, 1.0, 1.085, .983, 1.043, 1.0,
     1.045, 1.006, .915, .925, .963,
-    .945, .934, 1.016, .967, 1.023, 1.072, 1.0, 1.28, .68,
+    .945, .934, 1.016, .967, 1.023, 1.072, 1.0, 1.28, .68, 1.08,
 ]
 const LOW_CABIN := preload("res://fleet.gd").FIXED
 # Mid-tone value of each enamel, for preserving baked occlusion when repainting.
 const BASE_TONE := [
     .402, .402, .412, .362, .306, .269, .345,
-    .342, .414, .396, .519, .363, .396, .345, .342, .345, .402, .362, .402, .368, .470,
+    .342, .414, .396, .519, .363, .396, .345, .342, .345, .402, .362, .402, .368, .384, .336,
 ]
 
 var _parts: Array[MeshInstance3D] = []
@@ -132,6 +134,10 @@ func _reset_pose() -> void:
         turret.position = Vector3(0, 1.245, -.21)
         gun_home = Vector3(0, .351, -.595)
         muzzle.position.z = -1.341
+    elif _profile == TAIGA:
+        turret.position = Vector3(0, 1.70, -.37)
+        gun_home = Vector3(0, .87, -1.12)
+        muzzle.position.z = -2.41
     gun.position = gun_home
     turret.rotation = Vector3.ZERO
     gun.rotation = Vector3.ZERO
@@ -196,6 +202,8 @@ func set_finish(heavy: bool) -> void:
         body = Vector3(width, 1.24, 1.36)
     elif _profile == SPROUT:
         body = Vector3(width, .76, .59)
+    elif _profile == TAIGA:
+        body = Vector3(width, 1.04, 1.13)
     _parts[0].scale = body
     _track_factor = 1. / body.z
     for mat in _materials:

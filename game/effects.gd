@@ -5,6 +5,11 @@ const MAX_DEPTH := 430.
 const WIND := Vector3(1.8, 0.0, -0.65)
 var _rng := RandomNumberGenerator.new()
 var _sprites := MultiMesh.new()
+# Full-buffer writes are cheap in dense views. Sparse views update individual
+# instances so one puff does not require copying the whole field.
+const BULK_MIN := 128
+const STRIDE := 16
+var _packed := PackedFloat32Array()
 var _live: Array[Billow] = []
 var _spare: Array[Billow] = []
 # Sort integer depth/index pairs in native code. The low 12 bits cover CAPACITY.
@@ -48,8 +53,74 @@ class Billow:
 	var growth: float
 	var aspect: float
 	var opacity: float
+	var rotation_seed: float
+	var shape: Vector3
+	var custom: Color
 	var covers_view := false
 	var ground: Plane
+
+	# Execute the hot loop on the particle itself. Direct reads and writes of
+	# its typed members avoid repeated Object property lookups from the batch.
+	# Negative keys are never sorted: -2 retires the slot, -1 keeps it hidden.
+	func advance(dt: float, origin: Vector3, facing: Basis, max_x: float, max_y: float) -> int:
+		age += dt
+		if age>=duration: return -2
+		if age<0.: return -1
+		var step := minf(age,dt)
+		v += (acc-v*drag)*minf(.15,step)
+		p += v*step
+		if kind>=CLUMP and drag>0.:
+			var gap := ground.distance_to(p)
+			if gap<0.:
+				p -= ground.normal*gap
+				if v.dot(ground.normal)<-1.81:
+					v = v.bounce(ground.normal)*(.34 if kind==CLUMP+Surface.ICE else .21)
+				else:
+					v = Vector3.ZERO
+					acc = Vector3.ZERO
+					drag = 0.
+					duration = minf(duration,age+.27)
+		var delta := origin-p
+		var depth := delta.dot(facing.z)
+		if depth<.045 or depth>MAX_DEPTH or (depth*max_y>47. and width<.068): return -1
+		var margin := (width+growth*age/duration)*maxf(.55,aspect*.55)
+		var dx := absf(delta.dot(facing.x))
+		if dx>max_x*depth+margin: return -1
+		var dy := absf(delta.dot(facing.y))
+		if dy>max_y*depth+margin: return -1
+		# Count dense smoke centers large enough to fill a zoomed-in view.
+		covers_view = kind==4 and age>.4 and age<duration*.8 and \
+				Vector2(dx+max_x*depth,dy+max_y*depth).length_squared()<margin*margin*.47
+		var phase := age / duration
+		var size := width+growth*phase
+		var height := size*aspect
+		var angle := rotation_seed*(1.+phase)
+		if kind>=CLUMP:
+			angle *= 1.+minf(phase,.86)*7.
+		elif kind>=POWDER:
+			if aspect>1.4:
+				# Fresh sprays follow their projected velocity, then spread out.
+				angle = atan2(-v.dot(facing.x),v.dot(facing.y))
+				height = lerpf(height,size,smoothstep(.12,.76,phase))
+			elif aspect<.65:
+				angle *= .17
+		elif kind==2 or kind==COOL_SPARK or kind==JET or kind==TRAIL:
+			angle = atan2(-v.dot(facing.x),v.dot(facing.y))
+			if kind==2 or kind==COOL_SPARK:
+				# Sparks retain a visible edge in the distance, thin at high magnification.
+				var distance_scale := depth*max_y*.003
+				size = minf(size,maxf(size*.39,distance_scale))
+				height *= .68+seed*.41
+			elif kind==TRAIL:
+				height *= 1.-.48*phase
+		elif kind==7:
+			angle *= .166
+		elif kind==3:
+			angle *= 1.+phase*5.
+		# The shader expands each width/height/angle triple in camera space.
+		shape = Vector3(size,angle,height)
+		custom = Color(kind,phase,seed,opacity)
+		return int((MAX_DEPTH+1.-depth)*65536.) << SLOT_BITS
 
 class Burn:
 	var p: Vector3
@@ -89,6 +160,10 @@ func _ready() -> void:
 	_sprites.use_custom_data = true
 	_sprites.mesh = plane
 	_sprites.instance_count = CAPACITY
+	_packed.resize(CAPACITY*STRIDE)
+	_packed.fill(0.)
+	# Constant terms of a 3x4 identity, except X/Y overwritten by each sprite.
+	for i in CAPACITY:_packed[i*STRIDE+10]=1.
 	_sprites.visible_instance_count = 0
 	_sprites.custom_aabb = AABB(Vector3(-1200,-200,-1200),Vector3(2400,800,2400))
 	var batch := MultiMeshInstance3D.new()
@@ -120,6 +195,7 @@ func _emit(kind: int, p: Vector3, v: Vector3, acc: Vector3, drag: float,
 	b.drag = drag
 	b.duration = duration
 	b.seed = _rng.randf()
+	b.rotation_seed = (b.seed-.5)*(.71 if kind==1 else 3.19)
 	b.width = width
 	b.growth = growth
 	b.aspect = aspect
@@ -615,46 +691,16 @@ func _process(dt: float) -> void:
 	var covering := 0
 	_visible.resize(_live.size())
 	for b in _live:
-		b.age += dt
-		if b.age >= b.duration:
+		var key := b.advance(dt,origin,facing,max_x,max_y)
+		if key == -2:
 			_spare.append(b)
 			continue
 		if _live[count] != b:
 			_live[count] = b
 		count += 1
-		if b.age<0.: continue
-		var step := minf(b.age,dt)
-		b.v += (b.acc-b.v*b.drag)*minf(.15,step)
-		b.p += b.v*step
-		if b.kind>=CLUMP and b.drag>0.:
-			var gap := b.ground.distance_to(b.p)
-			if gap<0.:
-				b.p -= b.ground.normal*gap
-				if b.v.dot(b.ground.normal)<-1.81:
-					b.v = b.v.bounce(b.ground.normal)*(.34 if b.kind==CLUMP+Surface.ICE else .21)
-				else:
-					b.v = Vector3.ZERO
-					b.acc = Vector3.ZERO
-					b.drag = 0.
-					b.duration = minf(b.duration,b.age+.27)
-		var delta := origin-b.p
-		var depth := delta.dot(facing.z)
-		if depth < .045 or depth > MAX_DEPTH or (depth*max_y>47. and b.width<.068):
-			continue
-		var margin := (b.width + b.growth*b.age/b.duration)*maxf(.55,b.aspect*.55)
-		var dx := absf(delta.dot(facing.x))
-		if dx > max_x*depth + margin:
-			continue
-		var dy := absf(delta.dot(facing.y))
-		if dy > max_y*depth + margin:
-			continue
-		# Count dense smoke centers large enough to fill a zoomed-in view.
-		if b.kind == 4:
-			b.covers_view = b.age>.4 and b.age<b.duration*.8 and \
-					Vector2(dx+max_x*depth,dy+max_y*depth).length_squared() < margin*margin*.47
-			if b.covers_view:
-				covering += 1
-		_visible[drawn] = (int((MAX_DEPTH+1.-depth)*65536.) << SLOT_BITS) | (count-1)
+		if key<0: continue
+		if b.covers_view: covering += 1
+		_visible[drawn] = key | (count-1)
 		drawn += 1
 	_live.resize(count)
 	_visible.resize(drawn)
@@ -670,36 +716,30 @@ func _process(dt: float) -> void:
 				if layers==4:
 					first = j
 					break
-	for i in range(first,drawn):
-		var b := _live[_visible[i] & SLOT_MASK]
-		var phase := b.age / b.duration
-		var size := b.width+b.growth*phase
-		var height := size*b.aspect
-		var angle := (b.seed-.5)*(.71 if b.kind==1 else 3.19)*(1.+phase)
-		if b.kind>=CLUMP:
-			angle *= 1.+minf(phase,.86)*7.
-		elif b.kind>=POWDER:
-			if b.aspect>1.4:
-				# Fresh sprays follow their projected velocity, then spread out.
-				angle = atan2(-b.v.dot(facing.x),b.v.dot(facing.y))
-				height = lerpf(height,size,smoothstep(.12,.76,phase))
-			elif b.aspect<.65:
-				angle *= .17
-		elif b.kind==2 or b.kind==COOL_SPARK or b.kind==JET or b.kind==TRAIL:
-			angle = atan2(-b.v.dot(facing.x),b.v.dot(facing.y))
-			if b.kind==2 or b.kind==COOL_SPARK:
-				# Sparks retain a visible edge in the distance, thin at high magnification.
-				var distance_scale := (origin-b.p).dot(facing.z)*max_y*.003
-				size = minf(size,maxf(size*.39,distance_scale))
-				height *= .68+b.seed*.41
-			elif b.kind==TRAIL:
-				height *= 1.-.48*phase
-		elif b.kind==7:
-			angle *= .166
-		elif b.kind==3:
-			angle *= 1.+phase*5.
-		# The shader expands each width/height/angle triple in camera space.
-		var frame := Basis(Vector3(size,angle,0.),Vector3(0.,height,0.),Vector3.BACK)
-		_sprites.set_instance_transform(i-first,Transform3D(frame,b.p))
-		_sprites.set_instance_custom_data(i-first,Color(b.kind,phase,b.seed,b.opacity))
+	if drawn-first>=BULK_MIN:
+		# MultiMesh 3D buffer = three transform rows followed by custom RGBA.
+		for i in range(first,drawn):
+			var b := _live[_visible[i] & SLOT_MASK]
+			var shape := b.shape
+			var pos := b.p
+			var custom := b.custom
+			var offset := (i-first)*STRIDE
+			_packed[offset] = shape.x
+			_packed[offset+3] = pos.x
+			_packed[offset+4] = shape.y
+			_packed[offset+5] = shape.z
+			_packed[offset+7] = pos.y
+			_packed[offset+11] = pos.z
+			_packed[offset+12] = custom.r
+			_packed[offset+13] = custom.g
+			_packed[offset+14] = custom.b
+			_packed[offset+15] = custom.a
+		_sprites.buffer = _packed
+	else:
+		for i in range(first,drawn):
+			var b := _live[_visible[i] & SLOT_MASK]
+			var shape := b.shape
+			var frame := Basis(Vector3(shape.x,shape.y,0.),Vector3(0.,shape.z,0.),Vector3.BACK)
+			_sprites.set_instance_transform(i-first,Transform3D(frame,b.p))
+			_sprites.set_instance_custom_data(i-first,b.custom)
 	_sprites.visible_instance_count = drawn-first

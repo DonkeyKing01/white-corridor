@@ -31,8 +31,11 @@ var _random := RandomNumberGenerator.new()
 var _north := Vector2(0.,-510.)
 var _crews := {}
 var _marker := Vector3.ZERO
+var _foes:=[0,0,0,0]
+var _hero_circles:=0
 
 class Crew:
+	var circles:=0
 	var job := -1
 	var orders_at := 0.
 	var first_shot := 0
@@ -321,6 +324,14 @@ func _choose(u,restock:bool) -> int:
 	var side:=-1 if u.enemy else 1
 	var best:=INF
 	var picked:=-1
+	# Count live teammates once per decision. A fresh snapshot reflects orders
+	# issued earlier in this tick, deaths and returns without a long-lived cache.
+	var assigned:=Vector4i.ZERO
+	if not restock:
+		for v in _crews:
+			if v==u or not v.alive or v.enemy!=u.enemy:continue
+			var crew:Crew=_crews[v]
+			if crew.job>=0 and crew.job<4:assigned[crew.job]+=1
 	for i in 4:
 		if restock and (owner[i]!=side or contested[i]):continue
 		var cost:float=u.position.distance_to(locations[i])
@@ -328,8 +339,7 @@ func _choose(u,restock:bool) -> int:
 			cost+=_random.randf_range(-73.,73.)
 			if owner[i]==side and not contested[i]:cost+=1200.
 			if contested[i]:cost-=96.
-			for v in _crews:
-				if v!=u and v.alive and v.enemy==u.enemy and _crews[v].job==i:cost+=72.
+			cost+=72.*assigned[i]
 		if cost<best:
 			best=cost
 			picked=i
@@ -388,14 +398,26 @@ func _decide(u,state:Crew):
 
 
 func _control(dt:float):
+	# A single position snapshot supplies capture and service. Membership is
+	# geometric only: ownership and contest state can change during this pass.
+	occupied.fill(0)
+	_foes.fill(0)
+	for u in g.units:
+		if not u.alive:continue
+		var p:Vector3=u.position
+		var counts:Array=_foes if u.enemy else occupied
+		var circles:=0
+		for i in 4:
+			if p.distance_squared_to(locations[i])>RADIUS*RADIUS:continue
+			counts[i]+=1
+			circles|=1<<i
+		if u==g.hero:_hero_circles=circles
+		else:
+			var crew:Crew=_crews.get(u)
+			if crew:crew.circles=circles
 	for i in 4:
-		var us:=0
-		var foes:=0
-		for u in g.units:
-			if not u.alive or u.position.distance_squared_to(locations[i])>RADIUS*RADIUS:continue
-			if u.enemy:foes+=1
-			else:us+=1
-		occupied[i]=us
+		var us:int=occupied[i]
+		var foes:int=_foes[i]
 		contested[i]=us>0 and foes>0
 		if contested[i]:continue
 		var lead:=signi(us-foes)
@@ -412,11 +434,11 @@ func _control(dt:float):
 			g.event(LETTERS[i]+"  "+NAMES[i]+("   已控制" if owned[i] else "   失守"),1 if owned[i] else 2)
 
 
-func _dock(u) -> int:
-	if u.stagger>0. or u.danger_left>0.:return -1
+func _dock(u,circles:int) -> int:
+	if not circles or u.stagger>0. or u.danger_left>0.:return -1
 	var side:=-1 if u.enemy else 1
 	for i in 4:
-		if owner[i]==side and not contested[i] and u.position.distance_squared_to(locations[i])<=RADIUS*RADIUS:
+		if circles & (1<<i) and owner[i]==side and not contested[i]:
 			return i
 	return -1
 
@@ -424,7 +446,7 @@ func _dock(u) -> int:
 func _service(dt:float):
 	var h=g.hero
 	if h.alive:
-		var spot:=_dock(h)
+		var spot:=_dock(h,_hero_circles)
 		if spot!=supply_site:supply_time=0.
 		supply_site=spot
 		if spot>=0 and g.service<=0. and (h.hp<h.max_hp or h.damage!="" or g.ammo<PLAYER_LOAD or g.supply<2 or g.smoke_charges<3):
@@ -442,7 +464,7 @@ func _service(dt:float):
 		if not u.alive:continue
 		if u.enemy:g.hostile_count+=1
 		var state:Crew=_crews[u]
-		var spot:=_dock(u)
+		var spot:=_dock(u,state.circles)
 		if state.returning and state.job<0 and u.position.distance_squared_to(u.destination)<900. and u.stagger<=0. and u.danger_left<=0.:
 			spot=4
 		if spot!=state.dock:state.wait=0.

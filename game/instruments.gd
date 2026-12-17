@@ -9,8 +9,28 @@ const TAGGED_MODELS=[3,5,Fleet.STUG,Fleet.MAUS,Fleet.MINI,Fleet.KV2]
 var map_scale=1.82
 var origin:Vector2
 var cartography:SubViewport
+var scope_face=Node2D.new()
+var map_face=Node2D.new()
+var map_key=-1
+
+func _draw():
+	# The glass is a static layer behind the moving indications and map overlay.
+	map_face.visible=game.mode=="play" and game.large and game.show_map and game.hero.alive
+	scope_face.visible=game.mode=="play" and game.zoom>0 and game.hero.alive and (not game.hide_ui or game.show_map) and not map_face.visible
+	super._draw()
+
 func _ready():
 	super._ready()
+	scope_face.visible=false
+	scope_face.show_behind_parent=true
+	scope_face.draw.connect(_paint_scope)
+	resized.connect(scope_face.queue_redraw)
+	add_child(scope_face)
+	map_face.visible=false
+	map_face.show_behind_parent=true
+	map_face.draw.connect(_paint_sites)
+	resized.connect(map_face.queue_redraw)
+	add_child(map_face)
 	cartography=SubViewport.new()
 	cartography.size=Vector2i(574,750)
 	cartography.disable_3d=true
@@ -22,6 +42,7 @@ func _ready():
 	surface.queue_redraw()
 
 func rebuild_map():
+	map_key=-1
 	map_scale=.565 if game.valley_loaded else 1.82
 	cartography.render_target_update_mode=SubViewport.UPDATE_ONCE
 	cartography.get_child(0).queue_redraw()
@@ -381,7 +402,7 @@ func screen(p):
 
 func optic_radius():
 	# Keep room for the two instrument columns with canvas_items / expand.
-	return minf(H*.475,C.x-360.)
+	return minf(size.y*.475,size.x*.5-360.)
 
 func marker_visible(v):
 	if v.x<30. or v.x>W-30. or v.y<145. or v.y>H-130.:return false
@@ -428,35 +449,43 @@ func pointers():
 			var center=clampf(v.x,70.,W-70.) if tagged else v.x
 			text_at(mark_text,center,v.y-20,15,GOLD if u.profile==3 else PAPER,BOLD if tagged else mono,1,4)
 
-func optic():
+func _paint_scope():
+	# CanvasItem retains these commands until the viewport changes size.
+	var center=size*.5
 	var r=optic_radius()
 	var ink2=Color("#0a0e0e")
 	for sign1 in [-1.,1.]:
 		var poly=PackedVector2Array()
 		for i in 97:
 			var a=PI*i/96.
-			poly.append(C+Vector2(sign1*sin(a),-cos(a))*r)
-		poly.append(Vector2(C.x,H))
-		poly.append(Vector2(C.x+sign1*W*.5,H))
-		poly.append(Vector2(C.x+sign1*W*.5,0))
-		poly.append(Vector2(C.x,0))
-		draw_colored_polygon(poly,ink2)
-	for i in 9:draw_arc(C,r-i*4.,0.,TAU,164,Color(ink2,.72-i*.08),4.5,true)
-	draw_arc(C,r+8.,0.,TAU,164,Color(PAPER,.24),1.,true)
+			poly.append(center+Vector2(sign1*sin(a),-cos(a))*r)
+		poly.append(Vector2(center.x,size.y))
+		poly.append(Vector2(center.x+sign1*size.x*.5,size.y))
+		poly.append(Vector2(center.x+sign1*size.x*.5,0))
+		poly.append(Vector2(center.x,0))
+		scope_face.draw_colored_polygon(poly,ink2)
+	for i in 9:scope_face.draw_arc(center,r-i*4.,0.,TAU,164,Color(ink2,.72-i*.08),4.5,true)
+	scope_face.draw_arc(center,r+8.,0.,TAU,164,Color(PAPER,.24),1.,true)
 	for i in 72:
 		var d=Vector2.UP.rotated(i*PI/36.)
-		draw_line(C+d*(r-4),C+d*(r-(18 if i%3==0 else 10)),Color(ink2,.81),1.8,true)
+		scope_face.draw_line(center+d*(r-4),center+d*(r-(18 if i%3==0 else 10)),Color(ink2,.81),1.8,true)
 	for s in [-1,1]:
-		line(C.x+16*s,C.y,C.x+(r-18)*s,C.y,ink2,1.3)
-		line(C.x+224*s,C.y,C.x+(r-18)*s,C.y,ink2,4.)
+		_scope_line(center.x+16*s,center.y,center.x+(r-18)*s,center.y,ink2,1.3)
+		_scope_line(center.x+224*s,center.y,center.x+(r-18)*s,center.y,ink2,4.)
 		for i in range(1,12):
-			var x=C.x+18*i*s
+			var x=center.x+18*i*s
 			var l=11 if i%3==0 else 5.
-			line(x,C.y-l,x,C.y+l,ink2,1.6)
-		line(C.x,C.y+s*18,C.x,C.y+s*(r-20),Color(ink2,.9),1.1)
+			_scope_line(x,center.y-l,x,center.y+l,ink2,1.6)
+		_scope_line(center.x,center.y+s*18,center.x,center.y+s*(r-20),Color(ink2,.9),1.1)
 	for i in 5:
-		var y=C.y+38+i*16
-		line(C.x-5-i*2,y,C.x+5+i*2,y,ink2,1.1)
+		var y=center.y+38+i*16
+		_scope_line(center.x-5-i*2,y,center.x+5+i*2,y,ink2,1.1)
+
+func _scope_line(x,y,x2,y2,color,width):
+	scope_face.draw_line(Vector2(x,y),Vector2(x2,y2),color,width,true)
+
+func optic():
+	var r=optic_radius()
 	if not game.detail_reports():return
 	text_at("视野   ×"+("3" if game.zoom==1 else "7"),C.x-r-44,C.y-6,20,GOLD,BOLD,2)
 	text_at("滚轮调节倍率",C.x-r-44,C.y+27,17,DULL,REG,2)
@@ -719,11 +748,13 @@ func map_click(p,right_click):
 			op.select_site(i)
 			if op.selected==i:op.issue(3)
 
-func big_map():
+func _paint_sites():
+	if not map_face.visible:return
 	var op=game.ops
-	origin=C+Vector2(-228,0)
-	panel(0,0,W,H,Color(DEEP,.91))
-	draw_texture(cartography.get_texture(),origin-Vector2(287,375))
+	origin=size*.5+Vector2(-228,0)
+	target_canvas=map_face
+	panel(0,0,size.x,size.y,Color(DEEP,.91))
+	map_face.draw_texture(cartography.get_texture(),origin-Vector2(287,375))
 	text_at("N",origin.x-260,origin.y-334,23,MAP_INK,BOLD,1)
 	for i in 4:
 		var p=op.SITES[i]
@@ -731,11 +762,25 @@ func big_map():
 		var stroke=MAP_BLUE if op.owned[i] else MAP_RED
 		if game.skirmish and op.owner[i]==0:stroke=Color("#655536")
 		if not op.available(i):stroke=Color("#66695b")
-		draw_circle(at,23.,Color(stroke,.13))
-		draw_arc(at,23.,0,TAU,32,stroke,2.6,true)
-		if i==op.selected:draw_arc(at,30.,0,TAU,44,MAP_INK,2.,true)
+		map_face.draw_circle(at,23.,Color(stroke,.13))
+		map_face.draw_arc(at,23.,0,TAU,32,stroke,2.6,true)
+		if i==op.selected:map_face.draw_arc(at,30.,0,TAU,44,MAP_INK,2.,true)
 		panel(at.x-56,at.y-57,112,25,Color(MAP_BG,.92))
 		text_at(op.LETTERS[i]+"  "+op.NAMES[i],at.x,at.y-38,17,stroke,BOLD,1)
+	target_canvas=self
+
+func big_map():
+	var op=game.ops
+	origin=C+Vector2(-228,0)
+	# Three bits per site encode its tint. Vehicle markers, orders, score and
+	# capture bars still update independently every frame on the parent.
+	var key=op.selected+1
+	for i in 4:
+		key=(key<<3)|int(op.owned[i])|(int(game.skirmish and op.owner[i]==0)<<1)|(int(not op.available(i))<<2)
+	if key!=map_key:
+		map_key=key
+		map_face.queue_redraw()
+
 	for u in game.units:
 		if u==game.hero or not u.alive or (u.enemy and u.spotted<=0.):continue
 		var p=u.last_seen if u.enemy else u.position

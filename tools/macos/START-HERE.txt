@@ -1,4 +1,4 @@
-白色走廊 2.1.0    /    WHITE CORRIDOR
+白色走廊 2.2.0    /    WHITE CORRIDOR
 macOS · Universal 2 · Apple Silicon + Intel x86_64
 
 解压 ZIP，将 White Corridor.app 拖入「应用程序」，双击运行。
@@ -25,3 +25,5 @@ https://support.apple.com/guide/mac-help/mh40616/mac
 
 Project
 https://github.com/DonkeyKing01/white-corridor
+
+2.2 在存档目录保存最近两次本机运行的帧耗时日志 frame-watch-a.log 和 frame-watch-b.log，每份上限 512 KiB。详细说明见《说明与史料》。

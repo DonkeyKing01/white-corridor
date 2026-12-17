@@ -1,4 +1,4 @@
-# 在本地运行与导出 2.1.0
+# 在本地运行与导出 2.2.0
 
 ## 从源码运行
 
@@ -38,8 +38,8 @@ Windows 双显卡电脑可使用 Intel 核显启动器。将启动器编译到�
 
 | 文件 | 内容 |
 |---|---|
-| WhiteCorridor-2.1.zip | Windows 程序、玩家手册、测试记录、授权状态与第三方声明 |
-| WhiteCorridor-2.1-Source.zip | Godot 工程、资源生成代码、回归测试、文档、第三方声明与仓库配置 |
+| WhiteCorridor-2.2.zip | Windows 程序、玩家手册、测试记录、授权状态与第三方声明 |
+| WhiteCorridor-2.2-Source.zip | Godot 工程、资源生成代码、回归测试、文档、第三方声明与仓库配置 |
 | SHA256SUMS.txt | 本地导出程序及两个压缩包的 SHA-256 |
 
 仅制作源码包时执行 `python tools/package.py --source-only`。此模式生成独立的 `SHA256SUMS-source.txt`。打包脚本会按文件清单写入内容，并检查压缩包的 CRC。新增资产类型后请同步更新 `tools/package.py`。
@@ -53,12 +53,51 @@ Windows 双显卡电脑可使用 Intel 核显启动器。将启动器编译到�
 ```powershell
 & $engine --headless --path game --export-release "macOS" "../build/WhiteCorridor-macOS.zip"
 python tools/macos/package_mac.py --rcodesign ./rcodesign.exe
-python tools/macos/verify_bundle.py build/WhiteCorridor-2.1-macOS-Universal.zip
+python tools/macos/verify_bundle.py build/WhiteCorridor-2.2-macOS-Universal.zip
 ```
 
-省略 `--rcodesign` 和对应的路径会保留 Godot 的内置签名。打包脚本将应用、文档、第三方声明和启动说明写入 `build/WhiteCorridor-2.1-macOS-Universal.zip`，同时输出同名 `.zip.sha256` 校验文件。
+省略 `--rcodesign` 和对应的路径会保留 Godot 的内置签名。打包脚本将应用、文档、第三方声明和启动说明写入 `build/WhiteCorridor-2.2-macOS-Universal.zip`，同时输出同名 `.zip.sha256` 校验文件。
 
 验证脚本检查 ZIP 完整性、执行权限、资源清单、两个 Mach-O 架构和签名哈希。Mac 实机上的首次启动、图形渲染、输入和系统信任检查仍待验证。本次发行采用临时签名，尚未取得 Apple Developer ID 签名和公证。请参阅 [Apple 的应用安全说明](https://support.apple.com/guide/mac-help/mh40616/mac)。
+
+<a name="frame-log"></a>
+## 2.2.0 本机帧日志
+
+发行版进入主菜单后，默认由 [frame_watch.gd](../game/frame_watch.gd) 在后台记录游戏更新间隔。编辑器、无窗口模式与 `--verify-assets` 跳过自动记录。日志包含版本、启动时间、渲染方式、显卡、地图、对局时间、车辆、特效和场景节点数量。**数据只写入本机，游戏不会向外发送。**
+
+日志位于工程的 [Godot 用户数据目录](https://docs.godotengine.org/en/4.5/tutorials/io/data_paths.html)，Windows 为 `%APPDATA%\WhiteCorridor44`，macOS 为 `~/Library/Application Support/WhiteCorridor44`。每次启动在 `frame-watch-a.log` 和 `frame-watch-b.log` 之间选择空位或较旧的文件。单份接近 512 KiB 时会从头写入。遇到卡顿，建议先复制本次日志，再重启游戏。
+
+| 标记 | 读法 |
+|---|---|
+| `sample`、`exit` | 正常运行时约每 15 秒记录一次，退出时追加一条。 |
+| `slow` | 相邻两次更新开始时间相隔至少 125 毫秒。`gap_ms` 为采样期内最大更新间隔，`update_ms` 为最长主循环更新时间。 |
+| `stall`、`resume` | 约 4 秒没有进入或离开主循环时记录停顿，恢复后另记一条。`phase=update` 表示采样时在更新内，`phase=between` 表示处于两次更新之间。 |
+
+这些标记有助于定位停顿时段。窗口失焦、系统休眠和场景加载也可能拉长更新间隔，判断原因时应对照实际操作和系统记录。
+
+关闭当次记录时，在游戏命令末尾加 `-- --no-frame-log`。Windows 可从仓库根目录运行以下任意一条命令。
+
+```powershell
+& .\build\WhiteCorridor.exe -- --no-frame-log
+& .\build\WhiteCorridor-Stable.exe -- --no-frame-log
+```
+
+macOS 将应用移到「应用程序」目录后，在终端执行下列命令。
+
+```sh
+open "/Applications/White Corridor.app" --args -- --no-frame-log
+```
+
+## 2.2.0 性能对照
+
+十项优化覆盖车辆与 AI、瞄具、据点地图、烟尘火光和方向光阴影。仅 Windows 的 **ECO 入口＋流畅画质** 使用 1024 × 1024 的方向光阴影贴图，其余组合保留 2048 × 2048。Forward+ 的标准档改用固定阴影柔化，精细档保留可变柔化。详见[逐场对比](性能对比-2.2.csv)和[测试环境与限制](优化与实测.md)。
+
+以下测试使用无窗口模式。`hud22` 逐项预热 35 帧，再取 420 帧的界面 CPU 计时。`watch22` 在独立目录中启动日志线程，主动暂停 4.5 秒，验证停顿、恢复、退出和文件轮换。该暂停仅用于测试。
+
+```powershell
+& $engine --headless --fixed-fps 60 --path game --script "$PWD/tools/tests/hud22.gd"
+& $engine --headless --path game --script "$PWD/tools/tests/watch22.gd"
+```
 
 ## 测试和资源重建
 
@@ -74,7 +113,7 @@ python tools/macos/verify_bundle.py build/WhiteCorridor-2.1-macOS-Universal.zip
 - [车辆美术](../tools/vehicle/README.md)使用 Python 的 NumPy、SciPy、embreex。村庄材质脚本另用 Pillow。游戏内建筑和植被也包含由 GDScript 生成的网格。
 - 音频生成脚本在 `tools/audio`，使用 NumPy 和 SciPy。中文字体子集需用 fontTools 与自行准备的 Noto Sans SC 可变字体原文件 `engine/noto.ttf` 重建。修改游戏中文文案后先运行 `python tools/fonts.py`，再运行 `& $engine --headless --path game --script "$PWD/tools/bake_fonts.gd"`。
 
-## 2.1.0 回归与车型资源
+## 2.2.0 回归与车型资源
 
 在仓库根目录运行下列测试。`migrate21` 使用独立配置检查 2.0 手动编队迁移、东线选车和阵营战役名单。`hud20` 覆盖 22 款车型、14 项自由作战菜单和东线档案。
 

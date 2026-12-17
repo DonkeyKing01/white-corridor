@@ -27,6 +27,9 @@ var hair=Color(PAPER,.29)
 var shield=Color(DEEP,.80)
 var game_version=ProjectSettings.get_setting("application/config/version")
 
+# The tactical map draws shared labels and panels on its own retained canvas.
+var target_canvas:CanvasItem=self
+
 func _ready():
 	mono.font_names=PackedStringArray(["Consolas","Cascadia Mono","Courier New"])
 	mouse_filter=MOUSE_FILTER_IGNORE
@@ -56,8 +59,8 @@ func text_at(s,x,y,fs=20,color=PAPER,font=REG,align=0,outline=0):
 	var pos=Vector2(x,y)
 	if align!=0:pos.x-=font.get_string_size(s,HORIZONTAL_ALIGNMENT_LEFT,-1,fs).x*(.5 if align==1 else 1.)
 	pos=pos.round()
-	if outline>0:draw_string_outline(font,pos,s,HORIZONTAL_ALIGNMENT_LEFT,-1,fs,outline,Color(.015,.024,.026,.73))
-	draw_string(font,pos,s,HORIZONTAL_ALIGNMENT_LEFT,-1,fs,color)
+	if outline>0:target_canvas.draw_string_outline(font,pos,s,HORIZONTAL_ALIGNMENT_LEFT,-1,fs,outline,Color(.015,.024,.026,.73))
+	target_canvas.draw_string(font,pos,s,HORIZONTAL_ALIGNMENT_LEFT,-1,fs,color)
 
 func tracked(s,x,y,fs,spread,color=PAPER,font=BOLD):
 	var at=x
@@ -66,7 +69,7 @@ func tracked(s,x,y,fs,spread,color=PAPER,font=BOLD):
 		at+=font.get_string_size(ch,HORIZONTAL_ALIGNMENT_LEFT,-1,fs).x+spread
 
 func panel(x,y,w,h,col):
-	draw_rect(Rect2(x,y,w,h),col)
+	target_canvas.draw_rect(Rect2(x,y,w,h),col)
 
 func fade(id,x,y,w,h,a=1.):
 	draw_texture_rect(fades[id],Rect2(x,y,w,h),false,Color(1,1,1,a))

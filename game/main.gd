@@ -55,6 +55,11 @@ const MISSIONS=["山谷会战","白色走廊","黄昏守备","维斯瓦河畔"]
 var checkpoint={}
 var checkpoint_file="user://checkpoint_11.cfg"
 
+var frame_watch
+
+func _exit_tree():
+	if frame_watch:frame_watch.finish()
+
 func _ready():
 	initial_clock=Time.get_ticks_msec()
 	get_tree().auto_accept_quit=false
@@ -86,6 +91,10 @@ func _ready():
 	print("White Corridor | world ready in ",Time.get_ticks_msec()-initial_clock," ms | ",field.tree_points.size()," trees near road | ",field.houses.size()," buildings")
 
 	if checking:verify_assets.call_deferred()
+	elif OS.has_feature("template") and DisplayServer.get_name()!="headless" and not OS.get_cmdline_user_args().has("--no-frame-log"):
+		frame_watch=preload("res://frame_watch.gd").new()
+		var renderer=RenderingServer.get_current_rendering_method()+" / "+RenderingServer.get_video_adapter_name()
+		if not frame_watch.begin("user://",renderer):frame_watch=null
 
 func verify_assets():
 	set_process_input(false)
@@ -160,6 +169,7 @@ func _notification(what):
 func shutdown():
 	if not loaded:return
 	loaded=false
+	if frame_watch:frame_watch.finish()
 	save_settings()
 	Input.mouse_mode=Input.MOUSE_MODE_VISIBLE
 	for p in sound.get_children():
@@ -212,6 +222,11 @@ func load_settings():
 
 func save_settings():
 	if checking:return
+	var previous=frame_watch.mark("settings") if frame_watch else ""
+	_write_settings()
+	if frame_watch:frame_watch.mark(previous)
+
+func _write_settings():
 	var c=ConfigFile.new()
 	# Keep the other renderer's settings and any unknown keys through a save.
 	if FileAccess.file_exists(settings_file) and c.load(settings_file)!=OK:
@@ -237,12 +252,22 @@ func save_settings():
 func fullscreen():
 	return DisplayServer.window_get_mode() in [DisplayServer.WINDOW_MODE_FULLSCREEN,DisplayServer.WINDOW_MODE_EXCLUSIVE_FULLSCREEN]
 
+var _shadow_size=2048
+
 func apply_settings():
+	# Keep the original atlas on standard and high settings. Re-allocate only
+	# when crossing the ECO/low boundary, never on camera or map changes.
+	var size=1024 if stable_video and detail==0 else 2048
+	if size!=_shadow_size and DisplayServer.get_name()!="headless":
+		RenderingServer.directional_shadow_atlas_set_size(size,true)
+		_shadow_size=size
 	AudioServer.set_bus_volume_db(0,linear_to_db(maxf(.0001,volume*.01)))
 	field.env.ssao_enabled=detail>0 and RenderingServer.get_current_rendering_method()=="forward_plus"
 	field.env.glow_enabled=detail>0
 	field.sun.directional_shadow_max_distance=[60.,143.,206.][detail]
-	field.sun.light_angular_distance=0. if detail==0 else .68
+	# Preserve contact-hardening shadows on Fine. Standard keeps the
+	# same atlas resolution and range at a fixed filtering cost.
+	field.sun.light_angular_distance=.68 if detail==2 else 0.
 	if detail==0:
 		field.sun.directional_shadow_mode=DirectionalLight3D.SHADOW_ORTHOGONAL
 	else:
@@ -260,6 +285,18 @@ func _render_scale():
 		var budget:float=[540.,648.,810.][detail]
 		scale_3d=clampf(minf(budget/maxi(1,size.y),budget*16./9./maxi(1,size.x)),.25,1.)
 	viewport.scaling_3d_scale=scale_3d
+
+func prepare(title=false):
+	var previous=frame_watch.mark("prepare") if frame_watch else ""
+	super.prepare(title)
+	if frame_watch:frame_watch.mark(previous)
+
+func path(a,b):
+	if not frame_watch:return super.path(a,b)
+	var previous=frame_watch.mark("path")
+	var route=super.path(a,b)
+	frame_watch.mark(previous)
+	return route
 
 func field_changed():
 	apply_settings()
@@ -476,7 +513,9 @@ func load_checkpoint():
 func write_checkpoint():
 	var c=ConfigFile.new()
 	c.set_value("game","state",checkpoint)
+	var previous=frame_watch.mark("checkpoint") if frame_watch else ""
 	c.save(checkpoint_file)
+	if frame_watch:frame_watch.mark(previous)
 
 func can_resume():
 	return not hard and not checkpoint.is_empty() and not large and not defense and (mode!="menu" or mission==1)
@@ -781,6 +820,7 @@ func _input(e):
 
 func _process(dt):
 	if not loaded:return
+	if frame_watch:frame_watch.enter()
 	frame_pacing()
 	dt=minf(dt,.0667)
 	frames+=1
@@ -848,6 +888,7 @@ func _process(dt):
 		last_cursor=cursor
 		last_page=mode
 	else:menu_time-=dt
+	if frame_watch:frame_watch.leave(self)
 
 var last_cursor=-1
 var last_page=""

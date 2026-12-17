@@ -10,17 +10,17 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/DonkeyKing01/white-corridor/releases/tag/v2.1.0"><img alt="Version 2.1.0" src="https://img.shields.io/badge/Version-2.1.0-d19736"></a>
+  <a href="https://github.com/DonkeyKing01/white-corridor/releases/tag/v2.2.0"><img alt="Version 2.2.0" src="https://img.shields.io/badge/Version-2.2.0-d19736"></a>
   <a href="https://godotengine.org/download/archive/4.5.1-stable/"><img alt="Godot 4.5.1" src="https://img.shields.io/badge/Godot-4.5.1-478CBF?logo=godotengine&logoColor=white"></a>
-  <a href="https://github.com/DonkeyKing01/white-corridor/releases/download/v2.1.0/WhiteCorridor-2.1.zip"><img alt="Windows x64" src="https://img.shields.io/badge/Windows-x64-1667AB"></a>
-  <a href="https://github.com/DonkeyKing01/white-corridor/releases/download/v2.1.0/WhiteCorridor-2.1-macOS-Universal.zip"><img alt="macOS Universal 2" src="https://img.shields.io/badge/macOS-Universal%202-333333"></a>
+  <a href="https://github.com/DonkeyKing01/white-corridor/releases/download/v2.2.0/WhiteCorridor-2.2.zip"><img alt="Windows x64" src="https://img.shields.io/badge/Windows-x64-1667AB"></a>
+  <a href="https://github.com/DonkeyKing01/white-corridor/releases/download/v2.2.0/WhiteCorridor-2.2-macOS-Universal.zip"><img alt="macOS Universal 2" src="https://img.shields.io/badge/macOS-Universal%202-333333"></a>
   <a href="#modes"><img alt="Single-player PvE" src="https://img.shields.io/badge/PvE-Single%20player-527450"></a>
   <a href="docs/说明与史料.md"><img alt="Simplified Chinese interface" src="https://img.shields.io/badge/Interface-zh--CN-525962"></a>
 </p>
 
 <p align="center">
   <b>Seven factions · 16 campaign chapters · 22 vehicles · Seven maps</b><br>
-  <a href="#play">Play</a> · <a href="#skirmish">New in 2.1</a> · <a href="#footage">Watch gameplay</a> · <a href="#maps">Explore the maps</a> · <a href="#build">Build from source</a> · <a href="docs/说明与史料.md">Field manual (中文)</a>
+  <a href="#play">Play</a> · <a href="#performance">New in 2.2</a> · <a href="#skirmish">Skirmish</a> · <a href="#footage">Watch gameplay</a> · <a href="#maps">Explore the maps</a> · <a href="#build">Build from source</a> · <a href="docs/说明与史料.md">Field manual (中文)</a>
 </p>
 
 <a href="#footage"><img src="docs/media/hero.jpg" width="880" alt="White Corridor 1.9 • No. 32 crossing a snowy road at dusk"></a><br>
@@ -35,11 +35,11 @@
 <a name="play"></a>
 ## Quick start
 
-**[Windows x64](https://github.com/DonkeyKing01/white-corridor/releases/download/v2.1.0/WhiteCorridor-2.1.zip)** · Extract the entire ZIP and run `WhiteCorridor.exe` for Godot’s default GPU selection. The first scene can take a few seconds to load.
+**[Windows x64](https://github.com/DonkeyKing01/white-corridor/releases/download/v2.2.0/WhiteCorridor-2.2.zip)** · Extract the entire ZIP and run `WhiteCorridor.exe` for Godot’s default GPU selection. The first scene can take a few seconds to load.
 
 **Windows ECO** · On a dual-GPU laptop with an Intel UHD, HD Graphics or Iris GPU and a 64-bit Vulkan driver, keep both executables together and run `WhiteCorridor-Stable.exe` as a standard user. Look for **ECO** in the main menu. It starts in a 1280 × 720 window at the low preset with a 45 FPS cap. Both launchers share your saves and store graphics settings separately.
 
-**[macOS Universal 2](https://github.com/DonkeyKing01/white-corridor/releases/download/v2.1.0/WhiteCorridor-2.1-macOS-Universal.zip)** · For Apple silicon and Intel Macs. Extract the ZIP and move `White Corridor.app` to Applications. Some keyboards use Fn + F1 for the controls guide.
+**[macOS Universal 2](https://github.com/DonkeyKing01/white-corridor/releases/download/v2.2.0/WhiteCorridor-2.2-macOS-Universal.zip)** · For Apple silicon and Intel Macs. Extract the ZIP and move `White Corridor.app` to Applications. Some keyboards use Fn + F1 for the controls guide.
 
 The Mac build uses an ad hoc signature and has no Apple Developer ID signature or notarization. [macOS may block the first launch](https://support.apple.com/guide/mac-help/mh40616/mac). Both architectures and the game resources were checked on Windows. Testing on a Mac is pending.
 
@@ -58,8 +58,29 @@ Choose **自由作战** (Skirmish) → **太平洋 · 椰林湾** (Pacific). To 
 | View the four capture points | Hold **Tab** or **M** |
 | Controls, HUD and fullscreen | **F1** · **H** · **F11** |
 
+<a name="performance"></a>
+## New in 2.2.0 · Performance and stability
+
+In a **12 vs. 12** test, the median CPU time to prepare the standard gunsight fell from **710 to 272 µs** per redraw. The live tactical map went from **169 to 109 µs**. These headless tests measure the HUD work on the CPU. Frame rates and stalls on a particular PC still depend on the renderer and hardware. See the [2.1 vs. 2.2 results](docs/性能对比-2.2.csv) and [test conditions](docs/优化与实测.md).
+
+| Ten changes | What happens in a match |
+|---|---|
+| Vehicle movement and AI | Stationary tanks reuse ground samples. Capture and resupply share one check of vehicle positions. AI crews count teammates once per decision. Routes reuse terrain heights, and nearby tanks need fewer collision calculations. |
+| Gunsight and map | The game keeps the scope markings and the map background between frames. Vehicles, scores and capture bars keep updating during play. |
+| Smoke and fire | The game checks visibility as it updates particles and batches dense groups for rendering. |
+| Shadows | Forward+ Standard uses fixed shadow softness. Fine keeps contact hardening. Only **ECO + 流畅** (Low) reduces the directional shadow map from 2048 × 2048 to 1024 × 1024. All other combinations keep 2048 × 2048. |
+
+<details>
+<summary>If the game stalls · Local frame logs</summary>
+
+The Windows and macOS builds keep two files, `frame-watch-a.log` and `frame-watch-b.log`, up to 512 KiB each. They include the renderer, GPU, map, vehicle and effect counts, and gaps between game updates. **All diagnostics stay on your device.** To report a stall, look for the last `slow`, `stall` or `resume` entry around the time it happened.
+
+Find the logs in `%APPDATA%\WhiteCorridor44` on Windows or `~/Library/Application Support/WhiteCorridor44` on macOS. Append `-- --no-frame-log` to the game command to disable these logs for one session. Both Windows launchers accept the option. See [launch examples](docs/BUILD.zh-CN.md#frame-log).
+
+</details>
+
 <a name="skirmish"></a>
-## New in 2.1.0 · KV-2 vs. Maus on the Vistula
+## Skirmish · KV-2 vs. Maus on the Vistula
 
 **Choose a faction to see its vehicles.** In Skirmish, both random draws and manual lineups use each side’s own roster. You can also drive these three vehicles in their respective campaigns. In Classic, select **东线 · 维斯瓦河畔** (Eastern Front) to drive the KV-2 or the Maus.
 
@@ -192,7 +213,7 @@ For macOS, replace the last three Windows commands with the following. Set the p
 ```powershell
 & $engine --headless --path game --export-release "macOS" "../build/WhiteCorridor-macOS.zip"
 python tools/macos/package_mac.py --rcodesign ./rcodesign.exe
-python tools/macos/verify_bundle.py build/WhiteCorridor-2.1-macOS-Universal.zip
+python tools/macos/verify_bundle.py build/WhiteCorridor-2.2-macOS-Universal.zip
 ```
 
 Python 3.9+ packages the export. Run `python tools/package.py --source-only` for a source archive. [Extended build and asset notes in Chinese](docs/BUILD.zh-CN.md) cover rebuilding fonts, terrain and vehicles.

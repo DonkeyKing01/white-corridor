@@ -10,17 +10,17 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/DonkeyKing01/white-corridor/releases/tag/v2.1.0"><img alt="Version 2.1.0" src="https://img.shields.io/badge/Version-2.1.0-d19736"></a>
+  <a href="https://github.com/DonkeyKing01/white-corridor/releases/tag/v2.2.0"><img alt="Version 2.2.0" src="https://img.shields.io/badge/Version-2.2.0-d19736"></a>
   <a href="https://godotengine.org/download/archive/4.5.1-stable/"><img alt="Godot 4.5.1" src="https://img.shields.io/badge/Godot-4.5.1-478CBF?logo=godotengine&logoColor=white"></a>
-  <a href="https://github.com/DonkeyKing01/white-corridor/releases/download/v2.1.0/WhiteCorridor-2.1.zip"><img alt="Windows x64" src="https://img.shields.io/badge/Windows-x64-1667AB"></a>
-  <a href="https://github.com/DonkeyKing01/white-corridor/releases/download/v2.1.0/WhiteCorridor-2.1-macOS-Universal.zip"><img alt="macOS Universal 2" src="https://img.shields.io/badge/macOS-Universal%202-333333"></a>
+  <a href="https://github.com/DonkeyKing01/white-corridor/releases/download/v2.2.0/WhiteCorridor-2.2.zip"><img alt="Windows x64" src="https://img.shields.io/badge/Windows-x64-1667AB"></a>
+  <a href="https://github.com/DonkeyKing01/white-corridor/releases/download/v2.2.0/WhiteCorridor-2.2-macOS-Universal.zip"><img alt="macOS Universal 2" src="https://img.shields.io/badge/macOS-Universal%202-333333"></a>
   <a href="#modes"><img alt="Single-player PvE" src="https://img.shields.io/badge/PvE-Single%20player-527450"></a>
   <a href="docs/说明与史料.md"><img alt="Simplified Chinese interface" src="https://img.shields.io/badge/Interface-zh--CN-525962"></a>
 </p>
 
 <p align="center">
   <b>七个阵营 · 十六章战役 · 22 款车型 · 七张地图</b><br>
-  <a href="#play">开始游戏</a> · <a href="#skirmish">2.1 新玩法</a> · <a href="#footage">实机片段</a> · <a href="#maps">战场一览</a> · <a href="#build">源码编译</a> · <a href="docs/说明与史料.md">玩家手册与史料</a>
+  <a href="#play">开始游戏</a> · <a href="#performance">2.2 性能优化</a> · <a href="#skirmish">自由作战</a> · <a href="#footage">实机片段</a> · <a href="#maps">战场一览</a> · <a href="#build">源码编译</a> · <a href="docs/说明与史料.md">玩家手册与史料</a>
 </p>
 
 <a href="#footage"><img src="docs/media/hero.jpg" width="880" alt="白色走廊 1.9 · 暮色中的雪地车队"></a><br>
@@ -35,11 +35,11 @@
 <a name="play"></a>
 ## 快速开始
 
-**[Windows x64](https://github.com/DonkeyKing01/white-corridor/releases/download/v2.1.0/WhiteCorridor-2.1.zip)**　完整解压 ZIP，双击 `WhiteCorridor.exe`，由 Godot 默认选择显卡。首次加载场景和着色器可能需要几秒钟。
+**[Windows x64](https://github.com/DonkeyKing01/white-corridor/releases/download/v2.2.0/WhiteCorridor-2.2.zip)**　完整解压 ZIP，双击 `WhiteCorridor.exe`，由 Godot 默认选择显卡。首次加载场景和着色器可能需要几秒钟。
 
 **Windows 核显模式**　双显卡笔记本配有 Intel UHD、HD Graphics 或 Iris 核显及 64 位 Vulkan 驱动时，以普通用户身份双击同目录的 `WhiteCorridor-Stable.exe`。主菜单右下角会显示 **ECO**，默认以 1280 × 720 窗口、流畅画质、45 FPS 上限运行。两个入口共用存档，显示设置分开保存。
 
-**[macOS 通用版](https://github.com/DonkeyKing01/white-corridor/releases/download/v2.1.0/WhiteCorridor-2.1-macOS-Universal.zip)**　适用于 Apple 芯片和 Intel Mac。解压后将 `White Corridor.app` 拖入「应用程序」。部分键盘需按 Fn + F1 查看操作手册。
+**[macOS 通用版](https://github.com/DonkeyKing01/white-corridor/releases/download/v2.2.0/WhiteCorridor-2.2-macOS-Universal.zip)**　适用于 Apple 芯片和 Intel Mac。解压后将 `White Corridor.app` 拖入「应用程序」。部分键盘需按 Fn + F1 查看操作手册。
 
 Mac 版使用临时签名，尚未取得 Apple Developer ID 签名和公证。[macOS 可能拦截首次启动](https://support.apple.com/guide/mac-help/mh40616/mac)。已在 Windows 上检查双架构程序和游戏资源，Mac 实机运行待验证。
 
@@ -58,8 +58,29 @@ Mac 版使用临时签名，尚未取得 Apple Developer ID 签名和公证。[m
 | 查看四个据点的归属 | 按住 **Tab** 或 **M** |
 | 查看操作手册、隐藏界面、切换全屏 | **F1** · **H** · **F11** |
 
+<a name="performance"></a>
+## 2.2.0 · 性能与稳定性
+
+在 **12 对 12** 的对照测试里，普通瞄具每次重绘的 CPU 耗时中位数从 **710 降至 272 微秒**，实时战术地图从 **169 降至 109 微秒**。这组无窗口测试只统计界面绘制指令的准备时间。整局帧率和特定设备上的卡顿仍需结合显卡与渲染环境验证。详见 [2.1 与 2.2 性能对比](docs/性能对比-2.2.csv)和[测试条件](docs/优化与实测.md)。
+
+| 十项优化 | 战斗中有哪些变化 |
+|---|---|
+| 车辆与 AI | 停车时复用地面采样，占点与补给共用一次位置检查，AI 每次决策只统计一次队友分布。寻路时复用地形高度，近车碰撞减少重复计算。 |
+| 瞄具和地图 | 保留镜框刻度与地图底层，战斗中继续更新车辆位置、比分和占领进度。 |
+| 烟尘和火光 | 更新粒子时同步判断可见性，烟尘密集时成批提交给渲染器。 |
+| 阴影 | 常规版标准档使用固定柔化，精细档保留随距离变化的阴影柔化。仅 **ECO 入口＋流畅画质** 将方向光阴影贴图从 2048 × 2048 降到 1024 × 1024。其他组合保留 2048 × 2048。 |
+
+<details>
+<summary>遇到卡顿时，怎样查看本机日志</summary>
+
+Windows 和 macOS 发行版轮换保存 `frame-watch-a.log` 与 `frame-watch-b.log`，每份最多 512 KiB。日志包含渲染方式、显卡、地图、车辆和特效数量，以及游戏更新之间的时间间隔。**诊断数据只保留在本机，游戏不会向外发送。** 反馈卡顿时，可查找事发前后标有 `slow`、`stall` 或 `resume` 的几行。
+
+Windows 在资源管理器地址栏输入 `%APPDATA%\WhiteCorridor44`。macOS 在访达中按 **⌘⇧G**，输入 `~/Library/Application Support/WhiteCorridor44`。启动命令末尾加 `-- --no-frame-log` 可关闭当次记录，两个 Windows 入口都支持。详见[启动示例](docs/BUILD.zh-CN.md#frame-log)。
+
+</details>
+
 <a name="skirmish"></a>
-## 2.1.0 新玩法 · 维斯瓦河畔，KV-2 对鼠式
+## 自由作战 · 维斯瓦河畔，KV-2 对鼠式
 
 **选定阵营，就能看到对应的车型。** 自由作战中，双方都从各自阵营的名单里抽签或手动编队。下列三款车也可在所属阵营的战役中驾驶。经典行动选择「东线 · 维斯瓦河畔」，还能开上 KV-2 或鼠式。
 
@@ -69,7 +90,7 @@ Mac 版使用临时签名，尚未取得 Apple Developer ID 签名和公证。[m
 
 | 阵营 | 车型 | 编队点数 | 游戏内说明 |
 |---|---|---:|---|
-| 苏联 | **KV-2 重型坦克** | 275 | 新增独立模型，近、中、远三档都保留高大的方形炮塔。 |
+| 苏联 | **KV-2 重型坦克** | 275 | 独立模型，近、中、远三档都保留高大的方形炮塔。 |
 | 德国 | **鼠式**（Maus） | 400 | 德国原型车，游戏中的参战情节为架空设定。 |
 | 日本 | **九四式轻装甲车**（豆坦） | 100 | 在日本的编队名单中选择「九四式」。 |
 
@@ -192,7 +213,7 @@ python tools/package.py
 ```powershell
 & $engine --headless --path game --export-release "macOS" "../build/WhiteCorridor-macOS.zip"
 python tools/macos/package_mac.py --rcodesign ./rcodesign.exe
-python tools/macos/verify_bundle.py build/WhiteCorridor-2.1-macOS-Universal.zip
+python tools/macos/verify_bundle.py build/WhiteCorridor-2.2-macOS-Universal.zip
 ```
 
 最后一步用 Python 3.9 以上版本打包。单独生成源码包可执行 `python tools/package.py --source-only`。字体、地形和车辆资源的制作方法见[编译与资源重建](docs/BUILD.zh-CN.md)。

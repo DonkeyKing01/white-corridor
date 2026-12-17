@@ -19,6 +19,7 @@ const DISPLAY=preload("res://fonts/Anton-Regular.res")
 var mono=SystemFont.new()
 var game
 var rects=[]
+var friends_button=Rect2()
 var W:float
 var H:float
 var C:Vector2
@@ -210,7 +211,7 @@ func title():
 	var enemy=clampi(plan.get("enemy",1),0,Fleet.SIDES.size()-1)
 	var map_id=clampi(plan.get("map",0),0,game.MAPS.size()-1)
 	var versus=Fleet.SIDES[own]+"  对  "+Fleet.SIDES[enemy]+"    /    "+game.MAPS[map_id]
-	_mode_entry(0,x,y+347,w,names[0],"最多 12 对 12","自选编队与出发位置，限时争夺据点",versus)
+	_mode_entry(0,x,y+347,w,names[0],"单人 / 好友联机","单人最多 12 对 12，或与好友组队、对抗",versus)
 	var side=game.tour_side
 	var done=game.completed(side)
 	var index=mini(done,game.Chapters.count(side)-1)
@@ -224,7 +225,7 @@ func title():
 	var end=W-left
 	text_at(Fleet.NAME[game.hero.profile],end,H-94,25,PAPER,BOLD,2,3)
 	text_at("%.1f 吨     /     %d 人"%[Fleet.MASS[game.hero.profile],Fleet.CREW[game.hero.profile]],end,H-65,17,CYAN,REG,2,3)
-	text_at(("ECO     /     " if game.stable_video else "")+"单人作战     ·     版本 "+game_version,end,H-37,16,DULL,REG,2)
+	text_at(("ECO     /     " if game.stable_video else "")+"版本 "+game_version,end,H-37,16,DULL,REG,2)
 
 func friendly_fire_on():
 	return game.skirmish and not game.campaign and game.friendly_fire
@@ -277,7 +278,14 @@ func deployment():
 	fade("left",0,0,W*.65,H,.98)
 	fade("up",0,H-357,W,357,.9)
 	fade("down",0,0,W,216,.84)
-	header("战役模式" if story else "自由作战","CAMPAIGN     /     16" if story else "SKIRMISH     /     PVE")
+	header("战役模式" if story else "自由作战","CAMPAIGN     /     16" if story else "SKIRMISH     /     PVE + LAN")
+	if not story:
+		friends_button=Rect2(x+w-156,111,156,51)
+		var over_link=friends_button.has_point(get_local_mouse_position())
+		draw_rect(friends_button,PAPER if over_link else CYAN)
+		panel(x+w-144,122,29,29,INK)
+		text_at("L",x+w-129,144,20,PAPER,mono,1)
+		text_at("好友联机",x+w-101,144,20,INK,BOLD)
 	var items=game.choices()
 	var manual=not story and game.manual_enabled
 	var unlimited=manual and game.manual_unlimited
@@ -315,7 +323,7 @@ func deployment():
 	else:
 		var tip="双方随机编队。进入手动编队可逐辆调整。" if not manual else "手动编队已启用，双方各可编入 %d 辆。"%Fleet.MAX_TEAM
 		match items[game.cursor]:
-			"部署出发":tip="先选出发位置。可直接前往 A、B 点前沿。"
+			"部署出发":tip="单人选点出发    /    按 L 与好友联机"
 			"手动编队":tip="自选双方车型和数量，也可解除预算限制。"
 			"我方阵营","对手阵营":tip="德国 · 鼠式原型车    日本 · 九四式    苏联 · KV-2"
 			"我的座车":tip="可在我方编队内切换座车。" if manual else "切换座车可查看本阵营各车型的游戏数值。"
@@ -354,7 +362,8 @@ func deployment():
 
 func pause():
 	overlay()
-	header("行动暂停","CAMPAIGN" if game.campaign else "SKIRMISH")
+	var linked=game.get("net")!=null and game.net.state=="battle"
+	header("联机继续中" if linked else "行动暂停","CAMPAIGN" if game.campaign else "SKIRMISH")
 	text_at(game.MAPS[game.arena]+"    /    "+timer_label(game.time),left,209,22,GOLD)
 	if game.campaign:
 		var x=left+437.
@@ -368,6 +377,7 @@ func pause():
 		text_at(game.MAPS[game.arena],x,y-25,25,PAPER,BOLD)
 		text_at("剩余时间    "+timer_label(ceili(op.remaining)),x+w,y-25,20,GOLD,BOLD,2)
 		team_report(x,y,w)
+		if linked:text_at("对局仍在进行，返回战斗后按住 N 查看玩家名册。",x,y+432,19,GOLD,BOLD)
 	var names=game.choices()
 	for i in names.size():entry(i,left,276+i*75,386,60,names[i],"ESC" if i==0 else "",i==0)
 	foot()
@@ -646,10 +656,13 @@ func _draw():
 	C=size*.5
 	left=roundf(W*.065)
 	rects.clear()
+	friends_button=Rect2()
+	if game.mode!="friends":game.friends_ui.hide_inputs()
 	option_centers.clear()
 	match game.mode:
 		"menu":title()
 		"chapter","deploy":deployment()
+		"friends":game.friends_ui.draw(self,game)
 		"insertion":preload("res://insertion_ui.gd").draw(self,game)
 		"lineup":preload("res://lineup.gd").draw(self,game)
 		"pause":pause()
@@ -658,5 +671,7 @@ func _draw():
 		"win","loss","draw":result()
 		"play":
 			battle()
+			if Input.is_key_pressed(KEY_N) and game.net.state=="battle" and not game.show_map and game.hero.alive:
+				game.friends_ui.roster(self,game)
 
 func battle():pass

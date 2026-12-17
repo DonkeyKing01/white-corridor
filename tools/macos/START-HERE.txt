@@ -1,20 +1,28 @@
-白色走廊 2.3.0    /    WHITE CORRIDOR
+白色走廊 2.5.0-beta.1    /    WHITE CORRIDOR
+
+好友联机    /    2–4 人    /    同一版 2.5.0-beta.1
+自由作战按 L。房主选择局域网或 Tailscale 的 IPv4 建房，复制地址给好友。
+好友输入地址加入，选队、选车、准备。房主点击「开始对局」。UDP 32445。
+127.0.0.1 只用于同机。仅与信任的朋友联机。按住 N 看名册，Esc 和地图保持实时。
+断线后 AI 接手。在原设备使用原昵称和地址可重新加入，房主退出会结束房间。
+单人和好友房共用本 Beta 的独立存档。正式版存档保留在原目录。
+
 macOS · Universal 2 · Apple Silicon + Intel x86_64
 
-解压 ZIP，将 White Corridor.app 拖入「应用程序」，双击运行。
+解压 ZIP，将 White Corridor Beta.app 拖入「应用程序」，双击运行。
 建议使用支持 Metal 的 Mac、键盘和带滚轮的鼠标。游戏界面及操作手册为简体中文。
 按 F1 查看按键。部分 Mac 键盘需要同时按住 Fn。按 Esc 暂停。
-存档与设置位于 ~/Library/Application Support/WhiteCorridor44/。
+存档与设置位于 ~/Library/Application Support/WhiteCorridor44_Beta/。
 
 本版采用临时签名，未经 Apple Developer ID 签名或苹果公证。macOS 可能阻止首次启动。
 已在 Windows 上完成跨平台导出、双架构静态检查和游戏资源测试，Mac 实机运行待验证。
 请先核对下载来源与校验值。系统的安全提示请参考下面的 Apple 官方说明。
 
-Extract the ZIP, move White Corridor.app to Applications and open it.
+Extract the ZIP, move White Corridor Beta.app to Applications and open it.
 The game uses Godot Forward+ and requires a compatible graphics device.
 A mouse with a scroll wheel and a keyboard are recommended. Press F1 for the
 controls or Fn + F1 on some Mac keyboards. The interface is in Simplified Chinese.
-Settings and saves are stored under ~/Library/Application Support/WhiteCorridor44/.
+Settings and saves are stored under ~/Library/Application Support/WhiteCorridor44_Beta/.
 
 This build is ad hoc signed. It has no Apple Developer ID signature or Apple
 notarization. macOS may block the first launch. The Universal 2 binary and game
@@ -28,6 +36,6 @@ https://github.com/DonkeyKing01/white-corridor
 
 2.2 在存档目录保存最近两次本机运行的帧耗时日志 frame-watch-a.log 和 frame-watch-b.log，每份上限 512 KiB。详细说明见《说明与史料》。
 
-自由作战开局按 1–4 切换快捷点，或点击地图蓝色区域。Return 确认，Esc 返回编队。
+单人自由作战开局按 1–4 切换快捷点，或点击地图蓝色区域。Return 确认，Esc 返回编队。
 
 自由作战默认采用战力积分和据点控制。击毁敌车按车价得分，误杀友车扣同等分数。每方对每处据点的首次占领得 25 分，控制每满 10 秒得 5 分，争夺期间暂停计时。可在编队页的「胜负规则」切换为纯击毁数。

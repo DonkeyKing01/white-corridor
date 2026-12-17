@@ -1,0 +1,489 @@
+extends RefCounted
+## Private games use their own ENet peer. No scene RPC or remote object decoding.
+const PORT=32445
+const VERSION="WC25.1"
+const MAX_PLAYERS=4
+const FLEET=preload("res://fleet.gd")
+const MatchRoom=preload("res://friends_match.gd")
+var g
+var state:="idle"
+var hosting:=false
+var status:=""
+var nick:=""
+var address:=""
+var bind_ip:=""
+var my_id:=0
+var players:Array=[]
+var arena:=0
+var duration:=300
+var peer:ENetMultiplayerPeer
+var match_room
+var prefs:="user://friends.cfg"
+var _ticket:=""
+var _keys:={}
+var _links:={}
+var _started:=0
+var _last_beat:=0
+var _hello:=false
+var _revision:=0
+var _loaded:={}
+var _config:={}
+var _saved:={}
+var _kick_list:={}
+var _closing:={}
+var _grace:=0
+var tx:=0
+var rx:=0
+
+func setup(game):
+	g=game
+	var cfg=ConfigFile.new()
+	if cfg.load(prefs)==OK:
+		nick=str(cfg.get_value("room","nick","")).left(12)
+		address=str(cfg.get_value("room","address","")).left(15)
+
+func _remember():
+	var cfg=ConfigFile.new()
+	cfg.load(prefs)
+	cfg.set_value("room","nick",nick)
+	cfg.set_value("room","address",address)
+	if not hosting:
+		var section=address+"-"+nick.to_lower()
+		_ticket=str(cfg.get_value(section,"ticket",""))
+		if _ticket.length()!=32:_ticket=Crypto.new().generate_random_bytes(16).hex_encode()
+		cfg.set_value(section,"ticket",_ticket)
+	cfg.save(prefs)
+
+static func valid_name(s:String)->bool:
+	if s.length()<1 or s.length()>12:return false
+	for i in s.length():
+		var c=s.unicode_at(i)
+		if c in [45,95] or (c>=48 and c<=57) or (c>=65 and c<=90) or (c>=97 and c<=122) or (c>=0x4e00 and c<=0x9fff):continue
+		return false
+	return true
+
+static func private_ip(ip:String)->bool:
+	if not ip.is_valid_ip_address() or ip.contains(":"):return false
+	var pieces=ip.split(".")
+	if pieces.size()!=4:return false
+	for part in pieces:
+		if str(int(part))!=part:return false
+	var a=int(pieces[0])
+	var b=int(pieces[1])
+	return ip=="127.0.0.1" or a==10 or (a==192 and b==168) or (a==172 and b>=16 and b<=31) or (a==100 and b>=64 and b<=127)
+
+func addresses()->Array:
+	var out=[]
+	for ip in IP.get_local_addresses():
+		if private_ip(ip) and ip!="127.0.0.1" and ip not in out:
+			if ip.begins_with("100."):out.push_front(ip)
+			else:out.append(ip)
+	out.append("127.0.0.1")
+	return out
+
+func player(id:int):
+	for p in players:
+		if p.id==id:return p
+	return null
+
+func _seat(id:int,who:String,profile:int)->Dictionary:
+	return {"id":id,"nick":who,"profile":profile,"team":0,"ready":id==1,"online":true,"code":0,"revision":0}
+
+func _valid(s:String)->bool:
+	if state!="idle":return false
+	if not valid_name(s):
+		status="昵称限 1 至 12 个汉字、字母、数字、短横线或下划线"
+		return false
+	return true
+
+func host(ip:String,who:String):
+	if not _valid(who):return
+	if ip not in addresses():
+		status="请选择本机可用的局域网或虚拟网地址"
+		return
+	peer=ENetMultiplayerPeer.new()
+	peer.set_bind_ip(ip)
+	if peer.create_server(PORT,8)!=OK:
+		peer=null
+		status="建房失败，请检查所选地址与端口占用"
+		return
+	peer.peer_connected.connect(_connected)
+	peer.peer_disconnected.connect(_lost)
+	hosting=true
+	bind_ip=ip
+	nick=who
+	my_id=1
+	arena=g.arena
+	duration=g.time_limit
+	_remember()
+	players=[_seat(1,nick,g.roster_own[0])]
+	state="lobby"
+	status="等待好友加入    /    UDP 32445"
+
+func join_room(ip:String,who:String):
+	if not _valid(who):return
+	if not private_ip(ip):
+		status="请输入房主的局域网或 Tailscale IPv4 地址"
+		return
+	peer=ENetMultiplayerPeer.new()
+	if peer.create_client(ip,PORT)!=OK:
+		peer=null
+		status="连接失败，请检查地址"
+		return
+	address=ip
+	nick=who
+	_remember()
+	state="connecting"
+	_started=Time.get_ticks_msec()
+	status="正在连接房主"
+	_hello=false
+
+func _connected(id:int):
+	_links[id]=Time.get_ticks_msec()
+
+func _lost(id:int):
+	_links.erase(id)
+	_kick_list.erase(id)
+	_loaded.erase(id)
+	_closing.erase(id)
+	var p=player(id)
+	if not p:return
+	if state=="result":
+		p.online=false
+		return
+	if state=="lobby":
+		players.erase(p)
+		_keys.erase(p.nick.to_lower())
+	else:
+		p.online=false
+		if match_room:match_room.release(p)
+	_broadcast_room()
+
+func close():
+	if peer:
+		if state!="result" and peer.get_connection_status()==MultiplayerPeer.CONNECTION_CONNECTED:
+			if hosting:
+				for p in players:
+					if p.id!=1 and p.online:send(p.id,["bye","房主已关闭房间"])
+			else:send(1,["leave"])
+			peer.host.flush()
+		peer.close()
+		peer=null
+	if match_room:
+		match_room.clear()
+		match_room=null
+	if not _saved.is_empty():
+		for k in _saved:g.set(k,_saved[k])
+		_saved.clear()
+	state="idle"
+	status=""
+	hosting=false
+	players.clear()
+	_links.clear()
+	_keys.clear()
+	_kick_list.clear()
+	_loaded.clear()
+	_closing.clear()
+	_grace=0
+	_config.clear()
+	my_id=0
+	_hello=false
+	_revision=0
+
+func _fail(why:String):
+	var go_back=g.mode!="friends"
+	close()
+	if go_back:
+		g.deployment(false)
+		g.mode="friends"
+		g.cursor=0
+		Input.mouse_mode=Input.MOUSE_MODE_VISIBLE
+	status=why
+
+func send(id:int,data:Array,fast:=false):
+	if peer==null or peer.get_connection_status()!=MultiplayerPeer.CONNECTION_CONNECTED:return
+	var bytes=JSON.stringify(data).to_utf8_buffer()
+	packet(id,bytes,fast)
+
+func packet(id:int,bytes:PackedByteArray,fast:bool):
+	if hosting and not _links.has(id):return
+	peer.set_target_peer(id)
+	peer.transfer_channel=0
+	peer.transfer_mode=MultiplayerPeer.TRANSFER_MODE_UNRELIABLE_ORDERED if fast else MultiplayerPeer.TRANSFER_MODE_RELIABLE
+	if peer.put_packet(bytes)==OK:tx+=bytes.size()
+
+func _broadcast_room():
+	for p in players:
+		if p.id!=1 and p.online:send(p.id,["room",arena,duration,players])
+
+func _deny(id:int,why:String):
+	send(id,["bye",why])
+	_kick_list[id]=Time.get_ticks_msec()+500
+
+func _accept(id:int,d:Array):
+	if player(id):return
+	if d.size()!=5 or d[1]!=VERSION:
+		_deny(id,"版本不同，请使用同一版白色走廊")
+		return
+	if not d[2] is String or not valid_name(d[2]) or not d[3] is String or d[3].length()!=32 or not d[4] is float or d[4]<0 or d[4]>=FLEET.CODE.size():
+		_deny(id,"昵称或车型无效")
+		return
+	var key=d[2].to_lower()
+	for p in players:
+		if p.nick.to_lower()!=key:continue
+		if state=="battle" and not p.online and _keys.get(key)==d[3]:
+			p.id=id
+			p.revision=0
+			p.online=true
+			_broadcast_room()
+			send(id,["load",_config])
+			g.message(p.nick+" 正在重新接入")
+			return
+		_deny(id,"昵称已占用，请换名或等待旧连接断开")
+		return
+	if state!="lobby":
+		_deny(id,"本局已开始，仅原车组可重连")
+		return
+	if players.size()>=MAX_PLAYERS:
+		_deny(id,"房间已满")
+		return
+	_keys[key]=d[3]
+	players.append(_seat(id,d[2],int(d[4])))
+	_broadcast_room()
+
+func change(team:int,profile:int,ready:bool):
+	if state!="lobby" or team not in [0,1] or profile<0 or profile>=FLEET.CODE.size():return
+	if hosting:_change(player(1),0,profile,true)
+	else:
+		# A quick second click must use the pending selection, even before
+		# the first acknowledgement makes the round trip.
+		var me=player(my_id)
+		if not me:return
+		_revision+=1
+		me.team=team
+		me.profile=profile
+		me.ready=ready
+		send(1,["pick",team,profile,ready,_revision])
+
+func _change(p,team:int,profile:int,ready:bool):
+	if team not in [0,1] or profile<0 or profile>=FLEET.CODE.size():return
+	var changed=p.profile!=profile or p.team!=team
+	p.profile=profile
+	p.team=team
+	p.ready=p.id==1 or (ready and not changed)
+	_broadcast_room()
+
+func can_start()->bool:
+	if not hosting or state!="lobby" or players.size()<2:return false
+	for p in players:
+		if not p.ready or not p.online:return false
+	return true
+
+func launch():
+	if not can_start():return
+	var teams=[[],[]]
+	for p in players:
+		p.code=(32 if p.team==0 else 61)+teams[p.team].size()
+		teams[p.team].append(p.profile)
+	for side in 2:
+		var draft=g.roster_own if side==0 else g.roster_enemy
+		while teams[side].size()<4:
+			var n=teams[side].size()
+			teams[side].append(draft[n%draft.size()])
+	_config={"arena":arena,"time_limit":duration,"roster_seed":randi()&0x7fffffff,"hard":g.hard,"friendly_fire":g.friendly_fire,"points_mode":g.points_mode,"paint":g.paint,"rival_paint":g.rival_paint,"own_side":g.own_side,"enemy_side":g.enemy_side,"teams":teams}
+	_broadcast_room()
+	for p in players:
+		if p.id!=1:send(p.id,["load",_config])
+	peer.host.flush()
+	_load()
+	_loaded[1]=true
+
+func _load():
+	state="loading"
+	status="等待各车组进入战区"
+	_started=Time.get_ticks_msec()
+	for k in _config:
+		if k=="teams":continue
+		_saved[k]=g.get(k)
+		g.set(k,_config[k] if _config[k] is bool else int(_config[k]))
+	g.skirmish=true
+	g.large=true
+	g.campaign=false
+	g.defense=false
+	g.east=g.arena==1
+	g.prepare(false)
+	match_room=MatchRoom.new()
+	match_room.setup(self)
+	g.mode="friends"
+	g.cursor=0
+	g.aim_camera(.1)
+	if not hosting:send(1,["loaded"])
+
+func draft():
+	g.roster_own.assign(_config.teams[0])
+	g.roster_enemy.assign(_config.teams[1])
+
+func _go():
+	state="battle"
+	g._enter_play()
+	g.message("好友联机    /    N 查看车组    /    各车自主作战",4.)
+	if hosting:
+		for p in players:
+			if p.id!=1 and p.online:
+				match_room.attach(p)
+				send(p.id,["go"])
+		match_room.push(true)
+
+func _host_packet(id:int,d:Array):
+	if d[0]=="hello":
+		_accept(id,d)
+		return
+	var p=player(id)
+	if not p:return
+	match d[0]:
+		"leave":
+			_lost(id)
+			_kick_list[id]=Time.get_ticks_msec()+100
+		"pick":
+			if state=="lobby" and d.size()==5 and d[1] is float and d[2] is float and d[3] is bool and d[4] is float:
+				p.revision=int(d[4])
+				_change(p,int(d[1]),int(d[2]),d[3])
+		"loaded":
+			if state not in ["loading","battle"] or _loaded.has(id):return
+			_loaded[id]=true
+			if state=="battle":
+				match_room.attach(p)
+				send(id,["go"])
+				match_room.push(true)
+		"action":
+			if state=="battle" and _loaded.has(id):match_room.action(p,d)
+
+func _guest_packet(d:Array):
+	match d[0]:
+		"bye":_fail(str(d[1]))
+		"room":
+			if d.size()!=4 or not d[3] is Array:return
+			arena=int(d[1])
+			duration=int(d[2])
+			var previous=player(my_id)
+			players=d[3]
+			for p in players:
+				for k in ["id","team","profile","code"]:p[k]=int(p[k])
+				if p.id==my_id and previous and p.revision<_revision:
+					p.team=previous.team
+					p.profile=previous.profile
+					p.ready=previous.ready
+			if state=="connecting":
+				state="lobby"
+				status="已加入房间，选好座车后准备"
+		"load":
+			if state!="lobby" or d.size()!=2 or not d[1] is Dictionary:return
+			_config=d[1]
+			_load()
+		"go":
+			if state=="loading":_go()
+		"event":
+			if state=="battle":match_room.effect(d)
+		"final":
+			if state=="battle":
+				if g.mode=="pause":g.mode="play"
+				match_room.end_stats(d)
+				g.ops.draw=g.ops.score[0]==g.ops.score[1]
+				g.finish_battle(g.ops.score[0]>g.ops.score[1],"时间到   %d  /  %d"%g.ops.score)
+				state="result"
+				send(1,["received"])
+				peer.host.flush()
+
+func _receive(id:int,bytes:PackedByteArray):
+	rx+=bytes.size()
+	if bytes.is_empty() or bytes.size()>4096 or _kick_list.has(id):return
+	if hosting and not _links.has(id):return
+	if not hosting and id!=1:return
+	_links[id]=Time.get_ticks_msec()
+	if bytes[0]==0x57:
+		if state!="battle":return
+		if hosting:
+			if _loaded.has(id) and player(id):match_room.receive_input(player(id),bytes)
+		else:match_room.receive_world(bytes)
+		return
+	if bytes[0]!=91 or (hosting and bytes.size()>512):return
+	var data=JSON.parse_string(bytes.get_string_from_utf8())
+	if not data is Array or data.is_empty() or not data[0] is String:return
+	if hosting:_host_packet(id,data)
+	else:_guest_packet(data)
+
+func ready_ack()->PackedByteArray:
+	return JSON.stringify(["received"]).to_utf8_buffer()
+
+func awaiting_result()->bool:
+	return state=="result" and hosting and not _closing.is_empty() and Time.get_ticks_msec()<_grace
+
+func poll():
+	if not peer:return
+	if state=="result":
+		# Keep ENet alive for acknowledgements and retransmission, even when
+		# the host is already reading their scorecard.
+		if peer.get_connection_status()!=MultiplayerPeer.CONNECTION_CONNECTED:return
+		peer.poll()
+		for i in mini(peer.get_available_packet_count(),128):
+			var id=peer.get_packet_peer()
+			var b=peer.get_packet()
+			if hosting and b==ready_ack():_closing.erase(id)
+		return
+	peer.poll()
+	var now=Time.get_ticks_msec()
+	if not hosting:
+		if peer.get_connection_status()==MultiplayerPeer.CONNECTION_DISCONNECTED:
+			_fail("连接已断开，可用原昵称和地址重新加入")
+			return
+		if not _hello and peer.get_connection_status()==MultiplayerPeer.CONNECTION_CONNECTED:
+			my_id=peer.get_unique_id()
+			send(1,["hello",VERSION,nick,_ticket,g.roster_own[0]])
+			_hello=true
+			_links[1]=now
+	for i in mini(peer.get_available_packet_count(),128):
+		var id=peer.get_packet_peer()
+		var bytes=peer.get_packet()
+		_receive(id,bytes)
+		if not peer or state=="result":return
+	if not hosting:
+		var limit=40000 if state=="loading" else 10000
+		if now-_links.get(1,_started)>limit:
+			_fail("连接超时，请检查地址与网络后重试")
+			return
+	elif state=="loading":
+		var ready=true
+		for p in players:
+			if p.online and not _loaded.has(p.id):
+				if now-_started>35000:_drop(p.id)
+				else:ready=false
+		if ready:_go()
+	if now-_last_beat>1000:
+		_last_beat=now
+		if hosting:
+			for id in _links.keys():
+				if _kick_list.has(id):continue
+				if now-_links[id]>(40000 if state=="loading" or (state=="battle" and not _loaded.has(id)) else 8000):
+					_drop(id)
+				elif player(id):send(id,["ping"])
+		elif _hello:send(1,["ping"])
+	if hosting:
+		for id in _kick_list.keys():
+			if now>=_kick_list[id]:_drop(id)
+
+func _drop(id:int):
+	_lost(id)
+	peer.disconnect_peer(id,true)
+
+func advance(dt:float,gas:float,steer:float,brake:bool,trigger:bool,repair:bool,save:bool):
+	if hosting:
+		g.simulation(dt,gas,steer,brake,trigger,repair,save)
+		match_room.after_step(dt)
+		if g.mode in ["win","draw","loss"]:
+			for p in players:
+				if p.id!=1 and p.online:_closing[p.id]=true
+			_grace=Time.get_ticks_msec()+2700
+			match_room.finish()
+			peer.host.flush()
+			state="result"
+	else:match_room.present(dt,gas,steer,brake,trigger,repair,save)

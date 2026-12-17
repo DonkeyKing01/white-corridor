@@ -42,6 +42,7 @@ var deaths := 0
 var draw := false
 var assisted := false
 var _random := RandomNumberGenerator.new()
+var home_marker:=BASE
 var _north := Vector2(0.,-510.)
 var _crews := {}
 var _marker := Vector3.ZERO
@@ -139,6 +140,13 @@ func cycle():
 
 
 func issue(key,marker=null):
+	if g.net.state=="battle":
+		if key==5:cycle()
+		elif key==6:
+			if g.net.hosting:support()
+			else:g.net.send(1,["action","supply"])
+		else:g.event("联机时友车自主作战，按 N 查看车组")
+		return
 	if key==7:
 		_autonomy()
 		g.message("各车自主选择据点。",2.8)
@@ -293,6 +301,10 @@ func _check_spawn():
 
 func _staging(u)->Vector2:
 	var staging:Vector2=_north if u.enemy else BASE
+	if u.remote_control:
+		var choice=g.net.match_room.remotes[u].spawn
+		if choice==1:return staging
+		if choice>=2 and spawn_status(choice-2,u.enemy)==SpawnStatus.READY:return SITES[choice-2]
 	if u==g.hero:
 		_check_spawn()
 		if spawn_choice==1:return BASE
@@ -323,7 +335,9 @@ func _return(u):
 	else:
 		_crews[u]=Crew.new()
 		_crews[u].first_shot=u.attack_count
-		_decide(u,_crews[u])
+		if g.net.hosting and g.net.match_room and g.net.match_room.seats.has(u.code):
+			g.net.match_room.seats[u.code].reset()
+		if not u.remote_control:_decide(u,_crews[u])
 
 
 func _dispatch(u,i:int,restock:bool):
@@ -525,6 +539,9 @@ func _service(dt:float):
 		if u.enemy:g.hostile_count+=1
 		var state:Crew=_crews[u]
 		var spot:=_dock(u,state.circles)
+		if u.remote_control:
+			g.net.match_room.service(g.net.match_room.remotes[u],spot,dt)
+			continue
 		if state.returning and state.job<0 and u.position.distance_squared_to(u.destination)<900. and u.stagger<=0. and u.danger_left<=0.:
 			spot=4
 		if spot!=state.dock:state.wait=0.

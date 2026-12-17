@@ -2,7 +2,7 @@
 
 # ❄️ 白色走廊
 
-**驾驶 32 号车，穿过两处积雪的路口，去林场接应等候的友军。**
+**七国战役，十六道命令。自由作战支持 2–4 位好友组队或对抗。**
 
 <p align="center">
   <a href="README.md"><img alt="English" src="https://img.shields.io/badge/English-dbeafe?style=flat-square"></a>
@@ -10,36 +10,44 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/DonkeyKing01/white-corridor/releases/tag/v2.3.0"><img alt="Version 2.3.0" src="https://img.shields.io/badge/Version-2.3.0-d19736"></a>
+  <a href="docs/BUILD.zh-CN.md"><img alt="2.5.0 Beta 1" src="https://img.shields.io/badge/Beta-2.5.0--beta.1-d19736"></a>
   <a href="https://godotengine.org/download/archive/4.5.1-stable/"><img alt="Godot 4.5.1" src="https://img.shields.io/badge/Godot-4.5.1-478CBF?logo=godotengine&logoColor=white"></a>
-  <a href="https://github.com/DonkeyKing01/white-corridor/releases/download/v2.3.0/WhiteCorridor-2.3.0.zip"><img alt="Windows x64" src="https://img.shields.io/badge/Windows-x64-1667AB"></a>
-  <a href="https://github.com/DonkeyKing01/white-corridor/releases/download/v2.3.0/WhiteCorridor-2.3.0-macOS-Universal.zip"><img alt="macOS Universal 2" src="https://img.shields.io/badge/macOS-Universal%202-333333"></a>
-  <a href="#modes"><img alt="Single-player PvE" src="https://img.shields.io/badge/PvE-Single%20player-527450"></a>
+  <a href="#build"><img alt="Windows x64" src="https://img.shields.io/badge/Windows-x64-1667AB"></a>
+  <a href="#build"><img alt="macOS Universal 2" src="https://img.shields.io/badge/macOS-Universal%202-333333"></a>
+  <a href="#modes"><img alt="2–4 players" src="https://img.shields.io/badge/Co--op-2%E2%80%934-527450"></a>
   <a href="docs/说明与史料.md"><img alt="Simplified Chinese interface" src="https://img.shields.io/badge/Interface-zh--CN-525962"></a>
 </p>
 
 <p align="center">
   <b>七个阵营 · 十六章战役 · 22 款车型 · 七张地图</b><br>
-  <a href="#play">开始游戏</a> · <a href="#scoring">2.3.0 胜负规则</a> · <a href="#deployment">开局选点</a> · <a href="#performance">性能优化</a> · <a href="#skirmish">自由作战</a> · <a href="#footage">实机片段</a> · <a href="#maps">战场一览</a> · <a href="#build">源码编译</a> · <a href="docs/说明与史料.md">玩家手册与史料</a>
+  <a href="#play">开始游戏</a> · <a href="#scoring">胜负规则</a> · <a href="#deployment">开局选点</a> · <a href="#performance">性能优化</a> · <a href="#skirmish">自由作战</a> · <a href="#footage">实机片段</a> · <a href="#maps">战场一览</a> · <a href="#build">源码编译</a> · <a href="docs/说明与史料.md">玩家手册与史料</a>
 </p>
 
 <a href="#footage"><img src="docs/media/hero.jpg" width="880" alt="白色走廊 1.9 · 暮色中的雪地车队"></a><br>
 <sub>白色走廊 1.9 · 暮色中的雪地车队</sub>
 
-*一款以二战为背景的单人坦克游戏。支持 Windows 与 macOS 离线运行，简体中文界面，键盘和鼠标操作。*
+*二战坦克战，支持单人和局域网好友房。支持 Windows 与 macOS 离线运行，简体中文界面，键盘和鼠标操作。*
 
 </div>
 
 ---
 
 <a name="play"></a>
+## 2.5.0 Beta 1 · 仅本地测试
+
+选择 **自由作战 → 好友联机**，或按 **L**。房主先在编队页选好战区、时长和规则。所有人使用同版游戏并连接可信局域网或 Tailscale，房主选择可达 IPv4 地址建房，好友用地址加入。每队四辆，AI 补齐空位，按 **N** 查看车组。请保留本机配置以便断线后接回原车。详见[联机及战役说明](docs/说明与史料.md)。
+
+七国 16 章加入分路反攻、护送、压制与换防。英国「沙海值守」标准难度需要守住 4 波共 220 秒，团队击毁至少 6 辆，并清除近距离火力。
+
+<p align="center"><img width="49%" alt="Private room" src="docs/media/beta-guest.png"> <img width="49%" alt="Defense map" src="docs/media/beta-tactics.png"></p>
+
 ## 快速开始
 
-**[Windows x64](https://github.com/DonkeyKing01/white-corridor/releases/download/v2.3.0/WhiteCorridor-2.3.0.zip)**　完整解压 ZIP，双击 `WhiteCorridor.exe`，由 Godot 默认选择显卡。首次加载场景和着色器可能需要几秒钟。
+**[Windows x64](docs/BUILD.zh-CN.md)**　完整解压 ZIP，双击 `WhiteCorridor.exe`，由 Godot 默认选择显卡。首次加载场景和着色器可能需要几秒钟。
 
 **Windows 核显模式**　双显卡笔记本配有 Intel UHD、HD Graphics 或 Iris 核显及 64 位 Vulkan 驱动时，以普通用户身份双击同目录的 `WhiteCorridor-Stable.exe`。主菜单右下角会显示 **ECO**，默认以 1280 × 720 窗口、流畅画质、45 FPS 上限运行。两个入口共用存档，显示设置分开保存。
 
-**[macOS 通用版](https://github.com/DonkeyKing01/white-corridor/releases/download/v2.3.0/WhiteCorridor-2.3.0-macOS-Universal.zip)**　适用于 Apple 芯片和 Intel Mac。解压后将 `White Corridor.app` 拖入「应用程序」。部分键盘需按 Fn + F1 查看操作手册。
+**[macOS 通用版](docs/BUILD.zh-CN.md)**　适用于 Apple 芯片和 Intel Mac。解压后将 `White Corridor Beta.app` 拖入「应用程序」。部分键盘需按 Fn + F1 查看操作手册。
 
 Mac 版使用临时签名，尚未取得 Apple Developer ID 签名和公证。[macOS 可能拦截首次启动](https://support.apple.com/guide/mac-help/mh40616/mac)。Mac 实机运行待验证。
 
@@ -59,7 +67,7 @@ Mac 版使用临时签名，尚未取得 Apple Developer ID 签名和公证。[m
 | 查看操作手册、隐藏界面、切换全屏 | **F1** · **H** · **F11** |
 
 <a name="scoring"></a>
-## 2.3.0 · 自由作战，怎样才算赢？
+## 自由作战，怎样才算赢？
 
 **3 辆鼠式对 12 辆豆坦，双方各花 1,200 点。** 假设两队都没有据点得分和误杀，鼠式击毁 8 辆豆坦，豆坦击毁 3 辆鼠式。选择不同的 **自由作战 → 胜负规则**，赢家就会换边。
 
@@ -73,7 +81,7 @@ Mac 版使用临时签名，尚未取得 Apple Developer ID 签名和公证。[m
 - **首次夺取**　每方每局首次拿下每处据点得 **25 分**。双方各有一次机会，夺回同一处据点时不重复发放。
 - **持续控制**　每处据点稳控满 **10 秒得 5 分**。双方争夺或敌方单独进圈压点时暂停计时，守住后继续累计。恢复中立或易主后重新计时。
 
-纯击毁数模式每击毁一辆敌车得 1 分，误杀和据点均不计分。两种规则都在时间到时比较全队总分，分高者胜，同分平局。阵营战役继续按章节目标判定。
+纯击毁数模式每击毁一辆敌车得 1 分，误杀和据点均不计分。两种规则都在时间到时比较全队总分，分高者胜，同分平局。战役模式继续按章节目标判定。
 
 结算页列出双方的总击毁辆数、击毁价值、战损价值、据点得分和误杀扣分。战损价值仅作统计。
 
@@ -93,7 +101,7 @@ Mac 版使用临时签名，尚未取得 Apple Developer ID 签名和公证。[m
 
 也可以**左键点击蓝色区域**自选位置。金色标记代表实际落点，虚线指向建议目标，右侧显示直线距离。选点受阻时，游戏会在附近寻找安全位置，或提示你重新选点。
 
-用**方向键**或**滚轮**切换预设点，按 **Enter** 确认出发，按 **Esc** 返回编队。自由作战重新部署时可以再选一次。经典行动和阵营战役沿用原有出发位置。
+用**方向键**或**滚轮**切换预设点，按 **Enter** 确认出发，按 **Esc** 返回编队。自由作战重新部署时可以再选一次。战役模式沿用原有出发位置。
 
 <a name="performance"></a>
 ## 2.2.0 · 性能与稳定性
@@ -112,14 +120,14 @@ Mac 版使用临时签名，尚未取得 Apple Developer ID 签名和公证。[m
 
 Windows 和 macOS 发行版轮换保存 `frame-watch-a.log` 与 `frame-watch-b.log`，每份最多 512 KiB。日志包含渲染方式、显卡、地图、车辆和特效数量，以及游戏更新之间的时间间隔。**诊断数据只保留在本机，游戏不会向外发送。** 反馈卡顿时，可查找事发前后标有 `slow`、`stall` 或 `resume` 的几行。
 
-Windows 在资源管理器地址栏输入 `%APPDATA%\WhiteCorridor44`。macOS 在访达中按 **⌘⇧G**，输入 `~/Library/Application Support/WhiteCorridor44`。启动命令末尾加 `-- --no-frame-log` 可关闭当次记录，两个 Windows 入口都支持。详见[启动示例](docs/BUILD.zh-CN.md#frame-log)。
+Windows 在资源管理器地址栏输入 `%APPDATA%\WhiteCorridor44_Beta`。macOS 在访达中按 **⌘⇧G**，输入 `~/Library/Application Support/WhiteCorridor44_Beta`。启动命令末尾加 `-- --no-frame-log` 可关闭当次记录，两个 Windows 入口都支持。详见[启动示例](docs/BUILD.zh-CN.md#frame-log)。
 
 </details>
 
 <a name="skirmish"></a>
 ## 自由作战 · 维斯瓦河畔，KV-2 对鼠式
 
-**选定阵营，就能看到对应的车型。** 自由作战中，双方都从各自阵营的名单里抽签或手动编队。下列三款车也可在所属阵营的战役中驾驶。经典行动选择「东线 · 维斯瓦河畔」，还能开上 KV-2 或鼠式。
+**选定阵营，就能看到对应的车型。** 自由作战中，双方都从各自阵营的名单里抽签或手动编队。下列三款车也可在所属阵营的战役中驾驶。
 
 <p align="center">
   <a href="docs/media/kv2-21.png"><img src="docs/media/kv2-21.png" width="820" alt="白色走廊 2.1 · 维斯瓦河畔自由作战，苏联 KV-2 与德国鼠式一对一"></a>
@@ -156,7 +164,7 @@ Windows 在资源管理器地址栏输入 `%APPDATA%\WhiteCorridor44`。macOS �
 | **己方据点** | 在己方控制且没有争夺的据点连续补给 4 秒，可修复全部部件，整车最多恢复耐久上限的 22%。按 **7** 让友车自主选择路线。 |
 | **复活地图** | 复活倒计时内可点地图标记或列表，也可按 **0** 自动选择、**1** 回后方基地、**2–5** 选 A–D 中安全的己方据点。选定据点失去安全条件时会自动重选。 |
 
-老兵模式也能看到本车部件状态。想看命中部位和耐久损失，可在 **设置 → 命中提示** 选择 **详细**。经典行动还优化了残骸封路后的寻路逻辑，减少 AI 反复搜索整张地图造成的卡顿。
+老兵模式也能看到本车部件状态。想看命中部位和耐久损失，可在 **设置 → 命中提示** 选择 **详细**。
 
 <a name="footage"></a>
 ## 实机片段 · 1.9
@@ -171,8 +179,7 @@ Windows 在资源管理器地址栏输入 `%APPDATA%\WhiteCorridor44`。macOS �
 
 | 模式 | 这局要做什么 | 怎么赢 |
 |---|---|---|
-| **经典行动** | 在同名关卡「白色走廊」里，驾驶 32 号车穿过农场岔路和村口，到林场接应友军。 | 在最后一个区域累计坚守 25 秒，并清除剩余敌车。标准难度会在前两个路口保存检查点。 |
-| **阵营战役** | 送邮袋、接车队、恢复联络。苏德各三章，美、英、日、意、法各两章。 | 每章有单独的目标与时限，七个阵营分别保存进度。 |
+| **战役模式** | 送邮袋、接车队、恢复联络。苏德各三章，美、英、日、意、法各两章。 | 每章有单独的目标与时限，七个阵营分别保存进度。 |
 | **自由作战** | 选双方阵营和涂装，按预算抽签或逐辆手动编队，再选座车的出发位置。 | 默认按击毁价值、据点和误杀扣分结算，也可选纯击毁数。时间到时分高者胜，同分平局。 |
 
 **占了点，还要留下来吗？** 己方据点可补给和复活，友车也会自己规划路线回去补给。默认规则下，守住两个据点 1 分钟可得 60 分稳控奖励。赶去支援另一队前，先看地图上有没有敌车逼近。
@@ -251,7 +258,7 @@ python tools/package.py
 ```powershell
 & $engine --headless --path game --export-release "macOS" "../build/WhiteCorridor-macOS.zip"
 python tools/macos/package_mac.py --rcodesign ./rcodesign.exe
-python tools/macos/verify_bundle.py build/WhiteCorridor-2.3.0-macOS-Universal.zip
+python tools/macos/verify_bundle.py build/WhiteCorridor-2.5.0-beta.1-macOS-Universal.zip
 ```
 
 最后一步用 Python 3.9 以上版本打包。单独生成源码包可执行 `python tools/package.py --source-only`。字体、地形和车辆资源的制作方法见[编译与资源重建](docs/BUILD.zh-CN.md)。

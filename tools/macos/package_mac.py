@@ -23,7 +23,7 @@ def build():
     src = BUILD / "WhiteCorridor-macOS.zip"
     out = BUILD / f"{NAME}-macOS-Universal.zip"
     tmp = out.with_suffix(".zip.tmp")
-    app = "White Corridor.app"
+    app = "White Corridor Beta.app"
     with TemporaryDirectory() as td, ZipFile(src) as raw:
         root = Path(td)
         info = plistlib.loads(raw.read(f"{app}/Contents/Info.plist"))

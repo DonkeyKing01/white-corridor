@@ -195,6 +195,7 @@ func battle():
 	if game.large and game.zoom==0:
 		var keys="1 跟随    2 驻守    3 推进    4 集火    5 选点    6 补给    7 自主    TAB 地图" if game.skirmish else "1 跟随    2 驻守    3 推进    4 集火    5 选点    6 增援    7 留守    TAB 地图"
 		if game.campaign:keys="1 跟随    2 驻守    3 推进    4 集火    5 换指令点    6 补给    7 自主    TAB 地图"
+		if game.net.state=="battle":keys="N 车组    5 切换目标    6 补给    Q 烟幕    TAB 地图    ESC 离开菜单"
 		text_at(keys,C.x,H-40,17,PAPER,REG,1,4)
 	elif game.time<20 and game.zoom==0:
 		text_at("W A S D   驾驶       右键   放大       左键   开火       F1   操作手册",C.x,H-41,17,PAPER,REG,1,4)
@@ -890,7 +891,7 @@ func map_click(p,right_click):
 				best=d
 		if i>=0:
 			op.select_site(i)
-			if op.selected==i:op.issue(3)
+			if op.selected==i and game.net.state!="battle":op.issue(3)
 
 func _paint_sites():
 	if not map_face.visible:return
@@ -940,7 +941,7 @@ func _map_brackets(at:Vector2,radius:float,primary:bool):
 
 func _mission_map_marks(hero_pos:Vector2):
 	var op=game.ops
-	var home:Vector2=map_to(op.BASE.x,op.BASE.y)
+	var home:Vector2=map_to(op.home_marker.x,op.home_marker.y) if game.skirmish else map_to(op.BASE.x,op.BASE.y)
 	draw_circle(home,8.,MAP_BLUE)
 	text_at("出发地",home.x+19,home.y+5,16,MAP_BLUE,BOLD)
 	if op.defending and op.defend_site>=0:
@@ -1017,7 +1018,7 @@ func _mission_map_panel():
 	if game.arena_loaded>=4:
 		terrain=["棕色块是岩脊，北部铁路沿线可通行","蓝色海域为边界，西岸沙滩可通行","深绿线是树篱，留白处可通行"][game.arena_loaded-4]
 	text_at(terrain,x,y+707,17,DULL)
-	text_at("松开地图键返回   /   "+("战斗继续" if game.hard else "战斗暂停"),x,y+744,18,GOLD,BOLD)
+	text_at("松开地图键返回   /   "+("战斗继续" if game.hard or game.net.state=="battle" else "战斗暂停"),x,y+744,18,GOLD,BOLD)
 
 func big_map():
 	var op=game.ops
@@ -1057,7 +1058,7 @@ func big_map():
 		return
 	var x=origin.x+348
 	if game.skirmish:
-		var start=map_to(op.BASE.x,op.BASE.y)
+		var start=map_to(op.home_marker.x,op.home_marker.y) if game.skirmish else map_to(op.BASE.x,op.BASE.y)
 		draw_circle(start,8.,MAP_BLUE)
 		text_at("出发地",start.x+15,start.y+5,16,MAP_BLUE,BOLD)
 		var dy=C.y-450.
@@ -1080,13 +1081,19 @@ func big_map():
 		text_at(POINTS_RULE+"    /    击毁加车价" if op.points_mode else KILLS_RULE+"    /    击毁敌车多者胜",x,468+dy,20,GOLD,BOLD)
 		text_at(SITE_RULE if op.points_mode else "据点可补给和复活，占领不计分。",x,497+dy,17,PAPER)
 		if friendly_fire_on():text_at("友军伤害开启    /    "+fire_rule(op.points_mode),x,526+dy,17,RUST,BOLD)
-		text_at("开局选出发位置，阵亡按 0–5 选复活点。",x,558+dy,18,DULL)
-		text_at("左键点据点下令推进，右键派车驻守。",x,599+dy,18,PAPER)
-		text_at("1 跟随    2 驻守    3 推进    4 集火",x,645+dy,18,GOLD)
-		text_at("5 换目标    6 补给    7 自主行动",x,683+dy,18,GOLD)
+		if game.net.state=="battle":
+			text_at("阵亡按 0–5 选复活点。",x,558+dy,18,DULL)
+			text_at("左键点据点切换目标，友车自主作战。",x,599+dy,18,PAPER)
+			text_at("N 车组    5 换目标    6 补给    Q 烟幕",x,645+dy,18,GOLD)
+			text_at("R 停车抢修    F 处置殉爆",x,683+dy,18,GOLD)
+		else:
+			text_at("开局选出发位置，阵亡按 0–5 选复活点。",x,558+dy,18,DULL)
+			text_at("左键点据点下令推进，右键派车驻守。",x,599+dy,18,PAPER)
+			text_at("1 跟随    2 驻守    3 推进    4 集火",x,645+dy,18,GOLD)
+			text_at("5 换目标    6 补给    7 自主行动",x,683+dy,18,GOLD)
 		if game.arena_loaded>=4:
 			text_at(["棕色块是岩脊，北部铁路沿线可通行","蓝色海域为边界，西岸沙滩可通行","深绿线是树篱，留白处可通行"][game.arena_loaded-4],x,726+dy,18,DULL)
-		text_at("松开地图键返回   /   "+("战斗继续" if game.hard else "战斗暂停"),x,768+dy,18,PAPER)
+		text_at("松开地图键返回   /   "+("战斗继续" if game.hard or game.net.state=="battle" else "战斗暂停"),x,768+dy,18,PAPER)
 		return
 	text_at("维斯瓦河畔" if game.east else "山谷会战",x,136,45,PAPER,BOLD)
 	text_at("1.19 km²    /    每格 100 米    /    上北下南",x,174,18,GOLD)
@@ -1109,6 +1116,6 @@ func big_map():
 		draw_arc(flag,11.,0,TAU,24,MAP_BLUE,3.,true)
 		text_at(str(op.posted.code)+" 驻守",flag.x+17,flag.y+4,15,MAP_BLUE,BOLD)
 	text_at("方块为友车，菱形为敌车最后目击位置",x,711,18,DULL)
-	text_at("松开地图键返回   /   "+("战斗继续" if game.hard else "战斗暂停"),x,779,19,PAPER)
+	text_at("松开地图键返回   /   "+("战斗继续" if game.hard or game.net.state=="battle" else "战斗暂停"),x,779,19,PAPER)
 	if game.radio_time>0:text_at(game.radio,x,824,16,CYAN)
 

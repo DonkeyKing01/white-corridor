@@ -8,6 +8,7 @@ var shape
 var profile=0
 var fixed=false
 var symmetric=false
+var remote_control=false
 var outside_arc=false
 var following=false
 var swing=0.
@@ -285,7 +286,7 @@ func aim(target:Vector3,dt:float)->float:
 	var gun=model.gun
 	var p=turret.to_local(target)-model.gun_home if fixed else to_local(target)-turret.position
 	var want=atan2(-p.x,-p.z)
-	var speed_r=deg_to_rad(28. if enemy or (symmetric and ally) else 41.)*Fleet.TURN[profile]*slew_scale()
+	var speed_r=deg_to_rad(28. if not remote_control and (enemy or (symmetric and ally)) else 41.)*Fleet.TURN[profile]*slew_scale()
 	var joint=gun if fixed else turret
 	var before=joint.rotation.y
 	if fixed:
@@ -301,7 +302,7 @@ func aim(target:Vector3,dt:float)->float:
 	var elev=clampf(atan2(q.y,Vector2(q.x,q.z).length()),-.28,.37)
 	var prev=gun.rotation.x
 	gun.rotation.x=move_toward(gun.rotation.x,elev,dt*.39*slew_scale())
-	if not enemy and not ally:
+	if remote_control or (not enemy and not ally):
 		var movement=absf(angle_difference(before,joint.rotation.y))+absf(gun.rotation.x-prev)
 		var sweep=minf(1.,movement/maxf(.0001,dt))
 		bloom=lerpf(bloom,sweep,1.-exp(-dt/(.078 if sweep>bloom else Fleet.SETTLE[profile])))
@@ -317,6 +318,7 @@ func tick(dt:float,throttle:float,steer:float,brake:bool,game):
 	var grip=(terrain_grip if offroad else 1.)*grip_scale()
 	var old=speed
 	var pace=.83 if symmetric and (enemy or ally) else ((.66 if game.large else .57) if enemy else 1.)
+	if remote_control:pace=1.
 	var target=clampf(throttle,-1.,1.)*(max_speed if throttle>0 else minf(5.3,max_speed*.75))*grip*pace
 	var drag=(7.4 if brake else (4.5 if target*speed<0. else 2.6))
 	var traction=grip_scale() if not brake and absf(target)>absf(old) else 1.
@@ -325,6 +327,7 @@ func tick(dt:float,throttle:float,steer:float,brake:bool,game):
 	assisting=false
 	if fixed and following and grip>0. and wear[1]<3 and absf(steer)<.001 and absf(throttle)<.001 and absf(speed)<.4:
 		var allowed=line and is_instance_valid(self.target) and self.target.alive if enemy or ally else not (game.scanning or game.show_map or game.service>0.)
+		if remote_control:allowed=true
 		if allowed:
 			assisting=true
 			steer=clampf((swing-signf(swing)*Fleet.ARC*.37)*3.5-turn*.46,-1.,1.)

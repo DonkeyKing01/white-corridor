@@ -1,0 +1,545 @@
+extends RefCounted
+## Host simulates every tank, shell, capture and respawn. Clients supply controls only.
+## Inputs and self-contained snapshots share ENet's ordered, unreliable stream.
+## Spawn barrier, combat feedback, session changes and end scores are reliable.
+const HZ=20.
+const INPUT_HZ=30.
+const STRIDE=12
+const HEADER=34
+const LOCAL=27
+const SIZE=HEADER+8*STRIDE+LOCAL
+var n
+var g
+var op
+var units:={}
+var remotes:={}
+var seats:={}
+var red:=false
+var sequence:=0
+var last_seq:=-1
+var interval:=0.
+var pending_fire:=false
+var since_snap:=0.
+var last_world:=PackedFloat32Array()
+var seen:={}
+var spot_time:=0.
+var count_in:=0
+var count_out:=0
+var max_gap:=0.
+var max_packet:=0
+
+class Driver:
+	var tank
+	var order:=PackedFloat32Array()
+	var seq:=-1
+	var last:=0
+	var ammo:=30
+	var supply:=2
+	var smoke:=3
+	var smoke_cd:=0.
+	var fixing:=0.
+	var hit:=0.
+	var reload_time:=0.
+	var refill:=0.
+	var dock:=-1
+	var support:=0.
+	var drops:=2
+	var aiming:=Vector3.ZERO
+	var spawn:=0
+	var kills:=0
+	var deaths:=0
+	var hits:=0
+	var fired:=0
+	var bursts:=0
+	var saved:=0
+	var tally:=[0,0,0,0]
+	var parts:=[0,0,0,0]
+	var faces:=[0,0,0,0,0]
+	var full:=[0,0,0,0,0]
+	func reset():
+		ammo=30
+		supply=2
+		smoke=3
+		smoke_cd=0.
+		fixing=0.
+		hit=0.
+		refill=0.
+		dock=-1
+		spawn=0
+		if support>0.:drops+=1
+		support=0.
+		order.clear()
+		reload_time=tank.Fleet.CYCLE[tank.profile]
+
+func setup(session):
+	n=session
+	g=n.g
+	op=g.ops
+	for u in g.units:units[u.code]=u
+	for p in n.players:
+		if p.id==1:continue
+		var pilot=Driver.new()
+		pilot.tank=units[p.code]
+		pilot.reset()
+		seats[p.code]=pilot
+	if not n.hosting:
+		var me=n.player(n.my_id)
+		red=me.team==1
+		g.hero=units[me.code]
+		for u in g.units:
+			u.enemy=(u.code>=61)!=red
+			u.ally=u!=g.hero and not u.enemy
+		g.aim_yaw=g.hero.yaw
+		g.aim_el=-.045
+		g.max_reload=g.FleetData.CYCLE[g.hero.profile]
+		if red:
+			var nation=g.enemy_side
+			g.enemy_side=g.own_side
+			g.own_side=nation
+			op.select_site(2)
+			op.home_marker=op._north
+		g.priority_target=null
+		g.hostile_count=4
+	g.message("正在同步战区")
+
+func clear():
+	for u in remotes:
+		if is_instance_valid(u):u.remote_control=false
+	remotes.clear()
+	seats.clear()
+	units.clear()
+	n=null
+	g=null
+	op=null
+
+func attach(p):
+	var pilot=seats[p.code]
+	var u=pilot.tank
+	u.remote_control=true
+	pilot.order.clear()
+	pilot.seq=-1
+	pilot.last=Time.get_ticks_msec()
+	remotes[u]=pilot
+	u.distance=u.position.distance_to(g.hero.position)
+	u.target=null
+	u.route.clear()
+	u.following=false
+	u.line=false
+	u.engaged=false
+	u.watching=false
+	u.signal_time=0.
+	u.active=true
+	if u.alive:pilot.reload_time=maxf(pilot.reload_time,u.cooldown)
+
+func release(p):
+	if not seats.has(p.code):return
+	var u=units[p.code]
+	seats[p.code].fixing=0.
+	seats[p.code].order.clear()
+	remotes.erase(u)
+	u.remote_control=false
+	if u.alive:
+		op._dispatch(u,op._choose(u,false),false)
+		op._crews[u].orders_at=0.
+	g.message(p.nick+" 掉线，友车由电脑接管" if not u.enemy else p.nick+" 掉线，对手由电脑接管")
+
+func receive_input(p,bytes:PackedByteArray):
+	if bytes.size()!=36 or bytes[1]!=0x43 or not seats.has(p.code):return
+	var pilot=seats[p.code]
+	var data=bytes.to_float32_array()
+	for v in data:
+		if not is_finite(v) or absf(v)>16000000.:return
+	if data[1]<=pilot.seq or data[4]<0 or data[4]>15:return
+	var aim=Vector3(data[5],data[6],data[7])
+	if aim.distance_squared_to(pilot.tank.position)>500.*500.:return
+	pilot.seq=int(data[1])
+	pilot.last=Time.get_ticks_msec()
+	pilot.order=data
+	pilot.aiming=aim
+	count_in+=1
+
+func _held(pilot,flag:int)->bool:
+	return not pilot.order.is_empty() and (int(pilot.order[4])&flag)!=0 and Time.get_ticks_msec()-pilot.last<350
+
+func action(p,d:Array):
+	if d.size()!=2 or not d[1] is String:return
+	var pilot=seats[p.code]
+	var u=pilot.tank
+	if not u.alive:return
+	if d[1]=="smoke" and pilot.smoke>0 and pilot.smoke_cd<=0.:
+		var pos=u.position+u.forward()*6.5
+		pos.y=g.field.h(pos.x,pos.z)
+		pilot.smoke-=1
+		pilot.smoke_cd=16.
+		g.fx.smoke(pos)
+		g.clouds.append({"pos":pos+Vector3.UP*2.,"t":12.})
+		emit(["smoke",u.code,_vec(pos)])
+	elif d[1]=="supply" and pilot.drops>0 and pilot.support<=0. and (pilot.ammo<30 or pilot.supply<2 or pilot.smoke<3):
+		pilot.drops-=1
+		pilot.support=12.
+
+func _fill(pilot):
+	pilot.ammo=mini(30,pilot.ammo+10)
+	pilot.smoke=mini(3,pilot.smoke+1)
+	pilot.supply=mini(2,pilot.supply+1)
+
+func service(pilot,spot:int,dt:float):
+	var u=pilot.tank
+	if pilot.dock!=spot:pilot.refill=0.
+	pilot.dock=spot
+	if spot>=0 and pilot.fixing<=0. and (u.hp<u.max_hp or u.damage!="" or pilot.ammo<30 or pilot.supply<2 or pilot.smoke<3):
+		pilot.refill+=dt
+		if pilot.refill>=op.REFILL:
+			u.heal(.22)
+			pilot.reload_time/=u.cycle_scale()
+			u.ready_gear()
+			_fill(pilot)
+			pilot.refill=0.
+	else:pilot.refill=0.
+
+func drive(u,dt):
+	var pilot=remotes[u]
+	var data=pilot.order
+	var active=not data.is_empty() and Time.get_ticks_msec()-pilot.last<350
+	var throttle=clampf(data[2],-1.,1.) if active else 0.
+	var steer=clampf(data[3],-1.,1.) if active else 0.
+	u.distance=u.position.distance_to(g.hero.position)
+	u.spotted=maxf(0.,u.spotted-dt)
+	u.tick(dt,throttle,steer,not active or _held(pilot,1),g)
+	if active:u.aim(pilot.aiming,dt)
+	pilot.smoke_cd=maxf(0.,pilot.smoke_cd-dt)
+	pilot.hit=maxf(0.,pilot.hit-dt)
+	if pilot.support>0.:
+		pilot.support=maxf(0.,pilot.support-dt)
+		if pilot.support<=0.:_fill(pilot)
+	if _held(pilot,4) and pilot.supply>0 and (u.hp<u.max_hp or u.damage!="") and absf(u.speed)<.36 and pilot.hit<=0. and u.danger_left<=0.:
+		pilot.fixing+=dt
+		if pilot.fixing>=6.:
+			pilot.fixing=0.
+			pilot.supply-=1
+			u.heal(.43)
+			pilot.reload_time/=u.cycle_scale()
+			u.ready_gear()
+	else:pilot.fixing=0.
+	if _held(pilot,2) and u.cooldown<=0. and u.wear[0]<3 and pilot.ammo>0 and u.suppress<=0. and pilot.fixing<=0. and not u.outside_arc:
+		var a=u.aim_spread()
+		var dir=(-u.model.gun.global_basis.z+Vector3(randfn(0,a),randfn(0,a),randfn(0,a))).normalized()
+		pilot.ammo-=1
+		pilot.fired+=1
+		pilot.reload_time=g.FleetData.CYCLE[u.profile]*(1.06 if g.hard else 1.)*u.cycle_scale()
+		u.cooldown=pilot.reload_time
+		g.shoot(u,dir)
+
+func _vec(v:Vector3)->Array:return [v.x,v.y,v.z]
+func _v(a:Array)->Vector3:return Vector3(a[0],a[1],a[2])
+
+func emit(a:Array):
+	for p in n.players:
+		if p.online and p.id!=1 and n._loaded.has(p.id):n.send(p.id,["event"]+a)
+
+func contact(v,u,pos,normal,vel,result,region,zone,face,dmg,travel,effect):
+	if remotes.has(v):
+		remotes[v].hit=2.3
+		if dmg>0.:remotes[v].fixing=0.
+	if remotes.has(u) and u.enemy!=v.enemy:
+		var pilot=remotes[u]
+		pilot.hits+=1
+		pilot.tally[result]+=1
+		pilot.parts[zone]+=1
+		pilot.faces[face]+=1
+		if result==3:pilot.full[face]+=1
+	emit(["impact",v.code,u.code,_vec(pos),_vec(normal),_vec(vel),result,region,zone,face,roundi(dmg),roundi(travel),effect,v.hp<=0.])
+
+func down(v,u,special):
+	if remotes.has(v):
+		var pilot=remotes[v]
+		pilot.deaths+=1
+		pilot.spawn=0
+		pilot.fixing=0.
+		op.respawns[v]=op.RETURN_DELAY
+	if remotes.has(u) and u.enemy!=v.enemy:
+		remotes[u].kills+=1
+		if special:remotes[u].bursts+=1
+	emit(["down",v.code,u.code if u else -1,special,_vec(v.position)])
+
+func _spot():
+	for target in g.units:
+		if not target.alive:
+			seen.erase(target)
+			continue
+		for viewer in g.units:
+			if viewer.enemy==target.enemy or not viewer.alive or viewer.position.distance_squared_to(target.position)>250.*250.:continue
+			if g.clear_view(viewer.position+Vector3.UP*2.1,target.position+Vector3.UP*1.4,viewer,target):
+				seen[target]=[g.time+3.2,target.position]
+				if target.enemy:
+					target.spotted=3.2
+					target.last_seen=target.position
+				break
+
+func after_step(dt):
+	interval+=dt
+	spot_time-=dt
+	if spot_time<=0.:
+		spot_time=.24
+		_spot()
+	for u in remotes:
+		var pilot=remotes[u]
+		if not u.alive and not pilot.order.is_empty():
+			var key=int(pilot.order[8])
+			pilot.spawn=key if key>=0 and key<=5 else 0
+	if interval>=1./HZ:
+		interval=fmod(interval,1./HZ)
+		push(false)
+
+func _world()->PackedFloat32Array:
+	sequence+=1
+	var a=PackedFloat32Array([0.,sequence,g.time,op.remaining])
+	for pair in [op.score,op.eliminations,op.destroyed_value,op.loss_value,op.capture_points,op.hold_points,op.penalties]:
+		a.append(pair[0])
+		a.append(pair[1])
+	for i in 4:a.append_array(PackedFloat32Array([op.owner[i],op.control[i],op.occupied[i],op._foes[i]]))
+	for u in g.units:
+		var mark=seen.get(u)
+		var known=mark!=null and g.time<mark[0]
+		a.append_array(PackedFloat32Array([u.position.x,u.position.z,u.yaw,u.speed,u.turn,u.model.turret.rotation.y,u.model.gun.rotation.x,u.model.gun.rotation.y,u.hp,mark[0]-g.time if known else 0.,mark[1].x if known else 0.,mark[1].z if known else 0.]))
+	return a
+
+func push(reliable:bool):
+	var common=_world()
+	for p in n.players:
+		if p.id==1 or not p.online or not n._loaded.has(p.id):continue
+		var driver=seats[p.code]
+		var u=driver.tank
+		var a=common.duplicate()
+		a.append_array(PackedFloat32Array([driver.ammo,driver.supply,driver.smoke,driver.smoke_cd,driver.fixing,driver.hit,driver.reload_time,u.cooldown,op.respawns.get(u,0.),driver.fired,driver.hits,driver.kills,driver.deaths,u.danger_left,u.suppress,driver.refill,driver.dock,driver.support,driver.drops]))
+		a.append_array(PackedFloat32Array(u.part_hp))
+		a.append_array(PackedFloat32Array(u.recover_left))
+		assert(a.size()==SIZE)
+		var bytes=a.to_byte_array()
+		bytes[0]=0x57
+		bytes[1]=0x43
+		n.packet(p.id,bytes,not reliable)
+		count_out+=1
+		max_packet=maxi(bytes.size(),max_packet)
+
+func finish():
+	push(true)
+	for p in n.players:
+		if p.id==1 or not p.online:continue
+		var pilot=seats[p.code]
+		n.send(p.id,["final",pilot.tally,pilot.parts,pilot.faces,pilot.full,pilot.bursts,pilot.saved])
+
+func end_stats(d:Array):
+	for i in 4:
+		var row=[g.hit_tally,g.part_tally,g.face_tally,g.face_full][i]
+		for j in row.size():row[j]=int(d[1+i][j])
+	g.bursts=int(d[5])
+	g.alarms_saved=int(d[6])
+
+func receive_world(bytes:PackedByteArray):
+	if bytes.size()!=SIZE*4 or bytes[1]!=0x43:return
+	var a=bytes.to_float32_array()
+	for v in a:
+		if not is_finite(v):return
+	if a[1]<=last_seq:return
+	var initial=last_seq<0
+	last_seq=int(a[1])
+	max_gap=maxf(max_gap,since_snap)
+	count_in+=1
+	since_snap=0.
+	last_world=a
+	g.time=a[2]
+	op.remaining=a[3]
+	var j=4
+	for pair in [op.score,op.eliminations,op.destroyed_value,op.loss_value,op.capture_points,op.hold_points,op.penalties]:
+		pair[0]=int(a[j+int(red)])
+		pair[1]=int(a[j+1-int(red)])
+		j+=2
+	for i in 4:
+		op.owner[i]=int(a[j])*(-1 if red else 1)
+		op.owned[i]=op.owner[i]==1
+		op.control[i]=a[j+1]*(-1. if red else 1.)
+		op.progress[i]=absf(op.control[i])
+		op.occupied[i]=int(a[j+2+int(red)])
+		op._foes[i]=int(a[j+3-int(red)])
+		op.contested[i]=op.occupied[i]>0 and op._foes[i]>0
+		j+=4
+	g.hostile_count=0
+	for u in g.units:
+		var x=a[j]
+		var z=a[j+1]
+		var at=g.field.pos(x,z)
+		var alive=a[j+8]>0.
+		var new_life=initial or alive!=u.alive
+		var reset=new_life or u.position.distance_squared_to(at)>100.
+		if reset:
+			if alive and not u.alive:g.redeploy(u,at,a[j+2])
+			u.position=at
+			u.yaw=a[j+2]
+			u.ground(g.field,.01,true)
+			u.model.turret.rotation.y=a[j+5]
+			u.model.gun.rotation=Vector3(a[j+6],a[j+7],0.)
+			if not alive and u.alive:u.die()
+			if u==g.hero and new_life:
+				u.model.visible=true
+				g.zoom=0
+				g.scanning=false
+				g.aim_yaw=u.yaw if initial or alive else g.aim_yaw
+				g.show_map=false
+				op._reset_spawn()
+				if g.mode=="play":Input.mouse_mode=Input.MOUSE_MODE_CAPTURED if alive else Input.MOUSE_MODE_VISIBLE
+				g.firing=false
+				g.pressed_for=0.
+		u.speed=a[j+3]
+		u.turn=a[j+4]
+		u.hp=a[j+8]
+		if u.enemy and alive:
+			g.hostile_count+=1
+			u.spotted=a[j+9]
+			if u.spotted>0.:u.last_seen=g.field.pos(a[j+10],a[j+11])
+		j+=STRIDE
+	var h=g.hero
+	g.ammo=int(a[j])
+	g.supply=int(a[j+1])
+	g.smoke_charges=int(a[j+2])
+	g.smoke_cd=a[j+3]
+	g.service=a[j+4]
+	g.under_fire=a[j+5]
+	g.max_reload=a[j+6]
+	if h.cooldown>0. and a[j+7]<=0. and h.alive:g.sound.play("load",1.,.73)
+	h.cooldown=a[j+7]
+	op.respawn_left=a[j+8]
+	if not h.alive:
+		op.respawns[h]=op.respawn_left
+		op._check_spawn()
+	else:op.respawns.erase(h)
+	g.fired=int(a[j+9])
+	g.hits=int(a[j+10])
+	g.kills=int(a[j+11])
+	op.deaths=int(a[j+12])
+	h.danger_left=a[j+13]
+	h.suppress=a[j+14]
+	op.supply_time=a[j+15]
+	op.supply_site=int(a[j+16])
+	op.support_eta=a[j+17]
+	op.reinforcements=int(a[j+18])
+	h.load_parts(Array(a.slice(j+19,j+23)),Array(a.slice(j+23,j+27)))
+	g.zone_range=h.position.distance_to(op.locations[op.selected])
+
+func _pose(dt):
+	if last_world.is_empty():return
+	var a=last_world
+	var j=HEADER
+	for u in g.units:
+		if u.alive:
+			var blend=1.-exp(-dt*(31. if u==g.hero else 19.))
+			var lead=minf(.115,since_snap+.04)
+			var pos=Vector3(a[j],u.position.y,a[j+1])+Vector3.FORWARD.rotated(Vector3.UP,a[j+2])*u.speed*lead
+			u.position=u.position.lerp(pos,blend)
+			u.yaw=lerp_angle(u.yaw,a[j+2]+u.turn*lead,blend)
+			u.ground(g.field,dt)
+			u.model.animate_drive(u.speed-u.turn*1.3,u.speed+u.turn*1.3,dt)
+			if u!=g.hero:
+				u.model.turret.rotation.y=lerp_angle(u.model.turret.rotation.y,a[j+5],blend)
+				u.model.gun.rotation.x=lerpf(u.model.gun.rotation.x,a[j+6],blend)
+				u.model.gun.rotation.y=lerpf(u.model.gun.rotation.y,a[j+7],blend)
+			u.distance=u.position.distance_to(g.hero.position)
+			if u.distance<78. and u.position.distance_squared_to(u.last_print)>.057:
+				g.field.stamp(u.position,u.basis)
+				u.last_print=u.position
+			if absf(u.speed)>.1:g.field.crush(u.position)
+		j+=STRIDE
+
+func present(dt,gas,steer,brake,trigger,repair,save):
+	interval+=dt
+	since_snap+=dt
+	pending_fire=pending_fire or (trigger and not g.scanning and g.hero.alive)
+	g.kick_timer+=dt
+	g.hit_timer+=dt
+	g.hero.blink=maxf(0.,g.hero.blink-dt)
+	g.advance_feedback(dt)
+	g.report_timer=maxf(0.,g.report_timer-dt)
+	g.radio_time=maxf(0.,g.radio_time-dt)
+	g.feedback_time=maxf(0.,g.feedback_time-dt)
+	_pose(dt)
+	g.process_shells(dt)
+	if g.hero.alive:g.aim_camera(dt)
+	else:
+		g.camera.position=g.hero.position+Vector3.UP*7.+Vector3.BACK.rotated(Vector3.UP,g.aim_yaw)*12.
+		g.camera.look_at(g.hero.position+Vector3.UP*1.2)
+		g.camera.fov=51.
+	if since_snap>1.:g.message("同步中，等待房主信号",1.)
+	if interval>=1./INPUT_HZ:
+		interval=fmod(interval,1./INPUT_HZ)
+		sequence+=1
+		var flags=int(brake)+int(pending_fire)*2+int(repair)*4+int(save)*8
+		var target=g.held_aim if g.scanning else g.reticle
+		if not g.hero.alive:target=g.hero.position
+		var packet=PackedFloat32Array([0.,sequence,gas,steer,flags,target.x,target.y,target.z,op.spawn_choice]).to_byte_array()
+		packet[0]=0x57
+		packet[1]=0x43
+		n.packet(1,packet,true)
+		count_out+=1
+		pending_fire=false
+
+func effect(d:Array):
+	var u=units.get(int(d[2]))
+	if not u:return
+	match d[1]:
+		"fired":
+			var pos=_v(d[3])
+			var dir=_v(d[4])
+			var impulse=g.FleetData.IMPULSE[u.profile]
+			g.fx.cannon(pos,dir,impulse)
+			g.sound.cannon(u.profile,u.position.distance_to(g.hero.position),g.pan(pos),u==g.hero)
+			u.kick()
+			var node=g.flight.take()
+			g.flight.pose_tracer(node,pos,Vector3.ZERO)
+			g.missiles.append({"node":node,"last":pos,"origin":pos,"vel":dir*d[5],"age":0.,"owner":u,"credited":u==g.hero,"passed":false})
+			if u==g.hero:
+				g.kick_timer=0.
+				g.kick_size=impulse
+				g.kick_side=sin(g.fired*2.399+u.profile)
+				g.shake=.76*impulse
+				g.flash=.19*impulse
+				g.report_timer=0.
+				g.flight.pressure=maxf(g.flight.pressure,.51*impulse)
+		"impact":
+			var shooter=units[int(d[3])]
+			var pos=_v(d[4])
+			var normal=_v(d[5])
+			var vel=_v(d[6])
+			var grade=int(d[7])
+			var region=int(d[8])
+			var zone=int(d[9])
+			var face=int(d[10])
+			u.bump(vel,grade)
+			u.model.mark_contact(pos,normal,region,grade)
+			g.fx.contact(pos,normal,vel,grade)
+			g.sound.contact(grade,pos.distance_to(g.hero.position),g.pan(pos),u==g.hero)
+			if u==g.hero:
+				g.hit_timer=0.
+				g.hit_dir=atan2(vel.x,vel.z)
+				g.shake=1.35 if grade>=2 else .7
+				g.flash=.16 if grade>=2 else .09
+				g.hit_sway=clampf(vel.normalized().dot(g.camera.basis.x),-1.,1.)*g.shake
+				u.blink=.36 if grade>=2 else 0.
+				g.event(g.Contact.OUTCOME[grade]+"   /   "+g.zone_label(zone,face,u.profile)+("   −%d"%int(d[11]) if d[11]>0 else ""),1 if grade<2 else 2)
+			elif shooter==g.hero and u.enemy:
+				g.report={"id":u.code,"grade":grade,"part":region,"zone":zone,"type":u.profile,"facing":face,"loss":int(d[11]),"distance":int(d[12]),"effect":d[13],"down":d[14]}
+				g.report_timer=2.9
+				g.flight.grade_timer=.32
+		"down":
+			var pos=_v(d[5])+Vector3.UP*1.6
+			g.fx.blast(pos,"hit" if d[4] else "kill")
+			if d[4]:g.secondaries.append({"at":pos,"left":.38})
+			else:g.sound.spatial("boom",pos.distance_to(g.hero.position),g.pan(pos))
+			g.fx.fire(pos,1.15 if d[4] else .86,true)
+			if int(d[3])==g.hero.code and u.enemy:
+				if g.report.get("id",-1)==u.code:
+					g.report.down=true
+					g.report.effect="弹药殉爆" if d[4] else "击毁"
+				g.event("击毁   /   "+g.FleetData.CODE[u.profile],1)
+		"smoke":
+			g.fx.smoke(_v(d[3]))
+			if u==g.hero:g.event("烟幕展开   /   12 s")

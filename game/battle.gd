@@ -2,6 +2,7 @@ extends Node3D
 const Chapters=preload("res://chapters.gd")
 const FleetData=preload("res://fleet.gd")
 const Contact=preload("res://contact.gd")
+var net=preload("res://friends.gd").new()
 var campaign=false
 var chapter=0
 var skirmish=false
@@ -34,6 +35,9 @@ func legal_team(team:Array,nation:int)->bool:
 	return manual_unlimited or FleetData.spent(team)<=FleetData.FUNDS[budget]
 
 func draft():
+	if net.state=="loading":
+		net.draft()
+		return
 	var custom=not campaign and mode!="chapter"
 	if custom and manual_enabled and legal_team(manual_own,own_side) and legal_team(manual_enemy,enemy_side):
 		roster_own.assign(manual_own)
@@ -670,8 +674,13 @@ func shoot(u,dir):
 	var p=u.model.muzzle.global_position
 	var start=u.model.gun.global_position
 	var node=flight.take()
+	var velocity=236. if u==hero or u.remote_control else 179.
+	if not skirmish and u.ally:velocity=236.
+	if net.hosting and net.state=="battle":
+		var room=net.match_room
+		room.emit(["fired",u.code,room._vec(p),room._vec(dir),velocity])
 	flight.pose_tracer(node,p,Vector3.ZERO)
-	missiles.append({"node":node,"last":start,"origin":start,"vel":dir*(179. if u.enemy or (skirmish and u.ally) else 236.),"age":0.,"owner":u,"credited":u==hero,"passed":false})
+	missiles.append({"node":node,"last":start,"origin":start,"vel":dir*velocity,"age":0.,"owner":u,"credited":u==hero,"passed":false})
 	fx.cannon(p,dir,FleetData.IMPULSE[u.profile])
 	u.kick()
 	sound.cannon(u.profile,u.position.distance_to(hero.position),pan(p),u==hero)
@@ -716,7 +725,7 @@ func process_shells(dt):
 		if pair[1]!=hero:flight.passage(self,b,at)
 		if pair[1]!=null or pair[3]!=null or pair[4]:
 			if pair[1]!=null and pair[1].alive:
-				impact(pair[1],b.owner,at,pair[2],b.vel,b.origin.distance_to(at),b.credited)
+				if net.state!="battle" or net.hosting:impact(pair[1],b.owner,at,pair[2],b.vel,b.origin.distance_to(at),b.credited)
 			else:
 				flight.scenery(self,b,pair)
 			flight.store_tracer(b.node)
@@ -756,11 +765,13 @@ func advance_alarms(dt,held):
 			hot_units.erase(u)
 			continue
 		var respond=held if u==hero else u.auto_save and u.danger_left<=3.1
+		if u.remote_control:respond=net.match_room._held(net.match_room.remotes[u],8)
 		u.suppress=u.suppress+minf(dt,u.danger_left) if respond else 0.
 		u.danger_left=maxf(0.,u.danger_left-dt)
 		if u.suppress+.00001>=Unit.RESPONSE:
 			hot_units.erase(u)
 			u.clear_alarm()
+			if u.remote_control:net.match_room.remotes[u].saved+=1
 			if u==hero:
 				alarms_saved+=1
 				sound.play("click",.2,1.21)
@@ -827,6 +838,7 @@ func impact(victim,source,p,surface_hit,motion,travel,credited=null):
 		var prev=victim.cycle_scale()
 		var loss=(36.+19.*FleetData.HIT[source.profile])*(.68 if result==2 else 1.)
 		victim.part_hit(zone,roundf(loss*sqrt(Contact.LOSS[facing])))
+		if victim.remote_control and victim.cooldown>0.:net.match_room.remotes[victim].reload_time*=victim.cycle_scale()/prev
 		if victim==hero and victim.cooldown>0.:max_reload*=victim.cycle_scale()/prev
 		effect=impairment(victim,zone)
 		if victim.hp<=0.:
@@ -862,6 +874,8 @@ func impact(victim,source,p,surface_hit,motion,travel,credited=null):
 			flight.grade_timer=.32
 		victim.spotted=4.
 		victim.last_seen=victim.position
+	if net.hosting and net.state=="battle":
+		net.match_room.contact(victim,source,p,surface_hit[1],motion,result,region,zone,facing,dmg,travel,effect)
 	if victim.hp<=0.:eliminate(victim,source,credited,special)
 
 func eliminate(victim,source,credited,special):
@@ -891,6 +905,7 @@ func eliminate(victim,source,credited,special):
 				report.effect="弹药殉爆" if special else "击毁"
 				report_timer=2.9
 		ops.defeated(victim,source,credited)
+		if net.hosting and net.state=="battle":net.match_room.down(victim,source,special)
 		return
 	if victim==hero:
 		if not large or not ops.takeover():
@@ -911,6 +926,9 @@ func eliminate(victim,source,credited,special):
 		if radio_time<1.:message("%d 号车报告，已清除一辆敌车。"%source.code,3.)
 
 func smoke():
+	if net.state=="battle" and not net.hosting:
+		net.send(1,["action","smoke"])
+		return
 	if not hero.alive:return
 	if smoke_charges<=0 or smoke_cd>0:
 		event("烟幕已用尽" if smoke_charges<=0 else "烟幕准备中")
@@ -918,6 +936,7 @@ func smoke():
 	var p=hero.position+Vector3.FORWARD.rotated(Vector3.UP,aim_yaw)*6.5
 	p.y=field.h(p.x,p.z)
 	fx.smoke(p)
+	if net.hosting and net.state=="battle":net.match_room.emit(["smoke",hero.code,net.match_room._vec(p)])
 	clouds.append({"pos":p+Vector3.UP*2.,"t":12.})
 	smoke_charges-=1
 	smoke_cd=16.
@@ -1094,7 +1113,8 @@ func simulation(dt,gas,steer,brake,trigger,repair,emergency=false):
 	for u in units:
 		if not u.alive or u==hero:continue
 		u.recover_parts(dt)
-		if large:ops.ai.step(self,u,dt)
+		if u.remote_control:net.match_room.drive(u,dt)
+		elif large:ops.ai.step(self,u,dt)
 		elif u.enemy:u.think(self,dt)
 	process_shells(dt)
 	if mode=="play":objectives(dt)

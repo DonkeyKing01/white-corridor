@@ -17,7 +17,7 @@ static func layout(ui,op)->Rect2:
 	for key in 6:
 		op.spawn_boxes[key]=Rect2(corner+Vector2(347,86+key*ROW_STEP),Vector2(529,61))
 		if key==0:continue
-		var pos:Vector2=op.BASE if key==1 else op.SITES[key-2]
+		var pos:Vector2=op.home_marker if key==1 else op.SITES[key-2]
 		op.spawn_markers[key-1]=paper.get_center()+pos*ui.map_scale*scale1
 	return paper
 

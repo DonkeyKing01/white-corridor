@@ -2,7 +2,7 @@
 
 # ❄️ White Corridor
 
-**Take the wheel of No. 32. Cross two snowbound junctions and reach the column waiting at the forest edge.**
+**Sixteen missions across seven campaigns. Join up to three friends in a private Skirmish.**
 
 <p align="center">
   <a href="README.md"><img alt="English" src="https://img.shields.io/badge/English-1f6feb?style=flat-square"></a>
@@ -10,36 +10,44 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/DonkeyKing01/white-corridor/releases/tag/v2.3.0"><img alt="Version 2.3.0" src="https://img.shields.io/badge/Version-2.3.0-d19736"></a>
+  <a href="docs/BUILD.zh-CN.md"><img alt="2.5.0 Beta 1" src="https://img.shields.io/badge/Beta-2.5.0--beta.1-d19736"></a>
   <a href="https://godotengine.org/download/archive/4.5.1-stable/"><img alt="Godot 4.5.1" src="https://img.shields.io/badge/Godot-4.5.1-478CBF?logo=godotengine&logoColor=white"></a>
-  <a href="https://github.com/DonkeyKing01/white-corridor/releases/download/v2.3.0/WhiteCorridor-2.3.0.zip"><img alt="Windows x64" src="https://img.shields.io/badge/Windows-x64-1667AB"></a>
-  <a href="https://github.com/DonkeyKing01/white-corridor/releases/download/v2.3.0/WhiteCorridor-2.3.0-macOS-Universal.zip"><img alt="macOS Universal 2" src="https://img.shields.io/badge/macOS-Universal%202-333333"></a>
-  <a href="#modes"><img alt="Single-player PvE" src="https://img.shields.io/badge/PvE-Single%20player-527450"></a>
+  <a href="#build"><img alt="Windows x64" src="https://img.shields.io/badge/Windows-x64-1667AB"></a>
+  <a href="#build"><img alt="macOS Universal 2" src="https://img.shields.io/badge/macOS-Universal%202-333333"></a>
+  <a href="#modes"><img alt="2–4 players" src="https://img.shields.io/badge/Co--op-2%E2%80%934-527450"></a>
   <a href="docs/说明与史料.md"><img alt="Simplified Chinese interface" src="https://img.shields.io/badge/Interface-zh--CN-525962"></a>
 </p>
 
 <p align="center">
   <b>Seven factions · 16 campaign chapters · 22 vehicles · Seven maps</b><br>
-  <a href="#play">Play</a> · <a href="#scoring">New in 2.3.0</a> · <a href="#deployment">Starting positions</a> · <a href="#performance">Performance</a> · <a href="#skirmish">Skirmish</a> · <a href="#footage">Watch gameplay</a> · <a href="#maps">Explore the maps</a> · <a href="#build">Build from source</a> · <a href="docs/说明与史料.md">Field manual (中文)</a>
+  <a href="#play">Play</a> · <a href="#scoring">Scoring</a> · <a href="#deployment">Starting positions</a> · <a href="#performance">Performance</a> · <a href="#skirmish">Skirmish</a> · <a href="#footage">Watch gameplay</a> · <a href="#maps">Explore the maps</a> · <a href="#build">Build from source</a> · <a href="docs/说明与史料.md">Field manual (中文)</a>
 </p>
 
 <a href="#footage"><img src="docs/media/hero.jpg" width="880" alt="White Corridor 1.9 • No. 32 crossing a snowy road at dusk"></a><br>
 <sub>White Corridor 1.9 · Winter convoy</sub>
 
-*A single-player WWII tank game for Windows and macOS. Play offline with a mouse and keyboard. The in-game interface is in Simplified Chinese.*
+*A WWII tank game with solo missions and private multiplayer for Windows and macOS. Play offline with a mouse and keyboard. The in-game interface is in Simplified Chinese.*
 
 </div>
 
 ---
 
 <a name="play"></a>
+## 2.5.0 Beta 1 · Local test build
+
+Open **自由作战** (Skirmish) and press **L** for a private room. Everyone needs this build and a trusted LAN or Tailscale network. The host selects an IPv4 address and shares it with the guests. Pick the same team for co-op or split up for PvP. AI fills each team to four. Hold **N** for the roster. Keep your local settings to reclaim a seat after a disconnect. [Build and test instructions](docs/BUILD.zh-CN.md).
+
+All 16 campaign chapters now include optional medals. In the British water tower mission, defend against four waves for 220 seconds, score six team kills and clear the attackers near the tower.
+
+<p align="center"><img width="49%" alt="Private room" src="docs/media/beta-guest.png"> <img width="49%" alt="Defense map" src="docs/media/beta-tactics.png"></p>
+
 ## Quick start
 
-**[Windows x64](https://github.com/DonkeyKing01/white-corridor/releases/download/v2.3.0/WhiteCorridor-2.3.0.zip)** · Extract the entire ZIP and run `WhiteCorridor.exe` for Godot’s default GPU selection. The first scene can take a few seconds to load.
+**[Windows x64](docs/BUILD.zh-CN.md)** · Extract the entire ZIP and run `WhiteCorridor.exe` for Godot’s default GPU selection. The first scene can take a few seconds to load.
 
 **Windows ECO** · On a dual-GPU laptop with an Intel UHD, HD Graphics or Iris GPU and a 64-bit Vulkan driver, keep both executables together and run `WhiteCorridor-Stable.exe` as a standard user. Look for **ECO** in the main menu. It starts in a 1280 × 720 window at the low preset with a 45 FPS cap. Both launchers share your saves and store graphics settings separately.
 
-**[macOS Universal 2](https://github.com/DonkeyKing01/white-corridor/releases/download/v2.3.0/WhiteCorridor-2.3.0-macOS-Universal.zip)** · For Apple silicon and Intel Macs. Extract the ZIP and move `White Corridor.app` to Applications. Some keyboards use Fn + F1 for the controls guide.
+**[macOS Universal 2](docs/BUILD.zh-CN.md)** · For Apple silicon and Intel Macs. Extract the ZIP and move `White Corridor Beta.app` to Applications. Some keyboards use Fn + F1 for the controls guide.
 
 The Mac build uses an ad hoc signature and has no Apple Developer ID signature or notarization. [macOS may block the first launch](https://support.apple.com/guide/mac-help/mh40616/mac). Testing on a Mac is pending.
 
@@ -59,7 +67,7 @@ Choose **自由作战** (Skirmish) → **太平洋 · 椰林湾** (Pacific). To 
 | Controls, HUD and fullscreen | **F1** · **H** · **F11** |
 
 <a name="scoring"></a>
-## New in 2.3.0 · How do you win a Skirmish?
+## Scoring · How do you win a Skirmish?
 
 **Three Maus tanks face twelve Type 94 tankettes.** Each team costs 1,200 points. Germany destroys eight tankettes and Japan destroys three Maus tanks. With zero objective points and no friendly fire, the winner depends on the rule you pick under **自由作战 → 胜负规则** (Skirmish → Victory rules).
 
@@ -93,7 +101,7 @@ The results screen shows each team’s kills, the value of enemy vehicles destro
 
 **Left-click inside the blue zone** to pick your own spot. The gold marker shows your starting position. The dashed line points to a suggested objective, and the panel shows the straight-line distance. If the spot is blocked, the game looks for a safe position nearby or asks you to pick again.
 
-Use the **arrow keys** or **mouse wheel** to cycle through presets. Press **Enter** to deploy or **Esc** to return to your lineup. Restarting a Skirmish brings the map back. Classic and Campaign keep their original starting positions.
+Use the **arrow keys** or **mouse wheel** to cycle through presets. Press **Enter** to deploy or **Esc** to return to your lineup. Restarting a Skirmish brings the map back. Campaign keeps their original starting positions.
 
 <a name="performance"></a>
 ## 2.2.0 · Performance and stability
@@ -112,14 +120,14 @@ In a **12 vs. 12** test, the median CPU time to prepare the standard gunsight fe
 
 The Windows and macOS builds keep two files, `frame-watch-a.log` and `frame-watch-b.log`, up to 512 KiB each. They include the renderer, GPU, map, vehicle and effect counts, and gaps between game updates. **All diagnostics stay on your device.** To report a stall, look for the last `slow`, `stall` or `resume` entry around the time it happened.
 
-Find the logs in `%APPDATA%\WhiteCorridor44` on Windows or `~/Library/Application Support/WhiteCorridor44` on macOS. Append `-- --no-frame-log` to the game command to disable these logs for one session. Both Windows launchers accept the option. See [launch examples](docs/BUILD.zh-CN.md#frame-log).
+Find the logs in `%APPDATA%\WhiteCorridor44_Beta` on Windows or `~/Library/Application Support/WhiteCorridor44_Beta` on macOS. Append `-- --no-frame-log` to the game command to disable these logs for one session. Both Windows launchers accept the option. See [launch examples](docs/BUILD.zh-CN.md#frame-log).
 
 </details>
 
 <a name="skirmish"></a>
 ## Skirmish · KV-2 vs. Maus on the Vistula
 
-**Choose a faction to see its vehicles.** In Skirmish, both random draws and manual lineups use each side’s own roster. You can also drive these three vehicles in their respective campaigns. In Classic, select **东线 · 维斯瓦河畔** (Eastern Front) to drive the KV-2 or the Maus.
+**Choose a faction to see its vehicles.** In Skirmish, both random draws and manual lineups use each side’s own roster. You can also drive these three vehicles in their respective campaigns.
 
 <p align="center">
   <a href="docs/media/kv2-21.png"><img src="docs/media/kv2-21.png" width="820" alt="White Corridor 2.1 · A Soviet KV-2 in a one-on-one Skirmish against a German Maus on the Vistula"></a>
@@ -156,7 +164,7 @@ The deployment preview shows HP, base damage, top speed, reload time and front, 
 | **Friendly point** | Four seconds of uninterrupted resupply at an uncontested friendly point restore all parts and up to 22% of maximum vehicle HP. Press **7** to let allied crews pick their own routes. |
 | **Respawn map** | During the countdown click a marker or list entry, or press **0** for automatic selection, **1** for base or **2–5** for a safe friendly point A–D. If it becomes unsafe, selection returns to automatic. |
 
-Veteran mode keeps your vehicle’s status visible. For detailed hit reports choose **设置 → 命中提示 → 详细**. In Classic, AI crews now avoid repeatedly searching the whole map when wrecks block a route.
+Veteran mode keeps your vehicle’s status visible. For detailed hit reports choose **设置 → 命中提示 → 详细**.
 
 <a name="footage"></a>
 ## In motion · 1.9
@@ -171,8 +179,7 @@ Veteran mode keeps your vehicle’s status visible. For detailed hit reports cho
 
 | Menu | What you do | What decides the outcome |
 |---|---|---|
-| **经典行动** · Classic | Take No. 32 through the farm junction and the village, then meet the convoy at the forest. | In White Corridor, hold the last zone for 25 seconds in total and clear the remaining opposition. Standard difficulty saves the first two junctions. |
-| **阵营战役** · Campaign | Carry mail, restore a connection or escort a convoy across 16 chapters. | Each faction has its own objectives, timer and progress. The German and Soviet campaigns each span three chapters. |
+| **战役模式** · Campaign | Carry mail, restore a connection or escort a convoy across 16 chapters. | Each faction has its own objectives, timer and progress. The German and Soviet campaigns each span three chapters. |
 | **自由作战** · Skirmish | Set factions and paint schemes, draw random teams or choose each vehicle, then pick a starting position. | Choose vehicle value and control points or kills only. The higher score wins at the time limit. Equal scores mean a draw. |
 
 **Should you stay after taking a point?** Friendly objectives offer supplies and respawns. AI crews choose routes and return for supplies on their own. Under the default rule, holding two uncontested objectives for a minute earns 60 points. Check the map for approaching enemies before heading out to help another crew.
@@ -251,7 +258,7 @@ For macOS, replace the last three Windows commands with the following. Set the p
 ```powershell
 & $engine --headless --path game --export-release "macOS" "../build/WhiteCorridor-macOS.zip"
 python tools/macos/package_mac.py --rcodesign ./rcodesign.exe
-python tools/macos/verify_bundle.py build/WhiteCorridor-2.3.0-macOS-Universal.zip
+python tools/macos/verify_bundle.py build/WhiteCorridor-2.5.0-beta.1-macOS-Universal.zip
 ```
 
 Python 3.9+ packages the export. Run `python tools/package.py --source-only` for a source archive. [Extended build and asset notes in Chinese](docs/BUILD.zh-CN.md) cover rebuilding fonts, terrain and vehicles.

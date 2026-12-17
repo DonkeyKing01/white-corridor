@@ -2,6 +2,7 @@ extends Node3D
 const Chapters=preload("res://chapters.gd")
 const FleetData=preload("res://fleet.gd")
 const Contact=preload("res://contact.gd")
+var net
 var campaign=false
 var chapter=0
 var skirmish=false
@@ -130,6 +131,48 @@ var kills=0
 var fired=0
 var max_reload=4.2
 var ammo=26
+enum RoundKind { AP, HE }
+var round_kind=RoundKind.AP
+var hide_ui=false
+var tray=false
+var sight_info=false
+var sight_cursor=false
+var prediction={}
+var scouting=preload("res://scouting.gd").new()
+
+func select_round(kind:int):
+	if kind in [0,1] and kind!=round_kind:switch_round()
+
+func kit_message(u,index:int)->String:
+	var c=u.condition
+	if c.timers[index]>0.:return "%s冷却中   %.1f 秒"%[c.KITS[index],c.timers[index]]
+	if not c.needed(u,index):return ["乘员状态良好","部件完好","没有火情"][index]
+	if not c.use(self,u,index):return ""
+	return c.KITS[index]+"   /   "+c.EFFECT[index]
+
+func use_kit(index:int):
+	if not hero.alive or show_map or index not in [0,1,2]:return
+	if net and net.active and not net.server:
+		net.request_kit(index)
+		return
+	event(kit_message(hero,index),1,1.65)
+
+func damage_systems(u,source,zone:int,credited:bool,loss:float)->String:
+	var prev=u.cycle_scale()
+	u.trauma+=1
+	u.part_hit(zone,loss)
+	var extra=u.condition.afflict(self,u,source,credited,int(risk_roll(u)*12.)) if u.hp>0. else ""
+	if u==hero and u.cooldown>0.:max_reload*=u.cycle_scale()/prev
+	return extra if extra!="" else impairment(u,zone)
+
+func switch_round():
+	if not hero.alive or show_map:return
+	round_kind=RoundKind.HE if round_kind==RoundKind.AP else RoundKind.AP
+	var direct="破甲弹" if hero.sheet.standard=="HEAT" else "穿甲弹"
+	prediction={}
+	shade_contacts()
+	event("已选择高爆弹   /   范围伤害" if round_kind==RoundKind.HE else "已选择"+direct+"   /   单体伤害",1,1.25)
+	sound.play("click")
 var smoke_charges=3
 var smoke_cd=0.
 var supply=2
@@ -356,6 +399,7 @@ func wreck_obstacle(u):
 func redeploy(u,p:Vector3,heading:float):
 	u.restore_at(p,heading,field)
 	if u==hero:
+		tray=false
 		reset_view_effects()
 		zoom=0
 		scanning=false
@@ -376,7 +420,12 @@ func redeploy(u,p:Vector3,heading:float):
 		aim_camera(.12)
 
 func prepare(title=false):
-	if skirmish:draft()
+	sight_info=false
+	sight_cursor=false
+	tray=false
+	prediction={}
+	round_kind=RoundKind.AP
+	if skirmish and not (net and net.garage_mode):draft()
 	reset_view_effects()
 	sound.clear_pending()
 	hot_units.clear()
@@ -394,6 +443,7 @@ func prepare(title=false):
 	_nav_pockets.clear()
 	no_contact=0.
 	field.restore_fences()
+	scouting.populate(self,title)
 	for u in units:u.queue_free()
 	units.clear()
 	missiles.clear()
@@ -551,7 +601,7 @@ func try_move(u,p):
 	return p
 
 # Segment sweep against the terrain and animated vehicles, independent of frame rate.
-func trace(a:Vector3,b:Vector3,source,check_ground=true):
+func trace(a:Vector3,b:Vector3,source,check_ground=true,visible_only=false):
 	var end=b
 	var target=null
 	var surface_hit=null
@@ -564,6 +614,7 @@ func trace(a:Vector3,b:Vector3,source,check_ground=true):
 	var bounds=AABB(a,Vector3.ZERO).expand(end).grow(6.4)
 	for u in units:
 		if u==source or not bounds.has_point(u.position):continue
+		if visible_only and u.alive and u.enemy!=source.enemy and not u.revealed:continue
 		var q=u.surface(a,end)
 		if q!=null:
 			surface_hit=q
@@ -595,14 +646,20 @@ func is_centered(p,tolerance):
 func change_zoom(level):
 	if level==zoom or scanning or not hero.alive:return
 	var aim=reticle
+	prediction={}
 	zoom=clampi(level,0,2)
+	if zoom==0:sight_info=false
 	var vec=aim-camera_origin()
 	aim_yaw=atan2(-vec.x,-vec.z)
 	aim_el=clampf(atan2(vec.y,Vector2(vec.x,vec.z).length()),-.42,.38)
 	hero.model.visible=zoom==0
+	shade_contacts()
 	sound.play("click",-6,.83)
 
 func camera_origin():
+	return eye_for(hero,aim_yaw,aim_el,zoom)
+
+func eye_for(hero,aim_yaw,aim_el,zoom):
 	var p=hero.position
 	if zoom>0:return p+Vector3.UP*(2.02 if hero.fixed else 2.46*hero.framing)+Vector3.FORWARD.rotated(Vector3.UP,aim_yaw)*.56
 	var pivot=p+Vector3.UP*2.6*hero.framing
@@ -614,17 +671,30 @@ func camera_origin():
 	desired.y=maxf(field.h(desired.x,desired.z)+.82,desired.y)
 	return desired
 
+func shade_contacts():
+	if not hero:return
+	var enabled=hero.alive and zoom>0 and not scanning and not hide_ui
+	var power=hero.sheet.he[0] if round_kind==RoundKind.HE else hero.sheet.ap[0]
+	var origin=hero.model.gun.global_position
+	for u in units:
+		var shown=enabled and u!=hero and u.enemy and u.revealed and u.alive and u.model.visible
+		if shown or u.model.scope_strength>=0:u.model.scope_paint(power if shown else -1,origin,u.sheet)
+
 func aim_camera(dt):
 	var start=camera_origin()
 	var dir=view_dir()
-	var pair=trace(start,start+dir*415.,hero)
+	var pair=trace(start,start+dir*415.,hero,true,true)
 	reticle=pair[0]
 	target_in_view=pair[1]!=null and pair[1].alive
 	seen_vehicle=pair[1] if target_in_view else null
 	aim_range=reticle.distance_to(hero.model.gun.global_position)
-	hero.aim(held_aim if scanning else reticle,dt)
+	if not (net and net.active and not net.server):hero.aim(held_aim if scanning else reticle,dt)
+	shade_contacts()
 	var shot_p=hero.model.gun.global_position
 	var shot_dir=-hero.model.gun.global_basis.z
+	prediction={}
+	if zoom>0 and not scanning and seen_vehicle!=null and seen_vehicle.enemy and seen_vehicle.revealed:
+		prediction=Contact.contest(hero,seen_vehicle,pair[2],reticle-shot_p,round_kind)
 	actual_hit=shot_p+shot_dir*maxf(3.,shot_p.distance_to(reticle))
 	# Camera impulses decay in time. Camera motion never changes the command vector.
 	var k=kick_timer/FleetData.SETTLE[hero.profile]
@@ -645,15 +715,19 @@ func aim_camera(dt):
 func pan(p):
 	return (p-camera.position).normalized().dot(camera.global_basis.x)
 
-func shoot(u,dir):
+func shoot(u,dir,kind=RoundKind.AP):
+	# Resolve the player's selection once. Changing the selector cannot
+	# mutate an existing game projectile or clear its cooldown.
+	if u==hero:kind=round_kind
+	if net and net.active:net.send_shot(u,dir,kind)
 	var p=u.model.muzzle.global_position
 	var start=u.model.gun.global_position
-	var node=flight.take()
+	var node=flight.take(kind)
 	flight.pose_tracer(node,p,Vector3.ZERO)
-	missiles.append({"node":node,"last":start,"origin":start,"vel":dir*(179. if u.enemy or (skirmish and u.ally) else 236.),"age":0.,"owner":u,"credited":u==hero,"passed":false})
+	missiles.append({"kind":kind,"node":node,"last":start,"origin":start,"vel":dir*(179. if (u.enemy or (skirmish and u.ally)) and not u.remote_driver else 236.),"age":0.,"owner":u,"credited":u==hero,"passed":false})
 	fx.cannon(p,dir,FleetData.IMPULSE[u.profile])
 	u.kick()
-	sound.cannon(u.profile,u.position.distance_to(hero.position),pan(p),u==hero)
+	sound.cannon(u.profile,u.position.distance_to(hero.position),pan(p),u==hero,kind)
 	if u!=hero:
 		if u.distance<40.:shake=maxf(shake,.56)
 	else:
@@ -677,10 +751,12 @@ func fire_player():
 	if ammo<=0:
 		event("弹药耗尽",2)
 		return
-	var dir=-hero.model.gun.global_basis.z
-	var dispersion=hero.aim_spread()
-	dir=(dir+Vector3(randfn(0,dispersion),randfn(0,dispersion),randfn(0,dispersion))).normalized()
-	shoot(hero,dir)
+	shoot(hero,player_vector(hero))
+
+func player_vector(u):
+	var dir=-u.model.gun.global_basis.z
+	var dispersion=u.aim_spread()
+	return (dir+Vector3(randfn(0,dispersion),randfn(0,dispersion),randfn(0,dispersion))).normalized()
 
 func process_shells(dt):
 	if missiles.is_empty():return
@@ -694,7 +770,9 @@ func process_shells(dt):
 		var at=pair[0]
 		if pair[1]!=hero:flight.passage(self,b,at)
 		if pair[1]!=null or pair[3]!=null or pair[4]:
-			if pair[1]!=null and pair[1].alive:
+			if b.kind==RoundKind.HE:
+				burst_round(b,at,pair[1],pair[2])
+			elif pair[1]!=null and pair[1].alive:
 				impact(pair[1],b.owner,at,pair[2],b.vel,b.origin.distance_to(at),b.credited)
 			else:
 				flight.scenery(self,b,pair)
@@ -709,6 +787,60 @@ func process_shells(dt):
 			kept+=1
 	missiles.resize(kept)
 
+# Pure arcade effect. Only the authority runs this branch. Score a
+# maximum of one successful shot even when several opponents lose HP.
+func burst_round(b,at,primary,surface_hit=null):
+	var source=b.owner
+	var count=0
+	var total=0
+	var injured_hero=0
+	var affected={}
+	var balance=source.sheet.he[1]
+	for u in units:
+		if not u.alive or u==source:continue
+		var friendly=large and source.enemy==u.enemy
+		if friendly and not (skirmish and not campaign and friendly_fire):continue
+		var direct=u==primary
+		var delta=u.position+Vector3.UP-at
+		var falloff=1.-smoothstep(1.,6.,delta.length())
+		if not direct:
+			if falloff<=0. or block_contact(at+delta.normalized()*.06,at+delta,true)!=null:continue
+		var full=direct and surface_hit!=null and Contact.roll(Contact.contest(source,u,surface_hit,b.vel,RoundKind.HE))
+		var loss=balance*((1. if full else .32) if direct else .22*falloff)
+		loss=minf(u.hp,roundf(loss))
+		if loss<=0.:continue
+		u.hp=maxf(0.,u.hp-loss)
+		u.blink=.36
+		u.active=true
+		u.stagger=.54
+		var zone=surface_hit[2] if direct and surface_hit!=null else (2 if u.to_local(at).x<=0. else 3)
+		if zone==2 and u.to_local(at).x>0.:zone=3
+		damage_systems(u,source,zone,b.credited and not friendly,46. if direct else 19.)
+		if u.remote_driver:affected[units.find(u)]=roundi(loss)
+		if u==hero:
+			injured_hero=roundi(loss)
+			under_fire=2.3
+			service=0.
+			shake=maxf(shake,.87)
+			flash=.13
+		if not friendly:
+			count+=1
+			total+=roundi(loss)
+		if u.hp<=0.:eliminate(u,source,b.credited and not friendly,false)
+	if count>0 and b.credited:hits+=1
+	burst_presentation(at,source,count,total,injured_hero)
+	if net and net.active:net.send_burst(at,source,count,total,affected)
+
+func burst_presentation(at,source,count,total,received=0):
+	fx.blast(at,"hit")
+	sound.spatial("boom",at.distance_to(hero.position),pan(at))
+	if hero==source:
+		sound.crew.explosion(count)
+		event("高爆弹   /   命中 %d 辆   −%d HP"%[count,total] if count else "高爆弹   /   未命中",1 if count else 0,1.85)
+	elif received>0:
+		sound.contact(2,0.,pan(at),true)
+		event("高爆弹   /   −%d HP"%received,2)
+
 # A seeded, location-independent drama event. It has no internal ammunition map.
 # Keep the roll independent of graphics quality, the audio mix and camera FPS.
 func risk_roll(u):
@@ -717,6 +849,8 @@ func risk_roll(u):
 	return rng.randf()
 
 func start_alarm(u,source,credited):
+	if u in hot_units:return
+	u.condition.rack=true
 	u.danger_left=Unit.WINDOW
 	u.danger_source=source
 	u.danger_player=credited
@@ -735,6 +869,7 @@ func advance_alarms(dt,held):
 			hot_units.erase(u)
 			continue
 		var respond=held if u==hero else u.auto_save and u.danger_left<=3.1
+		if u.remote_driver:respond=net.has_action(u,8)
 		u.suppress=u.suppress+minf(dt,u.danger_left) if respond else 0.
 		u.danger_left=maxf(0.,u.danger_left-dt)
 		if u.suppress+.00001>=Unit.RESPONSE:
@@ -751,7 +886,7 @@ func advance_alarms(dt,held):
 			eliminate(u,u.danger_source,u.danger_player,true)
 			if mode!="play":return
 		elif fmod(u.danger_left,.14)<dt and u.position.distance_squared_to(hero.position)<25000.:
-			if u!=hero or zoom==0:fx.warning(u.position+Vector3.UP*2.25)
+			if (not u.enemy or u.revealed) and (u!=hero or zoom==0):fx.warning(u.position+Vector3.UP*2.25)
 
 func advance_feedback(dt):
 	sound.advance(dt)
@@ -781,7 +916,8 @@ func impact(victim,source,p,surface_hit,motion,travel,credited=null):
 	var zone:int=region
 	if region==2 and victim.to_local(p).x>0.:zone=3
 	var facing:int=surface_hit[3] if surface_hit.size()>3 else Contact.Face.FLAT
-	var result=Contact.grade(surface_hit[1],motion,region,travel,FleetData.POWER[source.profile],FleetData.GUARD[victim.profile],facing)
+	var card=Contact.contest(source,victim,surface_hit,motion,RoundKind.AP)
+	var result=3 if Contact.roll(card) else (0 if card.angle>56. else 1)
 	var deflected=result<2
 	var dmg=0.
 	var special=false
@@ -793,28 +929,20 @@ func impact(victim,source,p,surface_hit,motion,travel,credited=null):
 	fx.contact(p,surface_hit[1],motion,result)
 	sound.contact(result,p.distance_to(hero.position),pan(p),victim==hero)
 	if not deflected:
-		# Combat outcomes use the same profile data in all modes and roles.
-		dmg=FleetData.BASE_DAMAGE*FleetData.HIT[source.profile]/FleetData.GUARD[victim.profile]**.66
-		dmg*=Contact.LOSS[facing]
-		dmg*=.61 if result==2 else 1.
-		if region==2:dmg*=.81
-		dmg=minf(dmg,victim.hp)
+		dmg=minf(source.sheet.ap[1],victim.hp)
 		victim.hp=maxf(0.,victim.hp-dmg)
-		victim.stagger=1.35 if result==3 else .63
+		victim.stagger=1.35
 		victim.blink=.36
-		victim.trauma+=1
-		var prev=victim.cycle_scale()
-		var loss=(36.+19.*FleetData.HIT[source.profile])*(.68 if result==2 else 1.)
-		victim.part_hit(zone,roundf(loss*sqrt(Contact.LOSS[facing])))
-		if victim==hero and victim.cooldown>0.:max_reload*=victim.cycle_scale()/prev
-		effect=impairment(victim,zone)
+		effect=damage_systems(victim,source,zone,credited,roundf(36.+clampf(dmg/victim.max_hp,0.,1.)*58.))
 		if victim.hp<=0.:
-			special=victim.danger_left>0. or risk_roll(victim)<.37
+			special=victim.danger_left>0. or (victim.condition.rack and risk_roll(victim)<.37)
 			effect="弹药殉爆" if special else "击毁"
-		elif victim.hp<=victim.max_hp*.36 and not victim.danger_handled and risk_roll(victim)<.42:
-			start_alarm(victim,source,credited)
-		if victim.hp>0. and victim.danger_left>0.:effect="起火  /  殉爆危险"
+		elif victim.danger_left>0.:effect="弹药架濒爆"
+	elif region==2:
+		victim.part_hit(zone,18.)
+		effect=impairment(victim,zone)
 	victim.active=true
+	if net and net.active:net.hit_fx(p,victim,source,result,zone,facing,card,roundi(dmg),effect)
 	if victim==hero:
 		shake=1.35 if not deflected else .7
 		flash=.16 if not deflected else .09
@@ -830,17 +958,16 @@ func impact(victim,source,p,surface_hit,motion,travel,credited=null):
 		if friendly and source==hero:
 			event("误中友军  ·  "+FleetData.CODE[victim.profile]+"   /   "+Contact.OUTCOME[result]+("  −%d"%roundi(dmg) if dmg>0. else ""),2,2.8)
 		if credited:
+			sound.crew.confirmation(result,victim.hp<=0.)
 			hits+=1
 			hit_tally[result]+=1
 			part_tally[zone]+=1
 			face_tally[facing]+=1
 			if result==3:face_full[facing]+=1
 			report={"id":victim.code,"grade":result,"part":region,"zone":zone,"type":victim.profile,"facing":facing,"loss":roundi(dmg),
-				"distance":roundi(travel),"down":victim.hp<=0.,"effect":effect}
+				"chance":card.chance,"armor":card.armor,"angle":card.angle,"distance":roundi(travel),"down":victim.hp<=0.,"effect":effect}
 			report_timer=2.9
 			flight.grade_timer=.32
-		victim.spotted=4.
-		victim.last_seen=victim.position
 	if victim.hp<=0.:eliminate(victim,source,credited,special)
 
 func eliminate(victim,source,credited,special):
@@ -859,6 +986,7 @@ func eliminate(victim,source,credited,special):
 	fx.fire(p,1.15 if special else .86,true)
 	if skirmish:
 		if victim==hero:
+			shade_contacts()
 			hero.model.visible=true
 			zoom=0
 			scanning=false
@@ -896,6 +1024,7 @@ func smoke():
 		return
 	var p=hero.position+Vector3.FORWARD.rotated(Vector3.UP,aim_yaw)*6.5
 	p.y=field.h(p.x,p.z)
+	if net and net.active and net.server:net._cloud.rpc(p)
 	fx.smoke(p)
 	clouds.append({"pos":p+Vector3.UP*2.,"t":12.})
 	smoke_charges-=1
@@ -913,7 +1042,7 @@ func maintain(dt,held):
 			var scale_before=hero.cycle_scale()
 			hero.ready_gear()
 			if hero.cooldown>0.:
-				max_reload/=scale_before
+				max_reload*=hero.cycle_scale()/scale_before
 			event("抢修完成",1)
 			sound.play("load",1.,.73)
 	else:service=0.
@@ -1030,6 +1159,7 @@ func finish_battle(win,reason):
 	defeated_by=reason
 	mode="draw" if skirmish and ops.draw else ("win" if win else "loss")
 	zoom=0
+	shade_contacts()
 	hero.model.visible=true
 	show_map=false
 	sound.play("radio" if mode=="draw" else mode)
@@ -1041,6 +1171,11 @@ func simulation(dt,gas,steer,brake,trigger,repair,emergency=false):
 	hit_timer+=dt
 	advance_feedback(dt)
 	advance_alarms(dt,emergency)
+	if mode!="play":return
+	for unit in units:
+		unit.condition.advance(self,unit,dt)
+		if mode!="play":return
+	scouting.refresh(self,dt)
 	if mode!="play":return
 	report_timer=maxf(0.,report_timer-dt)
 	under_fire=move_toward(under_fire,0.,dt)
@@ -1060,7 +1195,7 @@ func simulation(dt,gas,steer,brake,trigger,repair,emergency=false):
 		camera.position=hero.position+Vector3.UP*7.+Vector3.BACK.rotated(Vector3.UP,aim_yaw)*12.
 		camera.look_at(hero.position+Vector3.UP*1.2)
 		camera.fov=51.
-	if hero.alive and trigger and not scanning:
+	if hero.alive and trigger and not scanning and not tray:
 		if not trigger_held and (hero.wear[0]==3 or hero.cooldown>.15 or service>0. or hero.suppress>0. or ammo<=0 or hero.outside_arc):
 			flight.click_pulse=.27
 			sound.dry_click()
@@ -1069,7 +1204,8 @@ func simulation(dt,gas,steer,brake,trigger,repair,emergency=false):
 	for u in units:
 		if not u.alive or u==hero:continue
 		u.recover_parts(dt)
-		if large:ops.ai.step(self,u,dt)
+		if u.remote_driver:net.remote_step(u,dt)
+		elif large:ops.ai.step(self,u,dt)
 		elif u.enemy:u.think(self,dt)
 	process_shells(dt)
 	if mode=="play":objectives(dt)

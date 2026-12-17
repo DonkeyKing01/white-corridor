@@ -11,6 +11,7 @@ var menu_time=0.
 const HUD=preload("res://instruments.gd")
 var settings_file="user://field.cfg"
 var ui
+var hangar
 var grade=ShaderMaterial.new()
 var cursor=0
 var parent_page="menu"
@@ -18,6 +19,8 @@ var title_time=0.
 var ended=0.
 var sensitivity=1.
 var volume=70
+var crew_volume=80
+var crew_captions=true
 var detail=1
 # Preserve the original indices in existing profiles.
 const FRAME_LIMITS=[60,90,120,30,45]
@@ -31,13 +34,12 @@ func frame_pacing():
 	if checking:return
 	var cap=30
 	if mode=="play":cap=fps_options[fps_index]
-	elif not stable_video and mode in ["menu","deploy","chapter","lineup"]:cap=60
-	if not focused:cap=20
+	elif not stable_video and mode in ["menu","deploy","chapter","lineup","garage","connect","lobby"]:cap=60
+	if not focused:cap=40 if net and net.active and net.server else 20
 	if Engine.max_fps!=cap:Engine.max_fps=cap
 var blackout=1.
 var firing=false
 var pressed_for=0.
-var hide_ui=false
 var hint=0.
 var locked=false
 var loaded=false
@@ -74,6 +76,12 @@ func _ready():
 	ui.game=self
 	layer.add_child(ui)
 	ui.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	net=preload("res://convoy.gd").new()
+	net.name="Convoy"
+	add_child(net)
+	net.setup(self)
+	hangar=preload("res://hangar.gd").new()
+	hangar.setup(self)
 	if not checking:
 		load_settings()
 		load_checkpoint()
@@ -154,12 +162,20 @@ func verify_assets():
 func _notification(what):
 	if what==NOTIFICATION_APPLICATION_FOCUS_IN:focused=true
 	if what==NOTIFICATION_APPLICATION_FOCUS_OUT:focused=false
-	if what==NOTIFICATION_APPLICATION_FOCUS_OUT and loaded and mode=="play" and not checking:pause_game()
+	if what==NOTIFICATION_APPLICATION_FOCUS_OUT and loaded and mode=="play" and not checking:
+		if tray:open_tray(false)
+		if sight_cursor:data_cursor(false)
+		if net.active:
+			firing=false
+			pressed_for=0.
+		else:pause_game()
 	if what==NOTIFICATION_WM_CLOSE_REQUEST and loaded:shutdown()
 
 func shutdown():
 	if not loaded:return
 	loaded=false
+	if net:net.close()
+	preload("res://atelier.gd").cache.clear()
 	save_settings()
 	Input.mouse_mode=Input.MOUSE_MODE_VISIBLE
 	for p in sound.get_children():
@@ -192,6 +208,8 @@ func load_settings():
 	if config.load(settings_file)==OK:
 		sensitivity=clampf(config.get_value("controls","mouse",1.),.4,2.)
 		volume=clampi(config.get_value("audio","master",70),0,100)
+		crew_volume=clampi(config.get_value("audio","crew",80),0,100)
+		crew_captions=bool(config.get_value("audio","captions",true))
 		detail=clampi(config.get_value(video_section,"quality",detail),0,2)
 		motion_intensity=clampf(config.get_value("video","motion",1.),0.,1.)
 		fps_index=clampi(config.get_value(video_section,"fps_index",fps_index),0,fps_options.size()-1)
@@ -219,13 +237,15 @@ func save_settings():
 		return
 	c.set_value("controls","mouse",sensitivity)
 	c.set_value("audio","master",volume)
+	c.set_value("audio","crew",crew_volume)
+	c.set_value("audio","captions",crew_captions)
 	c.set_value(video_section,"quality",detail)
 	c.set_value("video","motion",motion_intensity)
 	c.set_value(video_section,"fps_index",fps_index)
 	c.set_value("video","tracer_mode",tracer_mode)
 	c.set_value("play","hit_feedback",feedback_mode)
 	c.set_value(video_section,"fullscreen",fullscreen())
-	c.set_value("play","veteran",hard)
+	c.set_value("play","veteran",net.local_old_hard if net and net.garage_mode else hard)
 	c.set_value("play","profile",chosen)
 	c.set_value("play","eastern_profile",eastern_choice)
 	c.set_value("play","records",records)
@@ -238,6 +258,7 @@ func fullscreen():
 	return DisplayServer.window_get_mode() in [DisplayServer.WINDOW_MODE_FULLSCREEN,DisplayServer.WINDOW_MODE_EXCLUSIVE_FULLSCREEN]
 
 func apply_settings():
+	sound.crew.configure(crew_volume,crew_captions)
 	AudioServer.set_bus_volume_db(0,linear_to_db(maxf(.0001,volume*.01)))
 	field.env.ssao_enabled=detail>0 and RenderingServer.get_current_rendering_method()=="forward_plus"
 	field.env.glow_enabled=detail>0
@@ -266,6 +287,8 @@ func field_changed():
 	if ui:ui.rebuild_map()
 
 func open_menu():
+	if net and net.state!="idle":net.close()
+	if hangar:hangar.hide_fields()
 	if skirmish:mission=classic_map
 	skirmish=false
 	campaign=false
@@ -454,7 +477,9 @@ func title_camera():
 	field.weather.position=camera.position+Vector3(0,4,-6)
 
 func begin():
+	ui.mini_zoom=1
 	prepare(false)
+	scouting.refresh(self,0.,true)
 	ended=0.
 	firing=false
 	pressed_for=0.
@@ -483,13 +508,14 @@ func can_resume():
 
 func reached_checkpoint():
 	if hard or mode!="play":return
-	checkpoint={"version":1,"profile":hero.profile,"stage":stage,"time":time,"ammo":ammo,"smoke":smoke_charges,"repairs":supply,
+	checkpoint={"version":1,"profile":hero.profile,"stage":stage,"time":time,"round_kind":round_kind,"ammo":ammo,"smoke":smoke_charges,"repairs":supply,
 		"fired":fired,"hits":hits,"tally":hit_tally.duplicate(),"kills":kills,"vehicles":[]}
 	for u in units:
 		var status={"wear":u.wear.duplicate(),"part_hp":u.part_hp.duplicate(),"max_hp":u.max_hp,
 			"recover_left":u.recover_left.duplicate(),"cooldown":u.cooldown,"max_reload":max_reload,"trauma":u.trauma,"handled":u.danger_handled,
 			"timer":u.danger_left,"from":units.find(u.danger_source),"credit":u.danger_player,
 			"auto":u.auto_save,"suppress":u.suppress}
+		status.condition=[u.condition.mask(),u.condition.fire,u.condition.fire_tick,units.find(u.condition.arsonist),u.condition.credit,u.condition.timers.duplicate(),u.focus]
 		checkpoint.vehicles.append([u.position,u.yaw,u.hp,u.damage,u.model.turret.rotation.y,status])
 	checkpoint["part_tally"]=part_tally.duplicate()
 	checkpoint["faces"]=face_tally.duplicate()
@@ -508,6 +534,7 @@ func restore_checkpoint():
 	stage=data.stage
 	time=data.time
 	ammo=data.ammo
+	round_kind=RoundKind.HE if data.get("round_kind",0)==RoundKind.HE else RoundKind.AP
 	supply=data.repairs
 	smoke_charges=data.smoke
 	hits=data.hits
@@ -537,6 +564,16 @@ func restore_checkpoint():
 				u.cooldown=status.cooldown
 				if u==hero:max_reload=status.max_reload
 			else:u.wear=status.wear.duplicate()
+			if status.has("condition"):
+				var saved=status.condition
+				u.condition.injured=int(saved[0])&15
+				u.condition.rack=(int(saved[0])&16)!=0
+				u.condition.fire=saved[1]
+				u.condition.fire_tick=saved[2]
+				u.condition.arsonist=units[saved[3]] if saved[3]>=0 else null
+				u.condition.credit=saved[4]
+				u.condition.timers=saved[5].duplicate()
+				u.focus=saved[6]
 			u.trauma=status.trauma
 			u.danger_handled=status.handled
 			if u.hp>0 and status.timer>0.:
@@ -553,12 +590,14 @@ func restore_checkpoint():
 			wreck_obstacle(u)
 			fx.fire(u.position+Vector3.UP*1.54,1.,true)
 	aim_yaw=hero.yaw
+	scouting.refresh(self,0.,true)
 	aim_camera(.14)
 	zone_range=distance_to_order()
 	message(INTEL[stage],6.)
 
 func finish_battle(win,reason):
 	super.finish_battle(win,reason)
+	if net and net.active:net.finish()
 	if win and campaign:
 		cleared[str(own_side)]=maxi(completed(own_side),chapter+1)
 		save_settings()
@@ -593,13 +632,14 @@ func resume():
 	fx.set_process(true)
 
 func choices():
+	if net and net.garage_mode and mode in ["win","loss","draw"]:return ["返回车库","返回标题"]
 	match mode:
-		"menu":return ["出发","战场","难度","座车","操作手册","战地档案","设置","退出","自由作战","阵营战役"]+(["从检查点继续"] if can_resume() else [])
+		"menu":return ["出发","战场","难度","座车","操作手册","战地档案","设置","退出","自由作战","阵营战役","车辆库","多人联机"]+(["从检查点继续"] if can_resume() else [])
 		"deploy":return ["部署出发","战区","我方阵营","对手阵营","我的座车","我方涂装","对手涂装","双方预算","手动编队","对战时长","作战难度","友军伤害","重新抽签","返回标题"]
 		"lineup":return lineup.actions
 		"chapter":return ["部署出发","参战阵营","行动章节","我的座车","我方涂装","作战难度","返回标题"]
 		"pause":return ["继续行动","重新部署","操作手册","设置","返回标题"]
-		"settings":return ["主音量","鼠标灵敏度","画面质量","全屏显示","镜头震动","命中提示","曳光效果","帧率上限","返回"]
+		"settings":return ["主音量","鼠标灵敏度","画面质量","全屏显示","镜头震动","命中提示","曳光效果","帧率上限","乘员语音","语音字幕","返回"]
 		"history","guide":return ["返回"]
 		"loss","win","draw":
 			if skirmish:
@@ -622,6 +662,11 @@ func choose(idx,direction=1):
 		adjust_team(item,direction)
 		return
 	match item:
+		"车辆库":hangar.enter("garage")
+		"多人联机":hangar.enter("connect")
+		"返回车库":
+			open_menu()
+			hangar.enter("garage")
 		"阵营战役","自由作战":deployment(item=="阵营战役")
 		"调整编队","选择章节":deployment(campaign,true)
 		"下一章":
@@ -666,6 +711,12 @@ func choose(idx,direction=1):
 		"画面质量":
 			detail=posmod(detail+direction,3)
 			apply_settings()
+		"乘员语音":
+			crew_volume=posmod(crew_volume+10*direction,110)
+			sound.crew.configure(crew_volume,crew_captions)
+		"语音字幕":
+			crew_captions=not crew_captions
+			sound.crew.configure(crew_volume,crew_captions)
 		"主音量":
 			volume=posmod(volume+10*direction,110)
 			apply_settings()
@@ -683,24 +734,102 @@ func toggle_display():
 	DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED if fullscreen() else DisplayServer.WINDOW_MODE_FULLSCREEN)
 	save_settings()
 
+func data_cursor(on:bool):
+	sight_cursor=on
+	firing=false
+	pressed_for=0.
+	quiet=.12
+	Input.mouse_mode=Input.MOUSE_MODE_VISIBLE if on or not hero.alive else Input.MOUSE_MODE_CAPTURED
+
+func open_tray(on:bool):
+	tray=on
+	firing=false
+	pressed_for=0.
+	quiet=.16
+	free_look(false)
+	if on:hide_ui=false
+	Input.mouse_mode=Input.MOUSE_MODE_VISIBLE if on or not hero.alive else Input.MOUSE_MODE_CAPTURED
+
 func _input(e):
 	if not loaded:return
-	if e is InputEventKey and e.pressed and not e.echo:
-		if e.keycode==KEY_F11:
-			toggle_display()
+	if e is InputEventKey and e.pressed and not e.echo and e.keycode==KEY_F11:
+		toggle_display()
+		return
+	if mode in ["garage","connect","lobby","sync"]:
+		hangar.handle(e)
+		return
+	if mode=="play" and not net.show_exit and not show_map and hero.alive:
+		if zoom>0 and not tray:
+			if e is InputEventKey and e.keycode==KEY_ALT and not e.echo:
+				data_cursor(e.pressed)
+				return
+			if e is InputEventKey and e.keycode==KEY_I and e.pressed and not e.echo:
+				sight_info=not sight_info
+				sound.play("click")
+				return
+			if sight_cursor:
+				if e is InputEventMouseButton and e.button_index==MOUSE_BUTTON_LEFT and e.pressed and ui.sight_rectangle().has_point(e.position):
+					sight_info=not sight_info
+					sound.play("click")
+				if e is InputEventKey and e.keycode==KEY_ESCAPE and e.pressed:data_cursor(false)
+				return
+		if e is InputEventKey and e.pressed and not e.echo:
+			if e.keycode==KEY_E or (tray and e.keycode==KEY_ESCAPE):
+				open_tray(not tray)
+				return
+			var kit=[KEY_Z,KEY_X,KEY_G].find(e.keycode)
+			if kit>=0:
+				if tray:open_tray(false)
+				use_kit(kit)
+				return
+			if tray and e.keycode==KEY_B:
+				open_tray(false)
+				switch_round()
+				return
+		if tray:
+			if e is InputEventMouseButton and e.pressed and e.button_index in [MOUSE_BUTTON_LEFT,MOUSE_BUTTON_RIGHT]:
+				var slot=ui.kit_pick(e.position) if e.button_index==MOUSE_BUTTON_LEFT else -1
+				open_tray(false)
+				if slot in [0,1]:select_round(slot)
+				elif slot>=2:use_kit(slot-2)
 			return
+	if mode=="play" and net.active:
+		if e is InputEventKey and e.pressed and not e.echo and e.keycode==KEY_ESCAPE:
+			net.show_exit=not net.show_exit
+			net.arrow_mouse()
+			firing=false
+			pressed_for=0.
+			return
+		if net.show_exit:
+			if e is InputEventKey and e.pressed and e.keycode==KEY_ENTER:net.leave()
+			elif e is InputEventMouseButton and e.pressed:
+				if Rect2(ui.C+Vector2(12,21),Vector2(193,55)).has_point(e.position):net.leave()
+				else:
+					net.show_exit=false
+					net.arrow_mouse()
+			return
+		if e is InputEventKey and e.pressed and not e.echo and hero.alive:
+			if e.keycode==KEY_Q:
+				if not show_map:net.send_smoke()
+				return
+			if e.keycode==KEY_F1 or e.keycode in [KEY_1,KEY_2,KEY_3,KEY_4,KEY_6,KEY_7,KEY_8]:return
+		if show_map and e is InputEventMouseButton:return
+	if e is InputEventKey and e.pressed and not e.echo:
 		if mode=="play":
 			if not hero.alive and e.keycode!=KEY_ESCAPE:
 				if skirmish and e.keycode>=KEY_0 and e.keycode<=KEY_5:ops.choose_spawn(e.keycode-KEY_0)
 				return
 			match e.keycode:
 				KEY_ESCAPE:pause_game()
+				KEY_B:switch_round()
+				KEY_KP_ADD,KEY_PLUS,KEY_EQUAL:ui.mini_zoom=2
+				KEY_KP_SUBTRACT,KEY_MINUS:ui.mini_zoom=1
 				KEY_1,KEY_2,KEY_3,KEY_4,KEY_5,KEY_6,KEY_7,KEY_8:
 					if large and ops:ops.issue(e.keycode-KEY_0)
 				KEY_Q:
 					if not show_map:smoke()
 				KEY_V,KEY_SHIFT:
-					if not show_map:change_zoom(0 if zoom>0 else 1)
+					if not show_map:change_zoom((zoom+1)%3)
 				KEY_H:hide_ui=not hide_ui
 				KEY_F1:
 					pause_game()
@@ -719,8 +848,8 @@ func _input(e):
 			if n==0:return
 			var sequence=range(n)
 			if mode=="menu":
-				sequence=[0,8,9,1,2,3,4,5,6,7]
-				if n==11:sequence.append(10)
+				sequence=[0,8,9,10,11,1,2,3,4,5,6,7]
+				if n==13:sequence.append(12)
 			match e.keycode:
 				KEY_X:
 					if mode in ["menu","loss"] and can_resume():restore_checkpoint()
@@ -765,7 +894,7 @@ func _input(e):
 					pressed_for=.14
 			if e.pressed and not show_map:
 				match e.button_index:
-					MOUSE_BUTTON_RIGHT:change_zoom(1 if zoom==0 else 0)
+					MOUSE_BUTTON_RIGHT:change_zoom((zoom+1)%3)
 					MOUSE_BUTTON_WHEEL_UP:change_zoom(mini(2,zoom+1))
 					MOUSE_BUTTON_WHEEL_DOWN:change_zoom(maxi(0,zoom-1))
 		elif e.pressed:
@@ -781,6 +910,7 @@ func _input(e):
 
 func _process(dt):
 	if not loaded:return
+	net.poll(dt)
 	frame_pacing()
 	dt=minf(dt,.0667)
 	frames+=1
@@ -790,7 +920,11 @@ func _process(dt):
 	quiet=move_toward(quiet,0.,dt)
 	var danger=0.
 	var menu=mode in ["menu","deploy","chapter","lineup"] or (mode in ["settings","guide","history"] and parent_page=="menu")
-	if menu:
+	if mode in ["garage","connect","lobby","sync"]:
+		hangar.update(dt)
+		menu=true
+		ui.queue_redraw()
+	elif menu:
 		if mode=="deploy" and preview_enemy!=(cursor in [3,6]):refresh_team()
 		title_time+=dt
 		title_camera()
@@ -798,21 +932,29 @@ func _process(dt):
 			fx.puff(hero.to_global(Vector3(.74,1.21,3.)),true)
 	elif mode=="play":
 		var was_map=show_map
-		show_map=hero.alive and (Input.is_key_pressed(KEY_TAB) or Input.is_key_pressed(KEY_M))
+		show_map=hero.alive and not tray and not sight_cursor and not net.show_exit and (Input.is_key_pressed(KEY_TAB) or Input.is_key_pressed(KEY_M))
 		if was_map!=show_map and large:
-			Input.mouse_mode=Input.MOUSE_MODE_VISIBLE if show_map else Input.MOUSE_MODE_CAPTURED
+			Input.mouse_mode=Input.MOUSE_MODE_VISIBLE if show_map or net.show_exit else Input.MOUSE_MODE_CAPTURED
 			quiet=.13
 			firing=false
 			pressed_for=0.
 			free_look(false)
-		fx.set_process(not show_map or hard or not hero.alive)
+		fx.set_process(net.active or not show_map or hard or not hero.alive)
 		var gas=float(Input.is_key_pressed(KEY_W))-float(Input.is_key_pressed(KEY_S))
 		var steer=float(Input.is_key_pressed(KEY_A))-float(Input.is_key_pressed(KEY_D))
 		var brake=Input.is_key_pressed(KEY_SPACE)
-		if not show_map or hard or not hero.alive:
+		if net.active or not show_map or hard or not hero.alive:
 			var before=fired
 			var driving=hero.alive
-			simulation(dt,gas,steer,brake,(firing or pressed_for>0.) and not show_map and quiet<=0,Input.is_key_pressed(KEY_R),Input.is_key_pressed(KEY_F))
+			var trigger=(firing or pressed_for>0.) and not tray and not sight_cursor and not show_map and quiet<=0
+			var repair=Input.is_key_pressed(KEY_R)
+			var alarm=Input.is_key_pressed(KEY_F)
+			if net.active:net.step(dt,gas,steer,brake,trigger,repair,alarm)
+			else:simulation(dt,gas,steer,brake,trigger,repair,alarm)
+			if not hero.alive or mode!="play":
+				tray=false
+				sight_cursor=false
+				sight_info=false
 			if skirmish and mode=="play" and driving!=hero.alive:
 				Input.mouse_mode=Input.MOUSE_MODE_CAPTURED if hero.alive else Input.MOUSE_MODE_VISIBLE
 				show_map=false
@@ -834,6 +976,7 @@ func _process(dt):
 		camera.look_at(hero.position+Vector3.UP*1.8+Vector3.LEFT.rotated(Vector3.UP,ang)*2.1)
 		camera.fov=48.
 	var speed=(absf(hero.speed)+absf(hero.turn)*4.)/hero.max_speed if mode=="play" else 0.
+	sound.crew.monitor(self,dt)
 	sound.update(dt,speed,menu,danger)
 	grade.set_shader_parameter("blackout",blackout)
 	grade.set_shader_parameter("damage",minf(1.,under_fire*.64)+(.23 if hero.hp<hero.max_hp*.35 else 0.))

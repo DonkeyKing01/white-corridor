@@ -5,14 +5,36 @@ const Fleet=preload("res://fleet.gd")
 const Contact=preload("res://contact.gd")
 static var contact_cache={}
 var shape
+var sheet={}
+var condition=preload("res://condition.gd").new()
+var focus=0.
+
+func effective_scout()->float:
+	return scout_range*(.68 if condition.injured_at(2) else 1.)
+
+func aim_seconds()->float:
+	return sheet.aim*(1.55 if condition.injured_at(3) else 1.)
 var profile=0
 var fixed=false
 var symmetric=false
+var remote_driver=false
 var outside_arc=false
 var following=false
 var swing=0.
 var assisting=false
 var max_speed=0.
+var reverse_speed=0.
+var hull_yaw_rate=0.
+var moving_turn=1.
+var acceleration=2.6
+var spool_time=.22
+var pedal=0.
+var braking=6.6
+var incline=0.
+var traverse_cap=0.
+var traverse_rate=0.
+var spinup=.2
+var surface_grip=1.
 # Horizontal footprint and chase camera scale, in game space.
 const PROFILE_SIZES={
 	Fleet.MAUS:Vector3(1.28,1.36,1.32),
@@ -120,7 +142,7 @@ func recover_parts(dt:float):
 
 func cycle_scale()->float:
 	# Keep the reload fraction unchanged when a lockout ends at stage 2.
-	return 1.+Fleet.DAMAGE_RESPONSE[profile][0]*mini(2,wear[0])
+	return 1.+Fleet.DAMAGE_RESPONSE[profile][0]*mini(2,wear[0])+(.38 if condition.injured_at(1) else 0.)+(.45 if condition.rack else 0.)
 
 func slew_scale()->float:
 	return 0. if wear[1]==3 else 1.-Fleet.DAMAGE_RESPONSE[profile][1]*wear[1]
@@ -128,10 +150,10 @@ func slew_scale()->float:
 func grip_scale()->float:
 	var worse=maxi(wear[2],wear[3])
 	if worse==3:return 0.
-	return 1.-Fleet.DAMAGE_RESPONSE[profile][2]*(worse+.4*mini(wear[2],wear[3]))
+	return (1.-Fleet.DAMAGE_RESPONSE[profile][2]*(worse+.4*mini(wear[2],wear[3])))*(.63 if condition.injured_at(0) else 1.)
 
 func aim_spread()->float:
-	return .00105+absf(speed)*.00084+absf(turn)*.0084+.004*bloom
+	return sheet.spread*.01*(1.+(1.-focus)*1.9)+absf(speed)*.00072+absf(turn)*.007+.003*bloom
 
 var bump_age=1.
 var push=Vector2.ZERO
@@ -143,6 +165,7 @@ func bump(direction:Vector3,result:int):
 	bump_age=0.
 
 func kick():
+	focus=0.
 	recoil_age=0.
 	recoil_strength=Fleet.IMPULSE[profile]
 	bloom=1.55*recoil_strength
@@ -150,8 +173,9 @@ func kick():
 	reload_cue=false
 
 func ready_gear():
-	cooldown/=cycle_scale()
+	var old=cycle_scale()
 	wear=[0,0,0,0]
+	cooldown*=cycle_scale()/old
 
 func clear_alarm():
 	danger_left=0.
@@ -162,6 +186,11 @@ func clear_alarm():
 var stagger=0.
 var active=false
 var spotted=0.
+var spot_left=0.
+var observed=false
+var scout_range=0.
+var concealed=false
+var revealed=false
 var last_seen=Vector3.ZERO
 var ready_time=0.
 var next_move=0.
@@ -207,6 +236,15 @@ func make(p:Vector3,ang:float,is_enemy:bool,number:int,group:int):
 
 func configure(id:int):
 	profile=id
+	sheet=Fleet.sheet(id)
+	scout_range=Fleet.scout_radius(id)
+	condition.reset()
+	focus=0.
+	revealed=false
+	observed=false
+	spot_left=0.
+	spotted=0.
+	concealed=false
 	max_hp=Fleet.HP[id]
 	hp=max_hp
 	wear=[0,0,0,0]
@@ -215,12 +253,23 @@ func configure(id:int):
 	following=false
 	assisting=false
 	swing=0.
-	max_speed=Fleet.SPEED[id]/3.6
+	var drive=Fleet.drive_config(id)
+	max_speed=drive.top/3.6
+	reverse_speed=drive.back/3.6
+	hull_yaw_rate=deg_to_rad(drive.yaw)
+	moving_turn=drive.moving
+	acceleration=drive.accel
+	braking=drive.braking
+	spool_time=drive.ramp
+	traverse_cap=deg_to_rad(drive.slew)
+	spinup=drive.spinup
+	reset_inertia()
 	var size:Vector3=PROFILE_SIZES.get(id,Vector3.ONE)
+	if id>=Fleet.GUEST:size=Vehicle.Atelier.size_for(id)
 	hull_width=size.x
 	hull_length=size.y
 	framing=size.z
-	response=sqrt(31.6/Fleet.MASS[id])*Fleet.START[id]
+	response=drive.response
 	if not contact_cache.has(id):contact_cache[id]=Contact.new(id)
 	shape=contact_cache[id]
 	model.set_profile(id)
@@ -229,13 +278,19 @@ func forward():
 	return Vector3.FORWARD.rotated(Vector3.UP,yaw)
 
 func die():
+	condition.reset()
 	alive=false
+	model.visible=true
+	revealed=false
+	observed=false
+	spot_left=0.
+	spotted=0.
+	concealed=false
 	model.rotation=Vector3.ZERO
 	hp=0.
 	speed=0.
 	model.wreck()
 	if not fixed:model.turret.rotation.y+=randf_range(-.26,.26)
-	spotted=0.
 
 func ground(field,dt:float,instant=false):
 	var f=forward()
@@ -246,6 +301,7 @@ func ground(field,dt:float,instant=false):
 	var d=position-r*1.24
 	var rate=1. if instant else 1.-exp(-dt*9.)
 	var pitch=atan2(field.h(a.x,a.z)-field.h(b.x,b.z),4.24)
+	incline=pitch
 	var bank=atan2(field.h(c.x,c.z)-field.h(d.x,d.z),2.48)
 	position.y=field.h(position.x,position.z)-.016
 	basis=Basis(Vector3.UP,yaw)*Basis(Vector3.RIGHT,lerpf(rotation.x,pitch+nod+recoil*.04,rate))*Basis(Vector3.BACK,lerpf(rotation.z,bank+roll,rate))
@@ -268,7 +324,8 @@ func aim(target:Vector3,dt:float)->float:
 	var gun=model.gun
 	var p=turret.to_local(target)-model.gun_home if fixed else to_local(target)-turret.position
 	var want=atan2(-p.x,-p.z)
-	var speed_r=deg_to_rad(28. if enemy or (symmetric and ally) else 41.)*Fleet.TURN[profile]*slew_scale()
+	var speed_r=traverse_cap*slew_scale()
+	if not remote_driver and (enemy or (symmetric and ally)):speed_r*=28./41.
 	var joint=gun if fixed else turret
 	var before=joint.rotation.y
 	if fixed:
@@ -279,18 +336,71 @@ func aim(target:Vector3,dt:float)->float:
 		if outside_arc:following=true
 		elif absf(want)<Fleet.ARC*.48:following=false
 		want=clampf(want,-Fleet.ARC,Fleet.ARC)
-	joint.rotation.y=rotate_toward(before,want,dt*speed_r)
+	joint.rotation.y=slew_step(before,want,speed_r,dt)
 	var q=turret.to_local(target)-gun.position
 	var elev=clampf(atan2(q.y,Vector2(q.x,q.z).length()),-.28,.37)
 	var prev=gun.rotation.x
 	gun.rotation.x=move_toward(gun.rotation.x,elev,dt*.39*slew_scale())
-	if not enemy and not ally:
-		var movement=absf(angle_difference(before,joint.rotation.y))+absf(gun.rotation.x-prev)
+	var movement=absf(angle_difference(before,joint.rotation.y))+absf(gun.rotation.x-prev)
+	if movement>.065*dt or absf(speed)>.5 or absf(turn)>.06:
+		focus=maxf(0.,focus-movement*2.4-dt*.52)
+	else:focus=minf(1.,focus+dt/aim_seconds())
+	if remote_driver or (not enemy and not ally):
 		var sweep=minf(1.,movement/maxf(.0001,dt))
 		bloom=lerpf(bloom,sweep,1.-exp(-dt/(.078 if sweep>bloom else Fleet.SETTLE[profile])))
 	azimuth=wrapf(yaw+joint.rotation.y,-PI,PI)
 	deviation=(-gun.global_basis.z).angle_to(target-gun.global_position)
 	return deviation
+
+func reset_inertia():
+	pedal=0.
+	traverse_rate=0.
+	incline=0.
+	surface_grip=1.
+
+func slew_step(before:float,want:float,cap:float,dt:float)->float:
+	# Brake for the remaining angle. Tiny corrections converge without hunting.
+	var error=angle_difference(before,want)
+	if cap<=0. or absf(error)<.00008:
+		traverse_rate=0.
+		return before if cap<=0. else want
+	var rise=cap/spinup
+	var demand=signf(error)*minf(cap,sqrt(2.*rise*absf(error)))
+	traverse_rate=clampf(move_toward(traverse_rate,demand,rise*dt),-cap,cap)
+	var delta=traverse_rate*dt
+	if delta*error>0. and absf(delta)>=absf(error):
+		traverse_rate=0.
+		return want
+	return clampf(before+delta,-Fleet.ARC,Fleet.ARC) if fixed else wrapf(before+delta,-PI,PI)
+
+func transmission(dt:float,gas:float,steer:float,brake:bool,pace:float,road:float,condition_grip:float):
+	surface_grip=road
+	if condition_grip<=0.:
+		speed=0.
+		pedal=0.
+		return
+	var input=clampf(gas,-1.,1.)
+	var opposing=input*speed<0.
+	var target=input*(max_speed if input>0. else reverse_speed)*road*condition_grip*pace
+	var downhill=clampf(sin(incline)*signf(speed),-.28,.28)
+	if brake or opposing:
+		# Reversing first brakes to rest. Braking is separate from engine power.
+		pedal=0.
+		speed=move_toward(speed,0.,dt*braking*(1. if brake else .79)*sqrt(road))
+	elif absf(input)<.001 or absf(target)<=absf(speed):
+		pedal=move_toward(pedal,0.,dt*4.5)
+		var drag=1.46+absf(speed)*.082+downhill*2.4+(1.-road)*2.15
+		speed=move_toward(speed,target,dt*drag)
+	else:
+		var old_pedal=pedal
+		pedal=move_toward(pedal,absf(input),dt/spool_time)
+		var torque=.23+.77*(pedal+old_pedal)*.5
+		var fraction=clampf(absf(speed)/maxf(.01,absf(target)),0.,1.)
+		var pull=acceleration*(1.-.79*fraction*fraction)*torque
+		pull*=clampf(1.-sin(incline)*signf(input)*1.8,.55,1.23)
+		pull*=condition_grip*sqrt(road)*(1.-.16*minf(absf(steer),1.))
+		if input<0.:pull*=.84
+		speed=move_toward(speed,target,dt*pull)
 
 func tick(dt:float,throttle:float,steer:float,brake:bool,game):
 	var offroad=game.field.lane_distance(position.x,position.z)>4.1 if game.large else absf(position.x-game.field.road(position.z))>4.1
@@ -299,19 +409,21 @@ func tick(dt:float,throttle:float,steer:float,brake:bool,game):
 		terrain_grip=.78 if game.arena_loaded==4 else (.65 if game.arena_loaded==5 else .83)
 	var grip=(terrain_grip if offroad else 1.)*grip_scale()
 	var old=speed
-	var pace=.83 if symmetric and (enemy or ally) else ((.66 if game.large else .57) if enemy else 1.)
-	var target=clampf(throttle,-1.,1.)*(max_speed if throttle>0 else minf(5.3,max_speed*.75))*grip*pace
-	var drag=(7.4 if brake else (4.5 if target*speed<0. else 2.6))
-	var traction=grip_scale() if not brake and absf(target)>absf(old) else 1.
-	speed=move_toward(speed,0. if brake else target,dt*drag*response*traction)
+	var pace=1. if remote_driver else .83 if symmetric and (enemy or ally) else ((.66 if game.large else .57) if enemy else 1.)
+	var traction=grip_scale()
+	transmission(dt,throttle,steer,brake,pace,terrain_grip if offroad else 1.,traction)
 	if absf(old)>.2:nod=clampf(nod+(speed-old)*.014,-.032,.026)
 	assisting=false
 	if fixed and following and grip>0. and wear[1]<3 and absf(steer)<.001 and absf(throttle)<.001 and absf(speed)<.4:
-		var allowed=line and is_instance_valid(self.target) and self.target.alive if enemy or ally else not (game.scanning or game.show_map or game.service>0.)
+		var allowed=true if remote_driver else line and is_instance_valid(self.target) and self.target.alive if enemy or ally else not (game.scanning or game.show_map or game.service>0.)
 		if allowed:
 			assisting=true
 			steer=clampf((swing-signf(swing)*Fleet.ARC*.37)*3.5-turn*.46,-1.,1.)
-	var omega=steer*Fleet.TURN[profile]*lerpf(.82,.47,absf(speed)/max_speed)*sqrt(grip)
+	# Driver keys specify the path of travel. AI navigation and the fixed-gun
+	# assist already supply a signed hull yaw and must not be flipped.
+	if speed<0. and not assisting and (self==game.hero or remote_driver):
+		steer=-steer
+	var omega=steer*hull_yaw_rate*lerpf(1.,moving_turn,clampf(absf(speed)/max_speed,0.,1.))*sqrt(grip)
 	# A slow belt makes the vehicle pull sideways. Bias reverses when backing up.
 	var pull=(wear[2]-wear[3])*.046*clampf(speed/4.5,-1.,1.)
 	if grip==0.:
@@ -385,17 +497,9 @@ func think(game,dt:float):
 		else:return
 	brain-=dt
 	next_move-=dt
-	spotted=move_toward(spotted,0.,dt)
 	if brain<=0:
 		brain=.17+randf()*.14
-		line=distance<156. and game.clear_view(position+Vector3.UP*2.22,player.position+Vector3.UP*1.78,self,player)
-		if line:
-			if not game.hard and (distance<85. or game.zoom>0 or game.is_centered(position,.22)):
-				spotted=4.8
-				last_seen=position
-			if game.hard and game.zoom>0 and game.is_centered(position,.12):
-				spotted=3.
-				last_seen=position
+		line=game.scouting.sees(game,self,player)
 		if next_move<=0. or stuck>.5:
 			if stuck>.5:back_out=1.25
 			stuck=0.
@@ -421,6 +525,7 @@ func think(game,dt:float):
 		steer=.63 if code%2==0 else -.63
 		next_move=.1
 	tick(dt,run,steer,wait,game)
+	if line and not game.scouting.in_range(self,player):line=false
 	if not line:
 		ready_time=maxf(0.,ready_time-dt*1.1)
 		watching=false
@@ -431,8 +536,8 @@ func think(game,dt:float):
 	aim(aim_point,dt)
 	ready_time+=dt
 	watching=true
-	if wear[0]<3 and deviation<.041 and cooldown<=0. and ready_time>(3.66 if game.hard else 4.35) and stagger<=0. and suppress<=0.:
-		var scatter=.53+distance*.011+abs(player.speed)*.077
+	if wear[0]<3 and deviation<.041 and cooldown<=0. and ready_time>(3.66 if game.hard else 4.35) and stagger<=0. and suppress<=0. and game.scouting.sees(game,self,player):
+		var scatter=.53+distance*(.007+aim_spread())+abs(player.speed)*.077
 		if game.hard:scatter*=.93
 		if attack_count==0:scatter*=1.54
 		var miss=Vector3(randfn(0,scatter),randfn(0,scatter*.59),randfn(0,scatter))
@@ -440,16 +545,21 @@ func think(game,dt:float):
 		game.shoot(self,dir)
 		cooldown=(randf_range(6.6,9.3) if game.hard else randf_range(6.8,9.6))*Fleet.CYCLE[profile]/4.*cycle_scale()
 		attack_count+=1
-		spotted=3.5
-		last_seen=position
 		next_move=0.
 
 
 # Reuse the seat and its three mesh instances. All references to this unit
 # (formation, HUD, targets and scorekeeper) keep the same identity.
 func restore_at(p:Vector3,heading:float,field):
+	condition.reset()
+	focus=0.
+	revealed=false
+	observed=false
+	spot_left=0.
+	spotted=0.
+	concealed=false
 	model.revive()
-	model.visible=true
+	model.visible=not enemy
 	model.rotation=Vector3.ZERO
 	hp=max_hp
 	alive=true
@@ -464,7 +574,6 @@ func restore_at(p:Vector3,heading:float,field):
 	line=false
 	engaged=false
 	watching=false
-	spotted=0.
 	last_known=p
 	last_seen=p
 	signal_time=0.
@@ -493,6 +602,7 @@ func restore_at(p:Vector3,heading:float,field):
 	rotation=Vector3(0,heading,0)
 	turn=0.
 	speed=0.
+	reset_inertia()
 	nod=0.
 	roll=0.
 	azimuth=heading

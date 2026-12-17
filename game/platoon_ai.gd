@@ -4,7 +4,6 @@ extends RefCounted
 
 const EYE := Vector3(0., 2.17, 0.)
 const CENTER := Vector3(0., 1.55, 0.)
-const SIGHT := 180.
 const RELAY := 124.
 const SLOTS := [Vector2(-12., 10.), Vector2(12., 10.), Vector2(-12., -11.),Vector2(12.,-11.),Vector2(0.,-23.),Vector2(0.,22.),Vector2(24.,0.),Vector2(-24.,0.),Vector2(24.,-22.),Vector2(-24.,-22.),Vector2(24.,22.),Vector2(-24.,22.)]
 const POSTS := [Vector3(-11.,0.,-6.),Vector3(11.,0.,-6.),Vector3(0.,0.,10.),Vector3(12.,0.,12.),Vector3(-12.,0.,12.),Vector3(0.,0.,-17.),Vector3(23.,0.,0.),Vector3(-23.,0.,0.),Vector3(21.,0.,-16.),Vector3(-21.,0.,-16.),Vector3(22.,0.,19.),Vector3(-22.,0.,19.)]
@@ -14,11 +13,6 @@ var _paths_left := 2
 
 func _live(u) -> bool:
 	return is_instance_valid(u) and u.alive
-
-
-func _mark(game, rival) -> void:
-	rival.spotted = 3.2 if game.hard else 4.8
-	rival.last_seen = rival.position
 
 
 func _focus(game, u):
@@ -49,7 +43,7 @@ func _observe(game, u) -> void:
 				contact = other
 				closest_report = d2
 			continue
-		if d2 > SIGHT * SIGHT:
+		if not game.scouting.in_range(u,other):
 			continue
 		near = true
 		var d := sqrt(d2)
@@ -64,13 +58,6 @@ func _observe(game, u) -> void:
 			continue
 		if not game.clear_view(observer, other.position + CENTER, u, other):
 			continue
-		if u.ally:
-			_mark(game, other)
-		elif other == game.hero:
-			# The player can also see contacts directly without a surviving scout.
-			if (not game.hard and (d < 86. or game.zoom > 0 or game.is_centered(u.position,.24))) or \
-					(game.hard and game.zoom > 0 and game.is_centered(u.position,.15)):
-				_mark(game, u)
 		if weight < score:
 			score = weight
 			best = other
@@ -311,7 +298,7 @@ func _engage(game, u, dt: float) -> void:
 	if game.skirmish and not game.ops.has_ammo(u):return
 	var rival = u.target
 	var d: float = u.position.distance_to(rival.position)
-	if d > SIGHT:
+	if not game.scouting.in_range(u,rival):
 		u.line = false
 		u.watching = false
 		u.engaged = false
@@ -327,7 +314,7 @@ func _engage(game, u, dt: float) -> void:
 		delay = 2.1
 	if u.wear[0]==3 or u.suppress > 0. or u.ready_time < delay or u.cooldown > 0. or u.stagger > 0. or u.outside_arc or u.deviation > .04:
 		return
-	var spread := .52 + d * (.012 if u.enemy or game.skirmish else .011) + absf(rival.speed)*.073 + absf(u.speed)*.085
+	var spread:float = .52 + d * ((.008 if u.enemy or game.skirmish else .007)+u.aim_spread()) + absf(rival.speed)*.073 + absf(u.speed)*.085
 	if u.attack_count == 0:
 		spread *= 1.35 if u.enemy or game.skirmish else 1.12
 	if (u.enemy or game.skirmish) and game.hard:
@@ -347,14 +334,14 @@ func _engage(game, u, dt: float) -> void:
 				u.ready_time = maxf(0.,delay-.35)
 				return
 	game.shoot(u,(mark-start).normalized())
-	u.cooldown = (randf_range(6.8,9.6) if u.enemy or game.skirmish else randf_range(6.5,8.8))*u.Fleet.CYCLE[u.profile]/4.
+	if u.profile >= u.Fleet.GUEST:
+		u.cooldown = u.Fleet.CYCLE[u.profile]
+	else:u.cooldown = (randf_range(6.8,9.6) if u.enemy or game.skirmish else randf_range(6.5,8.8))*u.Fleet.CYCLE[u.profile]/4.
 	if game.hard and (u.enemy or game.skirmish):
 		u.cooldown *= .93
 	u.cooldown *= u.cycle_scale()
 	u.attack_count += 1
 	u.next_move = minf(.2,u.next_move)
-	if u.enemy and u.watching:
-		_mark(game,u)
 
 
 func step(game, u, dt: float) -> void:
@@ -366,7 +353,6 @@ func step(game, u, dt: float) -> void:
 		u.back_out = 0.
 		u.stuck = 0.
 	u.distance = u.position.distance_to(game.hero.position)
-	u.spotted = maxf(0.,u.spotted-dt)
 	u.signal_time = maxf(0.,u.signal_time-dt)
 	u.next_move -= dt
 	u.think_timer -= dt

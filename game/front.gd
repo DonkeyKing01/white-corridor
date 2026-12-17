@@ -102,8 +102,8 @@ func hull_points(u)->String:
 func vehicle_stats(id,x,y,w,columns):
 	var labels=["整车耐久","单发参考","极速","装填"]
 	var cycle=Fleet.CYCLE[id]*(1.06 if game.hard else 1.)
-	var values=["%d HP"%Fleet.HP[id],str(roundi(Fleet.BASE_DAMAGE*Fleet.HIT[id])),"%d km/h"%Fleet.SPEED[id],"%.2f s"%cycle]
-	var ratios=[float(Fleet.HP[id])/Fleet.HP.max(),Fleet.HIT[id]/Fleet.HIT.max(),float(Fleet.SPEED[id])/Fleet.SPEED.max(),Fleet.CYCLE.min()/cycle]
+	var values=["%d HP"%Fleet.HP[id],str(Fleet.sheet(id).ap[1]),"%.1f km/h"%Fleet.drive_config(id).top,"%.2f s"%cycle]
+	var ratios=[float(Fleet.HP[id])/Fleet.HP.max(),Fleet.HIT[id]/Fleet.HIT.max(),Fleet.drive_config(id).top/(Fleet.SPEED.max()*Fleet.DRIVE[0].pace),Fleet.CYCLE.min()/cycle]
 	var step=(w+22.)/columns
 	var width=step-22.
 	for j in 4:
@@ -116,10 +116,10 @@ func vehicle_stats(id,x,y,w,columns):
 	var d=Fleet.DAMAGE_RESPONSE[id]
 	var note="单件轻伤   装填耗时 +%d%%   %s −%d%%   车速 −%d%%"%[roundi(100*d[0]),"摆速" if id in Fleet.FIXED else "转速",roundi(100*d[1]),roundi(100*d[2])]
 	var row=y+(91 if columns==2 else 44)
-	text_at("游戏防护分",x,row,16,CYAN,BOLD)
-	var faces=[game.Contact.Face.FRONT,game.Contact.Face.LEFT,game.Contact.Face.REAR]
+	text_at("车体装甲",x,row,16,CYAN,BOLD)
+	var card=Fleet.sheet(id)
 	for j in 3:
-		var score=roundi(100.*Fleet.GUARD[id]*game.Contact.SHIELD[faces[j]])
+		var score=card.armor[j]
 		var pos=x+(j+1)*(step if columns==4 else 96.)
 		text_at(["正面","侧面","背面"][j],pos,row,16,DULL)
 		if columns==4:line(pos+43,row-6,pos+width-43,row-6,hair)
@@ -187,7 +187,7 @@ func title():
 	entry(0,x,top,w,54,"经典行动","ENTER",true)
 	entry(1,x,top+109,w,42,"战场","<    "+("东线  ·  " if game.east else "西线  ·  ")+game.MISSIONS[game.mission]+"    >")
 	entry(2,x,top+151,w,42,"作战难度","<    老兵    >" if game.hard else "<    标准    >")
-	var vehicle="三号突击炮  ·  G 型" if game.hero.fixed else Fleet.CODE[game.selected_profile()]+"   ·   "+str(Fleet.SPEED[game.selected_profile()])+" km/h"
+	var vehicle="三号突击炮  ·  G 型" if game.hero.fixed else Fleet.CODE[game.selected_profile()]+"   ·   "+"%.1f km/h"%Fleet.drive_config(game.selected_profile()).top
 	if game.selected_profile()==Fleet.MAUS:vehicle="鼠式  ·  原型车"
 	entry(3,x,top+193,w,42,("德军座车" if game.german() else "苏军座车") if game.east else "座车","<   "+vehicle+"   >")
 	for i in range(4,8):
@@ -197,8 +197,13 @@ func title():
 		panel(xx,top+60,(w-7)*.5,44,Color(GOLD,.23) if game.cursor==8+i else Color(DEEP,.79))
 		entry(8+i,xx,top+60,(w-7)*.5,44,["自由作战","阵营战役"][i])
 		line(xx,top+103,xx+(w-7)*.5,top+103,GOLD,2.)
+	var corner=W-left-464
+	panel(corner,50+y,464,64,Color(DEEP,.85))
+	entry(10,corner,50+y,207,64,"车辆库","35")
+	entry(11,corner+207,50+y,257,64,"多人联机","Tailscale")
+	line(corner,114+y,corner+464,114+y,GOLD,2.)
 	var record=game.records.get(["valley_","","dusk_","south_" if game.german() else "east_"][game.mission]+("veteran" if game.hard else "regular"),0.)
-	if game.can_resume():entry(10,x,top+389,w,42,"从检查点继续","X  /  "+game.ORDER[game.checkpoint.stage])
+	if game.can_resume():entry(12,x,top+389,w,42,"从检查点继续","X  /  "+game.ORDER[game.checkpoint.stage])
 	else:
 		var detail=["装甲排指挥   /   四处据点   /   1.19 km²","单车突围   /   三段任务   /   检查点","暮色防御   /   四波敌军   /   限区坚守","南线反攻   /   切换座车可更换阵营" if game.german() else "北站攻势   /   切换座车可更换阵营"][game.mission]
 		if game.mission==0:detail="新战区   /   北非沙漠、太平洋丛林、诺曼底"
@@ -223,7 +228,7 @@ func title():
 	elif record>0:text_at("最快通关   "+timer_label(record),W-left,H-94,17,GOLD,REG,2)
 	foot()
 	text_at("VISTULA    /    POLAND" if game.east else "ASSENOIS    /    BELGIUM",W-left,H-65,17,PAPER,mono,2)
-	text_at(("ECO     /     " if game.stable_video else "")+"单人作战     ·     版本 "+game_version,W-left,H-38,16,DULL,REG,2)
+	text_at(("ECO     /     " if game.stable_video else "")+"联机预览     ·     版本 "+game_version,W-left,H-38,16,DULL,REG,2)
 
 func friendly_fire_on():
 	return game.skirmish and not game.campaign and game.friendly_fire
@@ -278,7 +283,7 @@ func deployment():
 		values=["",Fleet.SIDES[side],"%02d  ·  %s"%[chapter+1,mission.title],seat,game.PAINTS[game.paint],"老兵" if game.hard else "标准",""]
 	else:
 		var budget=("手动 / " if manual else "")+("不限" if unlimited else "%d 点"%Fleet.FUNDS[b])
-		values=["",game.MAPS[game.arena],Fleet.SIDES[side],Fleet.SIDES[game.enemy_side],seat,
+		values=["",game.MAPS[game.arena],Fleet.SIDES[side],("对方" if game.net and game.net.garage_mode else Fleet.SIDES[game.enemy_side]),seat,
 			game.PAINTS[game.paint],game.PAINTS[game.rival_paint],budget,"",str(int(game.time_limit/60))+" 分钟",
 			"老兵" if game.hard else "标准","开" if game.friendly_fire else "关","",""]
 	option_centers.resize(items.size())
@@ -317,7 +322,7 @@ func deployment():
 		panel(bx,py,764,237,Color(DEEP,.88))
 		panel(bx,py,3,237,GOLD)
 		text_at("第 %02d 章    /    "%(chapter+1)+mission.title,bx+26,py+46,27,GOLD,BOLD)
-		text_at(game.MAPS[game.arena]+"    /    对手 · "+Fleet.SIDES[game.enemy_side]+"    /    "+timer_label(game.time_limit),bx+737,py+44,17,CYAN,REG,2)
+		text_at(game.MAPS[game.arena]+"    /    对手 · "+("对方" if game.net and game.net.garage_mode else Fleet.SIDES[game.enemy_side])+"    /    "+timer_label(game.time_limit),bx+737,py+44,17,CYAN,REG,2)
 		line(bx+26,py+68,bx+738,py+68)
 		var body=mission.briefing
 		for j in range(0,body.length(),34):text_at(body.substr(j,34),bx+26,py+105+int(j/34)*30,20,PAPER)
@@ -347,25 +352,27 @@ func settings():
 	overlay(true)
 	header("设置","PREFERENCES     /     ECO" if game.stable_video else "PREFERENCES")
 	var items=game.choices()
-	var values=["%d %%"%game.volume,"%.1f"%game.sensitivity,["流畅","标准","精细"][game.detail],"开" if game.fullscreen() else "关",["关闭","减弱","标准"][roundi(game.motion_intensity*2.)],["随难度","详细","沉浸"][game.feedback_mode],["自然","微光","关闭"][game.tracer_mode],str(game.fps_options[game.fps_index])+" FPS"]
+	var values=["%d %%"%game.volume,"%.1f"%game.sensitivity,["流畅","标准","精细"][game.detail],"开" if game.fullscreen() else "关",["关闭","减弱","标准"][roundi(game.motion_intensity*2.)],["随难度","详细","沉浸"][game.feedback_mode],["自然","微光","关闭"][game.tracer_mode],str(game.fps_options[game.fps_index])+" FPS","关闭" if game.crew_volume==0 else "%d %%"%game.crew_volume,"开" if game.crew_captions else "关"]
 	var w=655.
 	minus_x=left+w-123
 	for i in values.size():
-		var y=179+i*59
+		var y=167+i*50
 		var active=i==game.cursor
 		var col=GOLD if active else PAPER
-		rects.append(Rect2(left,y,w,58))
-		if active:panel(left,y,w,58,Color(PAPER,.105))
-		text_at(items[i],left+20,y+40,25,col,BOLD)
-		text_at("<",left+w-212,y+41,30,col,mono)
-		text_at(">",left+w-40,y+41,30,col,mono)
-		text_at(values[i],minus_x,y+39,23,col,REG,1)
-		line(left,y+58,left+w,y+58)
+		rects.append(Rect2(left,y,w,49))
+		if active:panel(left,y,w,49,Color(PAPER,.105))
+		text_at(items[i],left+20,y+34,22,col,game.hangar.face_b)
+		text_at("<",left+w-212,y+34,26,col,mono)
+		text_at(">",left+w-40,y+34,26,col,mono)
+		text_at(values[i],minus_x,y+33,21,col,REG,1)
+		line(left,y+49,left+w,y+49)
 	var help="单击左右箭头调整    /    F11 切换全屏"
 	if game.cursor==5:help=["标准显示命中报告，老兵使用沉浸模式。两种难度均显示本车部件状态。","显示命中部位、受击面、耐久损失与落点材质。","隐藏命中卡片与击毁文字，保留本车部件状态、险情警报和战后统计。"][game.feedback_mode]
 	if game.cursor==6:help=["短曳光沿飞行轨迹淡出，迎面时收成光点。","只显示微弱光点。","关闭空中曳光，保留声响、闪光和落点效果。"][game.tracer_mode]
 	if game.cursor==7:help="限制战斗时的最高帧率。长时间游玩可选 30 或 45 FPS 降低负载。"
-	text_at(help,left,692,18,CYAN if game.cursor>=5 else DULL)
+	if game.cursor==8:help="调整车内对讲音量。调至 0 可单独关闭语音。"
+	if game.cursor==9:help="战斗中显示乘员的职务和汇报内容。关闭声音后仍可看字幕。"
+	text_at(help,left,697,18,CYAN if game.cursor>=5 else DULL,game.hangar.face)
 	entry(values.size(),left,H-147,272,58,"返回","ESC",true)
 
 func book():
@@ -373,9 +380,9 @@ func book():
 	if game.mode=="guide":
 		header("操作手册","FIELD  MANUAL     /     32")
 		var rows=[
-			["W  S","前进 / 倒车"],["A  D","车体左转 / 右转"],["SPACE","制动"],["鼠标 / 按中键","瞄准 / 自由观察"],
-			["左键","开火，按住可连续射击"],["右键 / 滚轮","切换视野 / 调整倍率"],["C","视角转回车头"],
-			["Q","释放烟幕"],["长按 R","停车 6 秒，恢复耐久上限的 43%"],["按住 TAB","战术地图"],["H","隐藏或恢复界面"],["ESC","暂停 / 继续"]]
+			["W  S","前进 / 倒车"],["A  D","左右转向，倒车时控制车尾"],["SPACE","制动"],["鼠标 / 按中键","瞄准 / 自由观察"],
+			["左键","开火，按住可连续射击"],["右键 / 滚轮","普通 / 3 倍 / 7 倍"],["C","视角转回车头"],
+			["Q  /  B","烟幕  /  切换穿甲弹和高爆弹"],["长按 R","停车 6 秒，恢复耐久上限的 43%"],["按住 TAB","战术地图"],["E  /  H","弹药与补给 / 隐藏界面"],["ESC","暂停 / 继续"]]
 		for i in rows.size():
 			var x=left+(i%2)*544
 			var y=226+floori(i/2.)*60
@@ -387,9 +394,9 @@ func book():
 			var x=left+477+i*126
 			panel(x,575,34,6,PART_TINT[i])
 			text_at(PART_STATE[i],x+45,586,19,PART_TINT[i],BOLD)
-		text_at("车体受损会拖慢装填，炮塔或战斗室受损会拖慢瞄准，履带受损会减速、跑偏。",left,623,19,PAPER)
-		text_at("部件耐久降至一半转为重伤，归零后暂时失效，倒计时结束恢复至重伤。抢修可修复全部部件。",left,660,19,PAPER)
-		text_at("殉爆警报响起时长按 F 处置 1.25 秒。老兵模式可在设置中开启详细命中提示。",left,697,19,CYAN)
+		text_at("Z 医疗包恢复乘员，X 修理包修复部件和弹药架，G 灭火器扑灭油箱火情。三种工具分别冷却。",left,623,19,PAPER)
+		text_at("开镜后红色越深，预计击穿率越低。实际命中位置会受散布影响。草丛内会降低对方发现你的距离。",left,660,19,PAPER)
+		text_at("弹药架濒爆时长按 F 处置 1.25 秒，或按 X 修复。履带断裂后暂时停驶，倒计时结束可恢复行驶。",left,697,19,CYAN)
 		if game.skirmish:text_at("在安全的己方据点补给 4 秒可修复全部部件、恢复耐久上限的 22%。按 7 让编队自主行动。",left,734,19,GOLD)
 		elif game.east:text_at("三号突击炮  /  超出横向刻度时，停车让车体跟随，或按 A、D 手动转向。",left,734,19,GOLD)
 		else:text_at("准星圆环随移动、转向和开火扩张。车体和炮塔各自判断受击方向。",left,734,19,GOLD)
@@ -456,7 +463,7 @@ func result():
 	if game.large:story="友军击毁 %d 辆    /    座车  %s"%[game.ops.friendly_kills,Fleet.CODE[game.hero.profile]]
 	elif game.defense:story="守备战    /    第 %d 波"%game.wave
 	if game.skirmish:
-		story="%s  %d    /    %d  %s      ·      个人击毁 %d    阵亡 %d"%[Fleet.SIDES[game.own_side],game.ops.score[0],game.ops.score[1],Fleet.SIDES[game.enemy_side],game.kills,game.ops.deaths]
+		story="%s  %d    /    %d  %s      ·      个人击毁 %d    阵亡 %d"%[("我方" if game.net and game.net.garage_mode else Fleet.SIDES[game.own_side]),game.ops.score[0],game.ops.score[1],("对方" if game.net and game.net.garage_mode else Fleet.SIDES[game.enemy_side]),game.kills,game.ops.deaths]
 		if game.campaign:story=game.briefing().title+"     /     "+story
 	text_at(story,left,273,21,PAPER)
 	var metrics=[["作战时间",timer_label(game.time)],["击毁敌车",str(game.kills)],["命中 / 发射","%d  /  %d"%[game.hits,game.fired]],["整车耐久",hull_points(game.hero)+" HP"]]
@@ -465,14 +472,15 @@ func result():
 		text_at(metrics[i][0],left,y,20,DULL)
 		text_at(metrics[i][1],left+362,y,23,PAPER,mono,2)
 		line(left,y+16,left+363,y+16)
-	text_at("命中记录",left+513,353,23,GOLD,BOLD)
+	text_at("穿甲弹",left+513,353,23,GOLD,BOLD)
+	text_at("高爆命中  %d"%maxi(0,game.hits-game.hit_tally.reduce(func(a,b):return a+b,0)),left+794,353,18,PAPER,BOLD,2)
 	for j in 4:
 		var i=3-j
 		var y=400+j*43
 		text_at(game.Contact.OUTCOME[i],left+513,y,19,DULL)
 		text_at(str(game.hit_tally[i]),left+794,y,21,PAPER,mono,2)
 		line(left+513,y+12,left+795,y+12)
-	text_at("命中部位",left+891,353,23,GOLD,BOLD)
+	text_at("穿甲弹命中部位",left+891,353,23,GOLD,BOLD)
 	for i in 4:
 		var y=400+i*43
 		text_at("炮塔 / 战斗室" if i==1 else game.ZONE_NAMES[i],left+891,y,19,DULL)
@@ -492,6 +500,7 @@ func result():
 	if game.hits>known:text_at("旧存档另有 %d 次命中缺少方向记录"%(game.hits-known),left+513,789,16,DULL)
 	entry(0,left,601,365,62,game.choices()[0],"ENTER",true)
 	entry(1,left,677,365,56,"返回标题","ESC")
+	if game.net and game.net.garage_mode:return
 	if game.skirmish:entry(2,left,737,365,56,game.choices()[2])
 	elif not won and game.can_resume():entry(2,left,737,365,56,"从检查点继续","X")
 	foot()
@@ -511,6 +520,9 @@ func _draw():
 		"history","guide":book()
 		"settings":settings()
 		"win","loss","draw":result()
-		"play":battle()
+		"play":
+			battle()
+			if game.net and game.net.active:game.hangar.battle_overlay(self)
+		"garage","connect","lobby","sync":game.hangar.draw(self)
 
 func battle():pass

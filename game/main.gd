@@ -404,12 +404,12 @@ func refresh_team():
 	draft()
 	if not valley_loaded or arena_loaded!=arena or east_loaded!=(arena==1):
 		prepare(true)
-		title_camera()
 	var opposing=mode=="deploy" and cursor in [3,6]
 	hero.configure(roster_enemy[0] if opposing else roster_own[0])
 	hero.model.set_paint(rival_paint if opposing else paint)
 	hero.model.turret.rotation.y=0. if hero.fixed else -.27
 	preview_enemy=opposing
+	title_camera()
 
 var preview_enemy=false
 
@@ -477,20 +477,51 @@ func adjust_team(item:String,step:int):
 			return
 	refresh_team()
 
+# Frame the hull, turret and barrel separately. Projecting a single world
+# bounding box would include empty space above the engine deck and muzzle.
+func _roster_camera(phase:float):
+	var window:Vector2=ui.size
+	var slot:Rect2=ui.preview_slot(mode=="chapter")
+	var box:=slot.grow_individual(-34.,-22.,-34.,-22.)
+	if not box.has_area():return
+	var focal:=maxf(window.y*1.5,window.x*.84)
+	var half:=window*.5
+	var lo:=Vector2(box.position.x-half.x,half.y-box.end.y)/focal
+	var hi:=Vector2(box.end.x-half.x,half.y-box.position.y)/focal
+	var center:=(lo+hi)*.5
+	var yaw:=atan(center.x)+.055+.06*phase
+	var pitch:=-.075+.012*sin(title_time*.17)
+	var axes:=Basis.from_euler(Vector3(pitch,yaw,0.))
+	var view:=Transform3D(axes,hero.position).affine_inverse()
+	var lower:=Vector2.INF
+	var upper:=-Vector2.INF
+	# Perspective bounds for camera depth d: lo <= (p.xy - eye) / (d - p.z) <= hi.
+	# Each extreme occurs at a corner. Only 24 points are needed per menu frame.
+	for part:MeshInstance3D in hero.model._parts:
+		var bounds:=part.get_aabb()
+		var local_view:=view*part.global_transform
+		for i in 8:
+			var p:=local_view*bounds.get_endpoint(i)
+			var xy:=Vector2(p.x,p.y)
+			lower=lower.min(xy+lo*p.z)
+			upper=upper.max(xy+hi*p.z)
+	var depth:=(upper-lower)/(hi-lo)
+	# Start every profile at the same scale. Back up only for oversize parts.
+	var distance:=maxf(maxf(depth.x,depth.y),focal/minf(92.,slot.size.y*.20))
+	var eye:=(upper+lower)*.5-center*distance
+	camera.fov=rad_to_deg(2.*atan(half.y/focal))
+	camera.transform=Transform3D(axes,hero.position+axes*Vector3(eye.x,eye.y,distance))
+
 func title_camera():
 	var q=hero.position
 	var phase=sin(title_time*.122)
-	var framing=hero.framing*(1.14 if hero.profile in [FleetData.MAUS,FleetData.KV2] else 1.)
-	var focus_height=1.50 if hero.profile==FleetData.MAUS else 1.72
-	var eye_height=2.18
 	if mode in ["deploy","chapter"]:
-		# Frame the entire silhouette between the stats and the team lists.
-		framing*=1.40 if hero.profile==FleetData.KV2 else 1.32
-		focus_height=.84
-		eye_height=1.61
-	camera.position=q+Vector3(phase*.75,eye_height+.14*sin(title_time*.17),9.55-.38*phase)*framing
-	camera.fov=42.
-	camera.look_at(q+Vector3(-2.64,focus_height,0)*framing)
+		_roster_camera(phase)
+	else:
+		var framing=hero.framing*(1.14 if hero.profile in [FleetData.MAUS,FleetData.KV2] else 1.)
+		camera.position=q+Vector3(phase*.75,2.18+.14*sin(title_time*.17),9.55-.38*phase)*framing
+		camera.fov=42.
+		camera.look_at(q+Vector3(-2.64,1.50,0)*framing)
 	field.weather.position=camera.position+Vector3(0,4,-6)
 
 func start_deployment():

@@ -259,6 +259,12 @@ func team_panel(x,y,w,side,ids,tint):
 		text_at(str(Fleet.COST[id]),x+w-94,dy,17,DULL,mono,2)
 		text_at("× "+str(count),x+w-17,dy,17,tint if count>0 else DULL,BOLD,2)
 
+# Space shared by the model preview and the two flanking panels.
+func preview_slot(story:bool)->Rect2:
+	var top:=286.
+	var bottom:=size.y-(307. if story else 305.)
+	return Rect2(size.x-roundf(size.x*.065)-764.,top,764.,bottom-top)
+
 func deployment():
 	var story=game.mode=="chapter"
 	var b=game.budget
@@ -270,7 +276,8 @@ func deployment():
 	var x=left
 	var y=H*.5-450.
 	var w=427.
-	var bx=W-left-764.
+	var slot:=preview_slot(story)
+	var bx:=slot.position.x
 	var pv=game.hero.profile
 	fade("left",0,0,W*.65,H,.98)
 	fade("up",0,H-357,W,357,.9)
@@ -322,10 +329,10 @@ func deployment():
 	text_at(preview+"     /     游戏数值     /     "+game.PAINTS[game.rival_paint if game.preview_enemy else game.paint],W-left,73,18,GOLD,BOLD,2,3)
 	text_at(Fleet.NAME[pv],W-left,120,35,PAPER,BOLD,2,4)
 	text_at("%d 点    /    "%Fleet.COST[pv]+Fleet.NOTE[pv],W-left,154,19,PAPER,REG,2,4)
-	panel(bx,171,764,115,Color(DEEP,.82))
+	panel(bx,slot.position.y-115,slot.size.x,115,Color(DEEP,.82))
 	vehicle_stats(pv,bx+19,198,726.,4)
 	if story:
-		var py=H-307
+		var py:=slot.end.y
 		panel(bx,py,764,237,Color(DEEP,.88))
 		panel(bx,py,3,237,GOLD)
 		text_at("第 %02d 章    /    "%(chapter+1)+mission.title,bx+26,py+46,27,GOLD,BOLD)
@@ -336,8 +343,8 @@ func deployment():
 		text_at("目标    /    "+mission.goal,bx+26,py+193,20,CYAN,BOLD)
 		text_at(game.THEATERS[game.arena]+"    /    "+game.LANDSCAPE[game.arena]+"    ·    架空战役",W-left,H-36,16,DULL,REG,2)
 	else:
-		team_panel(bx,H-305,373,side,game.roster_own,CYAN)
-		team_panel(bx+391,H-305,373,game.enemy_side,game.roster_enemy,RUST)
+		team_panel(bx,slot.end.y,373,side,game.roster_own,CYAN)
+		team_panel(bx+391,slot.end.y,373,game.enemy_side,game.roster_enemy,RUST)
 		var rules="击毁敌车按车价得分。"+SITE_RULE if game.points_mode else "按全队击毁敌车数量决胜。据点可补给和复活，占领不计分。"
 		if game.friendly_fire:rules+="  "+fire_rule(game.points_mode)+"。"
 		text_at(rules,W-left,H-37,17,GOLD if game.friendly_fire else PAPER,REG,2)

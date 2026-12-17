@@ -185,6 +185,7 @@ func shutdown():
 	# Godot may finalize dynamically loaded scripts after the rendering server.
 	Unit.contact_cache.clear()
 	preload("res://effects.gd")._grain=null
+	preload("res://collapse.gd").shard=null
 	preload("res://ground_marks.gd")._art.clear()
 	preload("res://village.gd").masonry=null
 	preload("res://climate.gd").art.clear()
@@ -523,6 +524,7 @@ func reached_checkpoint():
 	checkpoint["saved"]=alarms_saved
 	checkpoint["bursts"]=bursts
 	checkpoint["seed"]=run_seed
+	checkpoint["structures"]=field.structures.snapshot()
 	write_checkpoint()
 	event("进度已保存    /    "+ORDER[stage],1,3.)
 
@@ -531,6 +533,7 @@ func restore_checkpoint():
 	chosen=clampi(checkpoint.get("profile",0),0,1)
 	begin()
 	var data=checkpoint
+	field.structures.restore(self,data.get("structures",[]))
 	stage=data.stage
 	time=data.time
 	ammo=data.ammo

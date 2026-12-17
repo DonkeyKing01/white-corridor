@@ -233,6 +233,7 @@ func _mill():
 	biome.meshes[21].custom_aabb=AABB(Vector3(-13.,-1.2,-5.6),Vector3(26.,29.3,12.5))
 	var q=Vector2(-227,196)
 	if not _reserve(q,Vector2(10,10),16.):return
+	structures.register(blocks.back(),"mill")
 	biome.place(21,pos(q.x,q.y),.64)
 
 func _tower():
@@ -261,6 +262,7 @@ func _tower():
 	_mesh(22)
 	var q=Vector2(-161,-463)
 	if not _reserve(q,Vector2(8,8),28.):return
+	structures.register(blocks.back(),"watertower")
 	biome.place(22,pos(q.x,q.y))
 
 func _bridge():
@@ -330,6 +332,7 @@ func _rolling_stock():
 			[-138,-444,24],[-138,-455,25],[-138,-466,24],[-138,-477,24]]:
 		var q=Vector2(row[0],row[1])
 		if _reserve(q,Vector2(2.9,10.68),4.,.16):
+			structures.register(blocks.back(),"freight")
 			biome.place(row[2],pos(q.x,q.y))
 
 func _railway():
@@ -381,6 +384,7 @@ func _station():
 	_mesh(27)
 	for q in [Vector2(293,201),Vector2(293,110),Vector2(-164,-508)]:
 		if _reserve(q,Vector2(14.7,32.4),10.):
+			structures.register(blocks.back(),"factory")
 			biome.place(27,pos(q.x,q.y))
 			houses.append(Vector4(q.x,q.y,14.7,32.4))
 	for k in 2:
@@ -394,6 +398,7 @@ func _station():
 		_drum(o,1.53,1.51,top-1.25,top+.13,IRON)
 	_mesh(28)
 	if _reserve(Vector2(317,213),Vector2(13,5),34.):
+		structures.register(blocks.back(),"stack",null,[],Vector2(313,213))
 		biome.place(28,pos(313,213))
 
 

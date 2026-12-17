@@ -3,7 +3,7 @@ config_version=5
 [application]
 config/name="白色走廊 · 联机预览"
 config/name.macos="White Corridor Preview"
-config/version="2.5.0-preview"
+config/version="2.6.0-preview"
 config/use_custom_user_dir=true
 config/custom_user_dir_name="WhiteCorridor44_TailPreview"
 run/main_scene="res://main.tscn"

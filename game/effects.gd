@@ -578,6 +578,17 @@ func _fires(dt: float, origin: Vector3, facing: Basis, max_x: float, max_y: floa
 		if _lamps[i].visible:_lamps[i].hide()
 
 
+func collapse(center: Vector3, span: Vector3) -> void:
+	if _lod(center)==0:return
+	var radius=clampf(sqrt(span.x*span.z)*.12,.53,1.9)
+	for i in roundi(28.*radius):
+		var radial=_ring(1.)
+		var p=center+radial*span*_rand(.16,.52)+Vector3.UP*_rand(.1,minf(span.y*.52,3.5))
+		var velocity=radial*_rand(1.9,5.8)+Vector3.UP*_rand(.9,3.4)
+		_emit(POWDER+Surface.WALL,p,velocity,WIND*.27+Vector3.DOWN*.49,1.62,
+			_rand(1.15,2.42),_rand(.76,1.72)*radius,_rand(1.46,2.6),1.04,.78,_rand(.01,.34))
+
+
 func smoke(p: Vector3) -> void:
 	for i in 43:
 		var dir := _ring(1.)

@@ -434,6 +434,7 @@ func tick(dt:float,throttle:float,steer:float,brake:bool,game):
 	yaw=wrapf(yaw+turn*dt,-PI,PI)
 	var move=forward()*speed*dt
 	var q=game.try_move(self,position+move)
+	if not alive:return
 	blocked=q.distance_squared_to(position)<move.length_squared()*.12 and absf(speed)>.29
 	if blocked:
 		stuck+=dt
@@ -525,6 +526,7 @@ func think(game,dt:float):
 		steer=.63 if code%2==0 else -.63
 		next_move=.1
 	tick(dt,run,steer,wait,game)
+	if not alive:return
 	if line and not game.scouting.in_range(self,player):line=false
 	if not line:
 		ready_time=maxf(0.,ready_time-dt*1.1)

@@ -201,6 +201,7 @@ func _place_house(x:float,z:float,kind:int,turn:int)->bool:
 	obj.rotation.y=-turn*PI*.5+rng.randf_range(-.032,.032)
 	if kind!=2:obj.visibility_range_end=503.
 	add_child(obj)
+	structures.register(blocks.back(),["house","barn","church","ruin"][kind],obj)
 	biome.place(15,obj.position,0.,Vector3(size.x*.99,1.,size.y*.99))
 	if kind==3 and ashes.size()<7:ashes.append(pos(x,z)+Vector3.UP*1.51)
 	return true
@@ -304,6 +305,7 @@ func _prop(id:int,x:float,z:float,angle:int=0)->bool:
 	if angle%2==1:size=Vector2(size.y,size.x)
 	var top=[1.74,2.65,1.06,1.55,0.,5.96,1.08][id-11]
 	if not _reserve(Vector2(x,z),size,top,.32):return false
+	if top>0.:structures.register(blocks.back(),["shed","shed","crates","crates","","lookout","timber"][id-11])
 	biome.place(id,pos(x,z),angle*PI*.5)
 	return true
 

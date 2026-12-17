@@ -21,6 +21,7 @@ var pending=[]
 var until={}
 var flip={}
 var clock=0.
+var collision_until=-1.
 var current=""
 var priority=0
 var remaining=0.
@@ -96,6 +97,7 @@ func reset():
 	pending.clear()
 	until.clear()
 	clock=0.
+	collision_until=-1.
 	last_mode=""
 	current=""
 	caption=""
@@ -204,6 +206,14 @@ func confirmation(outcome:int,down:bool):
 	else:
 		say(["bounce","blocked","penetrated","penetrated"][clampi(outcome,0,3)],6,.65,2.5,.18,"result")
 
+func collision(callout:String):
+	collision_until=clock+.7
+	purge("driver")
+	say(callout,6,2.7,1.95,.12,"hit")
+
+func structure(broken:bool):
+	say("collapse" if broken else "masonry",5,3.,2.9,.19,"result")
+
 func explosion(count:int):
 	say("blast" if count>0 else "miss",5,1.,2.7,.21,"result")
 
@@ -269,7 +279,7 @@ func _damage(u):
 			say("jam" if broken else "loader",8 if broken else 6,4.,3.,.06,"loader")
 	if u.hp<previous.hp:
 		if previous.hp>u.max_hp*.25 and u.hp<=u.max_hp*.25:say("critical",7,9.,2.5,.14,"hit")
-		elif not specific and not previous.fire:say("damage",5,3.8,1.8,.21,"hit")
+		elif not specific and not previous.fire and clock>collision_until:say("damage",5,3.8,1.8,.21,"hit")
 	if c.timers[0]>previous.timers[0]+.25:
 		purge("aid")
 		retire(INJURY)

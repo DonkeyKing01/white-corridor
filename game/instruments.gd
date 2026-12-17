@@ -84,6 +84,7 @@ func paint_map(brush,small=false):
 		for p in game.field.tree_points:
 			if absf(p.x)<493 and absf(p.y)<644:brush.draw_circle(map_to(p.x,p.y),5.3 if small else 4.,vegetation)
 		for b in game.field.houses:
+			if game.field.structures.fallen_at(b.x,b.y):continue
 			var span=Vector2(b.z,b.w)*map_scale
 			brush.draw_rect(Rect2(map_to(b.x,b.y)-span*.5,span),house)
 		for lane in game.field.lanes():
@@ -103,6 +104,7 @@ func paint_map(brush,small=false):
 		if absf(p.x)<151. and absf(p.y)<199.:
 			brush.draw_circle(map_to(p.x,p.y),7.,vegetation)
 	for b in game.field.houses:
+		if game.field.structures.fallen_at(b.x,b.y):continue
 		if absf(b.y)<199.:
 			var size1=Vector2(b.z,b.w)*map_scale
 			brush.draw_rect(Rect2(map_to(b.x,b.y)-size1*.5,size1),house)
@@ -286,7 +288,19 @@ func battle():
 	if hero.danger_left>0. and not game.show_map:alarm(hero)
 	if game.feedback_time>0.:
 		var clr=[PAPER,GOLD,RUST][game.severity]
-		text_at(game.feedback,C.x,C.y+105,19 if quiet else 22,clr,BOLD,1,6)
+		if game.impact_fraction>=-1.:
+			var size1=18 if quiet else 20
+			var w=ceilf(BOLD.get_string_size(game.feedback,HORIZONTAL_ALIGNMENT_LEFT,-1,size1).x)+44.
+			var x=C.x-w*.5
+			var y=C.y-147.
+			var opacity=clampf(game.feedback_time*4.,0.,1.)
+			panel(x,y,w,44,Color(DEEP,.88*opacity))
+			panel(x,y,3.,44,Color(GOLD,opacity))
+			if game.impact_fraction>0.:
+				panel(x,y+44,w,3,Color(DEEP,.64*opacity))
+				panel(x,y+44,w*game.impact_fraction,3,Color(GOLD,opacity))
+			text_at(game.feedback,C.x,y+29,size1,Color(clr,opacity),BOLD,1)
+		else:text_at(game.feedback,C.x,C.y+105,19 if quiet else 22,clr,BOLD,1,6)
 	if game.service>0:
 		text_at("抢修中   %.1f s"%(6.-game.service),C.x,H-197,19,GOLD,BOLD,1,5)
 		panel(C.x-94,H-181,188,5,shield)

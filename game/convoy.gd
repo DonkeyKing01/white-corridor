@@ -5,7 +5,7 @@ const C=preload("res://catalog.gd")
 signal shot_presented(profile:int,kind:int)
 const PORT=32445
 const LIMIT=8
-const VERSION=24101
+const VERSION=26000
 const HOST=1
 const LOOP="127.0.0.1"
 const TIMES=[180,300,600,900,1200]
@@ -521,6 +521,7 @@ func remote_step(u,dt):
 	var recent=g.time-data.tick<.30
 	u.distance=u.position.distance_to(g.hero.position)
 	u.tick(dt,v[0] if recent else 0.,v[1] if recent else 0.,not recent or v[2]>.5,g)
+	if not u.alive:return
 	data.cd=maxf(0.,data.cd-dt)
 	if recent and v[7]>.5 and data.supply>0 and u.stagger<=0 and absf(u.speed)<.36 and u.danger_left<=0. and (u.hp<u.max_hp or u.damage!=""):
 		data.service+=dt
@@ -645,20 +646,42 @@ func _presentation(i:int,p:Vector3,dir:Vector3,kind:int):
 		g.shake=.72
 		g.flash=.16
 
-func send_burst(p,source,count,total,affected):
-	if not server or not active:return
-	if count>0 and drivers.has(source):inputs[drivers[source]].hits+=1
-	_burst.rpc(p,g.units.find(source),count,total,affected)
+# Damage is always computed on the host. These reliable events share the
+# shot channel, and carry remaining HP so a duplicate cannot deal damage.
+func structure_fx(id,hp,p,n,cause,source,recoil):
+	if active and server:_structure.rpc(id,hp,p,n,cause,g.units.find(source),recoil)
 
 @rpc("authority","call_remote","reliable",3)
-func _burst(p:Vector3,i:int,count:int,total:int,affected:Dictionary):
+func _structure(id:int,hp:int,p:Vector3,n:Vector3,cause:int,i:int,recoil:int):
+	if not active or i<0 or i>=g.units.size():return
+	var source=g.units[i]
+	if cause==g.field.structures.Cause.AP:
+		for b in g.missiles:
+			if b.owner==source and b.kind==g.RoundKind.AP:b.age=4.
+	g.field.structures.apply_state(g,id,hp,p,n,cause,source,recoil)
+
+func ram_fx(a,b,p,n,left,right):
+	if active and server:_ram.rpc(a,b,p,n,left,right)
+
+@rpc("authority","call_remote","reliable",3)
+func _ram(a:int,b:int,p:Vector3,n:Vector3,left:int,right:int):
+	if not active or mini(a,b)<0 or maxi(a,b)>=g.units.size():return
+	g.field.structures.present_ram(g,g.units[a],g.units[b],p,n,left,right)
+
+func send_burst(p,source,count,total,affected,hit_building=false):
+	if not server or not active:return
+	if count>0 and drivers.has(source):inputs[drivers[source]].hits+=1
+	_burst.rpc(p,g.units.find(source),count,total,affected,hit_building)
+
+@rpc("authority","call_remote","reliable",3)
+func _burst(p:Vector3,i:int,count:int,total:int,affected:Dictionary,hit_building:bool):
 	if not active or i<0 or i>=g.units.size():return
 	var source=g.units[i]
 	for b in g.missiles:
 		if b.owner==source and b.kind==g.RoundKind.HE:b.age=4.
 	var received_hp=affected.get(g.units.find(g.hero),0)
 	if received_hp>0:g.under_fire=2.3
-	g.burst_presentation(p,source,count,total,received_hp)
+	g.burst_presentation(p,source,count,total,received_hp,hit_building)
 
 func hit_fx(p,victim,source,grade,zone,facing,card,loss,effect):
 	if not server or not active:return

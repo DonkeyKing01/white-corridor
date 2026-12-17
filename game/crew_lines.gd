@@ -1,6 +1,11 @@
 extends RefCounted
 # Original Mandarin radio dialogue, shared by audio and HUD captions.
 const LINES={
+	"ram":["驾驶员","撞车了！"],
+	"breach":["驾驶员","撞开了！"],
+	"wall":["驾驶员","撞上障碍了！"],
+	"collapse":["车长","建筑倒了，路通了！"],
+	"masonry":["炮手","墙体受损。"],
 	"ready":["车长","全车就位，准备出发。"],
 	"ready_b":["车长","各就各位！"],
 	"go":["驾驶员","开始前进！"],

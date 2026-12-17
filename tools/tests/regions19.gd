@@ -16,7 +16,8 @@ func run():
 		g.tour_side=[3,4,0][id-4]
 		g.tour_pick=[18,9,1][id-4]
 		g.tour_paint=[2,1,0][id-4]
-		g.deployment(true)
+		home("战役模式")
+		assert(g.mode=="chapter" and g.choices().size()==7)
 		g.cursor=2
 		assert(g.arena==id and g.arena_loaded==id)
 		g.title_camera()
@@ -59,7 +60,8 @@ func run():
 		g.hide_ui=false
 		print("REGION19 ",id," world ",g.field.get_child_count()," houses ",g.field.houses.size()," obstacles ",g.field.blocks.size()," trees ",g.field.tree_points.size())
 		g.open_menu()
-	g.deployment(false)
+	home("自由作战")
+	assert(g.mode=="deploy" and g.choices().size()==15)
 	for choice in [4,5,6,0,1,2,3,4]:
 		g.arena=choice
 		g.refresh_team()
@@ -71,6 +73,7 @@ func run():
 	launch_free()
 	assert(g.arena_loaded==4 and not g.campaign)
 	g.open_menu()
-	assert(g.field.weather.get_child_count()>0)
+	assert(g.mode=="menu" and g.choices()==HOME)
+	assert(g.field.weather.get_child_count()==int(g.arena_loaded<4))
 	print("PASS regions19")
 	g.shutdown()

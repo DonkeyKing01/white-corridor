@@ -1,8 +1,12 @@
 extends SceneTree
+class Fixture extends "res://main.gd":
+	func _init():
+		checkpoint_file="user://qa_restore_%d_%d.cfg"%[OS.get_process_id(),Time.get_ticks_usec()]
+	func load_settings():pass
+	func save_settings():pass
 func _initialize():run.call_deferred()
 func run():
-	var g=load("res://main.tscn").instantiate()
-	g.checkpoint_file="user://qa_restore_test.cfg"
+	var g=Fixture.new()
 	root.add_child(g)
 	g.hard=false
 	g.mission=1
@@ -23,6 +27,13 @@ func run():
 	g.checkpoint.clear()
 	g.load_checkpoint()
 	assert(g.can_resume())
+	assert(g.choices().size()==6 and not g.choices().has("从检查点继续"))
+	var old_key=InputEventKey.new()
+	old_key.keycode=KEY_X
+	old_key.pressed=true
+	g._input(old_key)
+	assert(g.mode=="menu")
+	# Test the old save format directly, independent of playable menu routes.
 	g.chosen=0
 	g.restore_checkpoint()
 	assert(g.hero.profile==1 and g.chosen==1)

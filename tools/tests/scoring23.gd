@@ -257,9 +257,10 @@ func campaign():
 	scenario="campaign"
 	game.open_menu()
 	game.points_mode=true
+	var saved_team:Dictionary=game.free_setup.duplicate(true)
 	game.tour_side=1
 	game.cleared["1"]=2
-	if not choose("阵营战役"):return
+	if not choose("战役模式"):return
 	check(game.mode=="chapter" and not game.choices().has("胜负规则"),"skirmish setting in campaign")
 	game.choose(0)
 	op=game.ops
@@ -267,22 +268,39 @@ func campaign():
 	check(not op.points_mode,"campaign inherited value scoring")
 	park()
 	game.hero.position=op.locations[0]
-	control_for(op.CAPTURE+11.)
+	for i in int((op.CAPTURE+11.)*4.):
+		game.time+=.25
+		op.update(.25)
+	if not check(op.owner[0]==1 and op.marked_unit!=null and op.marked_unit.enemy,"missing radio contact"):return
 	expect("score",[0,0])
+	expect("capture_points",[0,0])
+	expect("hold_points",[0,0])
 	var foes:=[]
 	for u in game.units:
-		if u.enemy:foes.append(u)
-	if not check(foes.size()>=4,"campaign enemy count"):return
-	for i in 3:defeat(foes[i],game.hero)
+		if u.enemy and u!=op.marked_unit:foes.append(u)
+	if not check(foes.size()>=3,"campaign enemy count"):return
+	# The commander counts as one elimination. A bot's kill also counts
+	# towards the team quota, but only the player can turn in the report.
+	defeat(op.marked_unit,game.hero)
+	defeat(foes[0],game.hero)
+	defeat(foes[1],game.units[1])
 	op.update(.05)
 	check(game.mode=="play" and op.score==[3,0],"chapter awarded before four kills")
-	defeat(foes[3],game.hero)
+	game.hero.position=op.point(op.BASE)
+	defeat(foes[2],game.hero)
 	op.update(.05)
-	check(game.mode=="win" and op.score==[4,0],"four-kill campaign objective")
+	expect("score",[4,0])
+	expect("eliminations",[4,0])
+	check(game.mode=="play" and game.kills==3 and op.friendly_kills==1,"return or team tally")
+	game.hero.position=op.locations[0]
+	op.update(.05)
+	check(game.mode=="win" and op.score==[4,0] and op.medal_earned,"four-kill campaign objective")
+	check(game.points_mode and game.free_setup==saved_team,"campaign changed free battle preferences")
 
 func run():
 	seed(194423)
 	game=Fixture.new()
+	if "net" in game:game.net.prefs="user://scoring23-%d.cfg"%OS.get_process_id()
 	root.add_child(game)
 	game.set_process(false)
 	game.set_process_input(false)
@@ -326,5 +344,6 @@ func run():
 	# frame can consume a SceneTree timer before the voices are released.
 	await process_frame
 	var drain_until:=Time.get_ticks_msec()+400
+	await create_timer(.30).timeout
 	while Time.get_ticks_msec()<drain_until:await process_frame
 	quit(1 if failures else 0)

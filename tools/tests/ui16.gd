@@ -39,7 +39,8 @@ func run():
 	await snap("tracer-settings")
 	g.choose(8)
 	assert(g.mode=="menu")
-	g.choose(4)
+	g.choose(g.choices().find("操作手册"))
+	assert(g.mode=="guide")
 	await snap("guide")
 	g.choose(0)
 	g.mission=3

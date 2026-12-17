@@ -231,16 +231,18 @@ func skirmishes():
 func campaign():
 	game.open_menu()
 	game.tour_side=5
-	game.choose(game.choices().find("阵营战役"))
-	check(game.mode=="chapter","campaign selection")
+	game.choose(game.choices().find("战役模式"))
+	check(game.mode=="chapter" and game.choices().size()==7,"campaign selection")
 	game.choose(0)
 	check(game.mode=="play" and game.campaign and game.ops!=null,"campaign intercepted")
 	game.pause_game()
 	game.choose(game.choices().find("重新部署"))
 	check(game.mode=="play" and game.campaign,"campaign restart intercepted")
 	game.open_menu()
-	game.choose(game.choices().find("出发"))
-	check(game.mode=="play" and not game.skirmish,"classic operation intercepted")
+	check(game.choices()==["自由作战","战役模式","操作手册","战地档案","设置","退出"],"home after campaign")
+	game.choose(0)
+	check(game.mode=="deploy" and game.choices().size()==15,"return to skirmish setup")
+	check(game.roster_own==[19] and game.roster_enemy==[20],"campaign changed skirmish lineup")
 
 func run():
 	seed(194423)

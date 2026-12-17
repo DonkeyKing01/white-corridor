@@ -26,35 +26,48 @@ func check(condition:bool,rule:String):
 		push_error("ASSAULT17 "+rule)
 
 func menu():
-	var map_id=g.choices().find("战场")
-	var vehicle_id=g.choices().find("座车")
-	g.choose(map_id,-1)
-	check(g.east and g.mission==3 and g.hero.profile==4,"enter east from title")
-	for direction in [1,-1]:
-		for i in range(1,Fleet.EAST.size()+1):
+	g.free_setup={"map":1,"own":1,"enemy":0,"profile":-1}
+	g.choose(g.choices().find("自由作战"))
+	var map_id=g.choices().find("战区")
+	var vehicle_id=g.choices().find("我的座车")
+	g.cursor=vehicle_id
+	check(g.mode=="deploy" and g.arena_loaded==1,"Eastern Front preview")
+	for side in [1,2]:
+		if side==2:g.choose(g.choices().find("我方阵营"))
+		var pool=Fleet.pool(side)
+		for direction in [1,-1]:
+			for i in pool.size():
+				g.choose(vehicle_id,direction)
+				var expected=pool[i if direction>0 else -i-1]
+				var u=g.hero
+				check(g.free_profile==expected and u.profile==expected,"seat cycle")
+				check(u.fixed==(expected in Fleet.FIXED),"fixed cabin follows profile")
+				check(not u.following and not u.outside_arc and not u.assisting,"reset follow state")
+				check(u.model.gun.position==u.model.gun_home and u.model.gun.rotation.is_zero_approx(),"reset moving joint")
+				if u.fixed:
+					check(is_zero_approx(u.model.turret.rotation.y),"fixed preview pose")
+					u.aim(u.to_global(Vector3(-40,1.8,0)),1.)
+					u.model.gun.position.z+=.2
+				else:
+					check(is_equal_approx(u.model.turret.rotation.y,-.27),"rotating preview pose")
 			g.choose(vehicle_id,direction)
-			var expected=Fleet.EAST[posmod(i*direction,Fleet.EAST.size())]
-			var u=g.hero
-			check(g.selected_profile()==expected and u.profile==expected,"title vehicle cycle")
-			check(u.fixed==(expected==Fleet.STUG),"fixed cabin follows profile")
-			check(not u.following and not u.outside_arc and not u.assisting,"reset follow state")
-			check(u.model.gun.position==u.model.gun_home and u.model.gun.rotation.is_zero_approx(),"reset moving joint")
-			if u.fixed:
-				check(is_zero_approx(u.model.turret.rotation.y),"fixed title pose")
-				u.aim(u.to_global(Vector3(-40,1.8,0)),1.)
-				u.model.gun.position.z+=.2
-			else:
-				check(is_equal_approx(u.model.turret.rotation.y,-.27),"rotating title pose")
-	g.choose(vehicle_id)
-	g.choose(vehicle_id)
-	check(g.hero.fixed and g.german(),"assault selection")
-	g.choose(map_id)
-	check(not g.east and g.hero.profile==g.chosen and not g.hero.fixed,"return to west")
+			check(g.free_profile==-1,"cycle through random seat")
+	g.choose(g.choices().find("我方阵营"),-1)
+	for i in Fleet.pool(1).size():
+		g.choose(vehicle_id)
+		if g.free_profile==Fleet.STUG:break
+	check(g.hero.fixed and g.hero.profile==Fleet.STUG,"assault selection")
 	g.choose(map_id,-1)
-	check(g.hero.fixed and g.eastern_choice==Fleet.STUG,"preserve east selection")
-	print("ASSAULT17 title cycle + profile reset")
+	check(g.arena_loaded==0 and g.hero.profile==Fleet.STUG,"preserve western seat")
+	g.choose(map_id)
+	check(g.arena_loaded==1 and g.hero.fixed,"preserve eastern seat")
+	g.choose(g.choices().find("返回标题"))
+	print("ASSAULT17 national seat cycle + profile reset")
 
 func deploy(profile:int):
+	# Isolate the fixed legacy formations used by the AI and transfer tests.
+	g.mission=3
+	g.east=true
 	g.eastern_choice=profile
 	g.large=true
 	g.hard=false

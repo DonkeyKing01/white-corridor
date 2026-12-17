@@ -1,9 +1,9 @@
 extends SceneTree
-# Headless: --headless --path game --log-file "$PWD/checks/v21/hud/smoke.log" --script "$PWD/tools/tests/hud20.gd" --quit-after 330
+# Headless: --headless --path game --log-file "$PWD/checks/v24/hud/smoke.log" --script "$PWD/tools/tests/hud20.gd" --quit-after 420
 # With an explicitly selected display adapter, keep the script and set --log-file
-# "$PWD/checks/v21/hud/render.log" --windowed --resolution 1280x720 -- --stable-video.
+# "$PWD/checks/v24/hud/render.log" --windowed --resolution 1280x720 -- --stable-video.
 # The graphical run also saves review frames without touching the player's profile.
-const OUT="res://../checks/v21/hud"
+const OUT="res://../checks/v24/hud"
 const Fleet=preload("res://fleet.gd")
 
 class Fixture extends "res://main.gd":
@@ -46,7 +46,7 @@ func _initialize():run.call_deferred()
 func check(condition,msg):
 	if condition:return
 	failed=true
-	push_error("HUD21: "+str(msg))
+	push_error("HUD24: "+str(msg))
 
 func snap(label=""):
 	var before=ui.frame
@@ -57,7 +57,7 @@ func snap(label=""):
 	check(ui.frame>before,"redraw "+label)
 	if g.mode!="play":check(ui.rects.size()==g.choices().size(),"menu controls "+label)
 	if label=="":return
-	print("HUD21 ",label," ",ui.size," ",ui.captions.size()," labels")
+	print("HUD24 ",label," ",ui.size," ",ui.captions.size()," labels")
 	if not headless:
 		await RenderingServer.frame_post_draw
 		check(root.get_texture().get_image().save_png(OUT.path_join(label+".png"))==OK,label)
@@ -65,9 +65,9 @@ func snap(label=""):
 func check_preview(id):
 	check(ui.shown(Fleet.NAME[id]),"profile name "+Fleet.CODE[id])
 	check(ui.captions.any(func(a):return a[0].contains(Fleet.NOTE[id])),"profile note "+Fleet.CODE[id])
-	if g.mode in ["deploy","chapter"]:
-		var nation=g.enemy_side if g.preview_enemy else g.own_side
-		check(id in Fleet.pool(nation) and ui.captions.any(func(a):return a[0].begins_with(Fleet.SIDES[nation]+"  ·  ") and a[2]==73),"national preview "+Fleet.CODE[id])
+	check(g.mode in ["deploy","chapter"],"preview outside a deployment page")
+	var nation=g.enemy_side if g.preview_enemy else g.own_side
+	check(id in Fleet.pool(nation) and ui.captions.any(func(a):return a[0].begins_with(Fleet.SIDES[nation]+"  ·  ") and a[2]==73),"national preview "+Fleet.CODE[id])
 	check(ui.shown("%d HP"%Fleet.HP[id]) and ui.shown("%d km/h"%Fleet.SPEED[id]),"preview HP and speed")
 	check(ui.shown("单发参考") and ui.shown(str(roundi(Fleet.BASE_DAMAGE*Fleet.HIT[id]))),"reference points")
 	check(ui.shown("游戏防护分") and ui.shown("侧面"),"profile guard labels")
@@ -75,20 +75,46 @@ func check_preview(id):
 		check(ui.shown(str(roundi(100.*Fleet.GUARD[id]*g.Contact.SHIELD[face]))),"guard "+str(face))
 	for a in ui.captions:
 		if a[0].contains(Fleet.NOTE[id]):
-			check(a[1]>=ui.W-ui.left-(418 if g.mode=="menu" else 764) and a[3]<=ui.W-ui.left,"profile text bounds "+str(a))
+			check(a[1]>=ui.W-ui.left-764 and a[3]<=ui.W-ui.left,"profile text bounds "+str(a))
 
-func check_archive():
-	var last=0.
-	for id in Fleet.EAST:
-		check(ui.shown(Fleet.NAME[id]) and ui.shown(Fleet.NOTE[id]),"archive "+Fleet.CODE[id])
-		for a in ui.captions:
-			if a[0] in [Fleet.NAME[id],Fleet.summary(id),Fleet.NOTE[id]] and a[1]>ui.W*.6:
-				check(a[2]-last>=21. and a[2]<ui.H-58. and a[3]<ui.W-ui.left,"archive bounds "+str(a))
-				last=a[2]
+func check_archive(side):
+	check(g.mode=="history" and g.archive_side==side,"archive page "+str(side))
+	var ids=Fleet.pool(side)
+	for id in Fleet.NAME.size():
+		check(ui.shown(Fleet.NAME[id])==(id in ids),"archive roster "+Fleet.CODE[id])
+	var last_y=0.
+	for id in ids:
+		var names=ui.captions.filter(func(a):return a[0]==Fleet.NAME[id])
+		check(names.size()==1,"archive name "+Fleet.CODE[id])
+		if names.size()!=1:continue
+		var y=names[0][2]
+		check(y>=last_y+21. and y<ui.H,"archive row height "+str(y))
+		last_y=y
+		var row=ui.captions.filter(func(a):return absf(a[2]-y)<=2.)
+		var expected=[Fleet.NAME[id],"%.1f 吨"%Fleet.MASS[id],"%d 人"%Fleet.CREW[id],"%d km/h"%Fleet.SPEED[id],
+			str(Fleet.HP[id]),str(Fleet.COST[id]),Fleet.NOTE[id]]
+		check(row.map(func(a):return a[0])==expected,"archive stats "+Fleet.CODE[id])
+		var edge=ui.left
+		for a in row:
+			check(a[1]>=edge and a[3]<=ui.W-ui.left+1.,"archive overlap or clipping "+str(a))
+			edge=a[3]
+	if side==1:
+		check(ui.captions.any(func(a):return a[0].contains("原型")) and ui.captions.any(func(a):return a[0].contains("架空")),"prototype disclaimer")
 
 func check_report():
 	var row=ui.captions.filter(func(a):return a[2]==ui.C.y+109 and a[1]>ui.C.x+400.)
 	check(row.size()==2 and row[0][3]+8.<row[1][1],"longest name and 3 digit damage "+str(row))
+
+func check_campaign_report():
+	var mission=g.briefing()
+	for label in [mission.title,mission.goal,mission.route,g.ops.mission_line(),g.ops.stage_text(),g.ops.hint_line(),g.ops.challenge_line()]:
+		check(not label.is_empty() and ui.shown(label),"campaign report "+label)
+	check(ui.shown("当前行动" if g.mode=="pause" else "完成进度"),"campaign status")
+	for a in ui.captions:
+		if a[0] not in [mission.route,g.ops.mission_line(),g.ops.hint_line(),g.ops.challenge_line()]:continue
+		check(a[3]<=ui.W-ui.left+1.,"campaign text bounds "+str(a))
+		for b in ui.captions:
+			if b[2]==a[2] and b[1]>a[1]:check(a[3]<b[1],"campaign overlap "+str(a))
 
 func check_table():
 	var u=g.hero
@@ -135,34 +161,36 @@ func run():
 	canvas.add_child(ui)
 	if headless:ui.size=Vector2(1600,900)
 	else:ui.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	g.cursor=3
-	await snap("classic")
-	check_preview(g.hero.profile)
-	g.choose(4)
+	await snap("home")
+	check(g.choices()==["自由作战","战役模式","操作手册","战地档案","设置","退出"],"home options")
+	for label in g.choices():check(ui.shown(label),"home label "+label)
+	check(not ui.shown("经典行动") and not ui.shown("从检查点继续"),"legacy menu shortcut")
+	for i in ui.rects.size():
+		var box:Rect2=ui.rects[i]
+		check(ui.hover(box.get_center())==i and box.has_area() and Rect2(Vector2.ZERO,ui.size).encloses(box),"home hit area "+str(i))
+		for j in i:check(not box.intersects(ui.rects[j]),"overlap on home screen")
+	g.choose(g.choices().find("操作手册"))
 	await snap("manual")
 	for s in ui.PART_STATE:check(ui.shown(s),s)
-	check(ui.captions.any(func(a):return a[0].contains("鼠式原型车") and a[0].contains("九四式") and a[0].contains("KV-2") and a[3]<ui.W-ui.left),"manual roster guide")
-	g.choose(0)
-	g.mission=3
-	g.eastern_choice=Fleet.MAUS
-	g.open_menu()
-	g.cursor=3
-	await snap("east-maus")
-	check_preview(Fleet.MAUS)
-	check(g.german() and ui.captions.any(func(a):return a[0].contains("架空")),"prototype disclaimer")
-	g.choose(5)
-	await snap("east-archive")
-	check_archive()
-	g.choose(0)
-	g.eastern_choice=Fleet.KV2
-	g.hero.configure(g.selected_profile())
-	g.cursor=3
-	await snap("east-kv2")
-	check_preview(Fleet.KV2)
-	check(not g.german(),"KV-2 allegiance")
-	g.mission=0
-	g.open_menu()
-	g.choose(8)
+	for page in ["自由作战","战役模式"]:
+		check(ui.captions.any(func(a):return a[0].contains(page) and a[3]<=ui.W-ui.left+1.),"manual "+page)
+	g.choose(g.choices().find("返回"))
+	g.choose(g.choices().find("战地档案"))
+	check(g.choices()==Fleet.SIDES+["返回"],"national archives")
+	for side in Fleet.SIDES.size():
+		g.choose(side)
+		await snap("archive-"+str(side))
+		check_archive(side)
+	g.choose(g.choices().find("返回"))
+	for id in [Fleet.MAUS,Fleet.KV2]:
+		g.tour_side=1 if id==Fleet.MAUS else 2
+		g.tour_pick=id
+		g.choose(g.choices().find("战役模式"))
+		g.cursor=g.choices().find("我的座车")
+		await snap("chapter-"+Fleet.CODE[id])
+		check_preview(id)
+		g.choose(g.choices().find("返回标题"))
+	g.choose(g.choices().find("自由作战"))
 	g.roster_seed=31288
 	g.own_side=1
 	g.enemy_side=4
@@ -302,12 +330,23 @@ func run():
 	await snap("chapter")
 	check_preview(7)
 	check(ui.rects.size()==7 and not ui.shown("友军伤害"),"campaign isolation")
+	var mission=g.briefing()
+	for detail in [mission.route,mission.challenge]:
+		check(ui.captions.any(func(a):return a[0].contains(detail) and a[3]<=ui.W-ui.left+1.),"chapter row "+detail)
 	g.choose(0)
 	g.show_map=true
 	await snap("desert-map")
 	check(g.arena_loaded==4 and not g.field.outcrops.is_empty(),"desert rock overlay")
+	g.pause_game()
+	await snap("campaign-pause")
+	check_campaign_report()
+	g.resume()
+	g.finish_battle(false,"QA")
+	g.ended=1.
+	await snap("campaign-result")
+	check_campaign_report()
 	if failed:
 		quit(1)
 		return
-	print("PASS HUD21 ",Fleet.NAME.size()," profiles, national rosters, prototype, controls, armor states, optical modes, respawn and debrief")
+	print("PASS HUD24 ",Fleet.NAME.size()," profiles, national archives, prototype, controls, armor states, optical modes, respawn and debrief")
 	g.shutdown()

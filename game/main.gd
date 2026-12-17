@@ -1,6 +1,8 @@
 extends "res://battle.gd"
 const PAINTS=["原厂旧化","松林绿","砂岩黄","冬季白","三色迷彩"]
 var cleared={}
+var medals={}
+var archive_side=0
 var classic_map=0
 var free_setup={}
 var lineup=preload("res://lineup.gd").new()
@@ -15,6 +17,7 @@ var ui
 var grade=ShaderMaterial.new()
 var cursor=0
 var parent_page="menu"
+var parent_cursor=0
 var title_time=0.
 var ended=0.
 var sensitivity=1.
@@ -214,6 +217,8 @@ func load_settings():
 		if eastern_choice not in FleetData.EAST:eastern_choice=4
 		var saved=config.get_value("play","chapters",{})
 		if saved is Dictionary:cleared=saved
+		var awards=config.get_value("play","medals",{})
+		if awards is Dictionary:medals=awards
 		tour_side=clampi(config.get_value("play","tour_side",2),0,6)
 		var plan=config.get_value("play","free_setup",{})
 		if plan is Dictionary:free_setup=plan
@@ -246,6 +251,7 @@ func _write_settings():
 	c.set_value("play","eastern_profile",eastern_choice)
 	c.set_value("play","records",records)
 	c.set_value("play","chapters",cleared)
+	c.set_value("play","medals",medals)
 	c.set_value("play","tour_side",tour_side)
 	c.set_value("play","free_setup",free_setup)
 	c.save(settings_file)
@@ -304,6 +310,7 @@ func field_changed():
 	if ui:ui.rebuild_map()
 
 func open_menu():
+	var from_campaign=campaign or mode=="chapter"
 	if skirmish:mission=classic_map
 	skirmish=false
 	campaign=false
@@ -315,11 +322,18 @@ func open_menu():
 	defense=false
 	mode="menu"
 	parent_page="menu"
+	parent_cursor=0
+	preview_enemy=false
+	show_map=false
+	hide_ui=false
+	firing=false
+	trigger_held=false
+	pressed_for=0.
 	Input.mouse_mode=Input.MOUSE_MODE_VISIBLE
 	zoom=0
 	title_time=0.
 	prepare(true)
-	cursor=0
+	cursor=1 if from_campaign else 0
 	title_camera()
 	blackout=.88
 	shake=0.
@@ -328,6 +342,21 @@ func open_menu():
 
 func completed(side:int)->int:
 	return clampi(int(cleared.get(str(side),0)),0,Chapters.count(side))
+
+func has_medal(side:int,index:int)->bool:
+	return medals.get("%d/%d"%[side,index],false)==true
+
+func medal_count()->int:
+	var count=0
+	for side in FleetData.SIDES.size():
+		for index in Chapters.count(side):
+			if has_medal(side,index):count+=1
+	return count
+
+func campaign_progress()->int:
+	var done=0
+	for side in FleetData.SIDES.size():done+=completed(side)
+	return done
 
 func briefing():
 	return Chapters.get_mission(own_side,chapter)
@@ -668,6 +697,7 @@ func finish_battle(win,reason):
 	super.finish_battle(win,reason)
 	if win and campaign:
 		cleared[str(own_side)]=maxi(completed(own_side),chapter+1)
+		if ops.medal_earned:medals["%d/%d"%[own_side,chapter]]=true
 		save_settings()
 	if win and not skirmish:
 		if not hard and can_resume():
@@ -701,19 +731,20 @@ func resume():
 
 func choices():
 	match mode:
-		"menu":return ["出发","战场","难度","座车","操作手册","战地档案","设置","退出","自由作战","阵营战役"]+(["从检查点继续"] if can_resume() else [])
+		"menu":return ["自由作战","战役模式","操作手册","战地档案","设置","退出"]
 		"deploy":return ["部署出发","战区","我方阵营","对手阵营","我的座车","我方涂装","对手涂装","双方预算","手动编队","对战时长","作战难度","友军伤害","胜负规则","重新抽签","返回标题"]
 		"insertion":return ["确认出发","返回编队"]
 		"lineup":return lineup.actions
 		"chapter":return ["部署出发","参战阵营","行动章节","我的座车","我方涂装","作战难度","返回标题"]
 		"pause":return ["继续行动","重新部署","操作手册","设置","返回标题"]
 		"settings":return ["主音量","鼠标灵敏度","画面质量","全屏显示","镜头震动","命中提示","曳光效果","帧率上限","返回"]
-		"history","guide":return ["返回"]
+		"history":return FleetData.SIDES+["返回"]
+		"guide":return ["返回"]
 		"loss","win","draw":
 			if skirmish:
 				var next=campaign and mode=="win" and chapter+1<Chapters.count(own_side)
 				return ["下一章" if next else "再次部署","返回标题","选择章节" if campaign else "调整编队"]
-			return ["再次部署","返回标题"]+(["从检查点继续"] if mode=="loss" and can_resume() else [])
+			return ["再次部署","返回标题"]
 	return []
 
 func choose(idx,direction=1):
@@ -733,48 +764,31 @@ func choose(idx,direction=1):
 	if mode in ["deploy","chapter"]:
 		adjust_team(item,direction)
 		return
+	if mode=="history" and idx<FleetData.SIDES.size():
+		archive_side=idx
+		cursor=idx
+		return
 	match item:
-		"阵营战役","自由作战":deployment(item=="阵营战役")
+		"战役模式","自由作战":deployment(item=="战役模式")
 		"调整编队","选择章节":deployment(campaign,true)
 		"下一章":
 			chapter+=1
 			deployment(true,true)
-		"出发":
-			east=mission==3
-			large=mission in [0,3]
-			defense=mission==2
-			begin()
 		"重新部署","再次部署":start_deployment()
-		"战场":
-			mission=posmod(mission+direction,MISSIONS.size())
-			if east!=(mission==3):
-				east=mission==3
-				prepare(true)
-				title_time=0.
-				title_camera()
-		"从检查点继续":restore_checkpoint()
 		"继续行动":resume()
 		"操作手册","战地档案","设置":
 			parent_page=mode
+			parent_cursor=idx
 			mode={"操作手册":"guide","战地档案":"history","设置":"settings"}[item]
-			cursor=0
-		"座车":
-			if east:
-				var choices_east=FleetData.EAST
-				eastern_choice=choices_east[posmod(choices_east.find(eastern_choice)+direction,choices_east.size())]
-			else:chosen=posmod(chosen+direction,2)
-			hero.configure(selected_profile())
-			hero.model.turret.rotation.y=0. if hero.fixed else -.27
-			save_settings()
-		"难度":
-			hard=not hard
-			save_settings()
+			if mode=="history":archive_side=tour_side
+			cursor=archive_side if mode=="history" else 0
 		"退出":shutdown()
 		"返回标题":open_menu()
 		"返回":
+			var changed_settings=mode=="settings"
 			mode=parent_page
-			cursor=0
-			save_settings()
+			cursor=parent_cursor
+			if changed_settings:save_settings()
 		"画面质量":
 			detail=posmod(detail+direction,3)
 			apply_settings()
@@ -794,6 +808,14 @@ func choose(idx,direction=1):
 func toggle_display():
 	DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED if fullscreen() else DisplayServer.WINDOW_MODE_FULLSCREEN)
 	save_settings()
+
+func _navigate(step:int):
+	if mode=="history":
+		archive_side=posmod(archive_side+step,FleetData.SIDES.size())
+		cursor=archive_side
+	else:
+		cursor=posmod(cursor+step,choices().size())
+	menu_time=0.
 
 func _input(e):
 	if not loaded:return
@@ -820,6 +842,7 @@ func _input(e):
 				KEY_F1:
 					pause_game()
 					parent_page="pause"
+					parent_cursor=0
 					mode="guide"
 				KEY_C:
 					aim_yaw=hero.yaw
@@ -832,25 +855,25 @@ func _input(e):
 		else:
 			var n=choices().size()
 			if n==0:return
-			var sequence=range(n)
-			if mode=="menu":
-				sequence=[0,8,9,1,2,3,4,5,6,7]
-				if n==11:sequence.append(10)
 			match e.keycode:
-				KEY_X:
-					if mode in ["menu","loss"] and can_resume():restore_checkpoint()
-				KEY_UP,KEY_W:cursor=sequence[posmod(sequence.find(cursor)-1,n)]
-				KEY_DOWN,KEY_S:cursor=sequence[posmod(sequence.find(cursor)+1,n)]
+				KEY_F1:
+					if mode=="guide":choose(n-1)
+					elif mode in ["menu","pause"]:
+						var origin=cursor
+						choose(choices().find("操作手册"))
+						parent_cursor=origin
+				KEY_UP,KEY_W:_navigate(-1)
+				KEY_DOWN,KEY_S:_navigate(1)
 				KEY_ENTER,KEY_KP_ENTER,KEY_SPACE:choose(cursor)
 				KEY_LEFT,KEY_A,KEY_RIGHT,KEY_D:
-					if mode=="lineup":lineup.horizontal(self,1 if e.keycode in [KEY_RIGHT,KEY_D] else -1)
-					elif mode in ["deploy","chapter"] and cursor>0 and cursor<n-1:
-						choose(cursor,1 if e.keycode in [KEY_RIGHT,KEY_D] else -1)
-					elif mode=="menu" and cursor in [8,9]:cursor=17-cursor
-					elif mode=="settings" or (mode=="menu" and cursor in [1,2,3]):
-						if choices()[cursor]!="返回":choose(cursor,1 if e.keycode in [KEY_RIGHT,KEY_D] else -1)
+					var step=1 if e.keycode in [KEY_RIGHT,KEY_D] else -1
+					if mode in ["menu","history"]:_navigate(step)
+					elif mode=="lineup":lineup.horizontal(self,step)
+					elif mode in ["deploy","chapter"] and cursor>0 and cursor<n-1:choose(cursor,step)
+					elif mode=="settings" and cursor<n-1:choose(cursor,step)
 				KEY_ESCAPE:
-					if mode=="pause":resume()
+					if mode=="menu":cursor=0 if cursor==n-1 else n-1
+					elif mode=="pause":resume()
 					elif mode in ["history","guide","settings","deploy","chapter","lineup"]:choose(n-1)
 					elif mode in ["win","loss","draw"]:open_menu()
 	if e is InputEventMouseMotion:
@@ -861,7 +884,7 @@ func _input(e):
 			aim_el=clampf(aim_el-e.screen_relative.y*ratio,-.48,.42)
 		else:
 			var idx=ui.hover(e.position)
-			if idx>=0:cursor=idx
+			if idx>=0 and idx<choices().size():cursor=idx
 	if e is InputEventMouseButton:
 		if mode=="play":
 			if not hero.alive:
@@ -884,13 +907,16 @@ func _input(e):
 					MOUSE_BUTTON_WHEEL_UP:change_zoom(mini(2,zoom+1))
 					MOUSE_BUTTON_WHEEL_DOWN:change_zoom(maxi(0,zoom-1))
 		elif e.pressed:
+			if mode in ["menu","history"] and e.button_index in [MOUSE_BUTTON_WHEEL_UP,MOUSE_BUTTON_WHEEL_DOWN]:
+				_navigate(-1 if e.button_index==MOUSE_BUTTON_WHEEL_UP else 1)
+				return
 			var idx=ui.hover(e.position)
 			if idx<0 or idx>=choices().size():return
 			cursor=idx
 			if mode=="lineup" and idx==0 and e.button_index==MOUSE_BUTTON_LEFT:
 				choose(idx,-1 if e.position.x<ui.rects[0].get_center().x else 1)
 			elif e.button_index==MOUSE_BUTTON_LEFT:
-				choose(idx,-1 if (mode in ["settings","deploy","chapter"] and ui.on_minus(e.position)) or (mode=="menu" and idx in [1,2,3] and e.position.x<ui.left+246) else 1)
+				choose(idx,-1 if mode in ["settings","deploy","chapter"] and ui.on_minus(e.position) else 1)
 			elif (mode=="settings" or (mode in ["chapter","deploy"] and idx>0)) and idx<choices().size()-1 and e.button_index in [MOUSE_BUTTON_WHEEL_UP,MOUSE_BUTTON_WHEEL_DOWN]:
 				choose(idx,1 if e.button_index==MOUSE_BUTTON_WHEEL_UP else -1)
 

@@ -75,14 +75,14 @@ func verify_launch(id:int):
 func national_modes():
 	# A current-version draft must reject foreign seats, even after a team switch.
 	game.free_setup={"own":0,"enemy":4,"profile":19,"manual":true,"home":[19],"away":[21]}
-	game.deployment(false)
+	choose("自由作战")
 	check(not game.manual_enabled and game.free_profile==-1,"Invalid saved formation survived")
 	verify_teams()
 	for id in NATIONAL:
 		var side=NATIONAL[id]
 		game.free_setup={"own":side,"enemy":0,"map":4,"profile":-1}
 		game.deployment(false)
-		check("娱乐车型" not in game.choices() and game.choices().find("友军伤害")==11,"Free mode actions")
+		check("娱乐车型" not in game.choices() and game.choices().size()==15 and game.choices().find("友军伤害")==11,"Free mode actions")
 		pick(id)
 		choose("我方阵营")
 		verify_teams()
@@ -94,9 +94,9 @@ func national_modes():
 		game.open_menu()
 		game.tour_side=side
 		game.tour_pick=-1
-		choose("阵营战役")
-		check(game.mode=="chapter" and not game.friendly_fire,"Flags leaked to campaign")
-		for item in ["娱乐车型","友军伤害","手动编队"]:check(item not in game.choices(),"Free setting on story screen")
+		choose("战役模式")
+		check(game.mode=="chapter" and game.choices().size()==7 and not game.friendly_fire,"Flags leaked to campaign")
+		for item in ["娱乐车型","友军伤害","手动编队","胜负规则"]:check(item not in game.choices(),"Free setting on story screen")
 		pick(id)
 		choose("参战阵营")
 		verify_teams()
@@ -213,7 +213,7 @@ func live_match():
 	print("SPECIAL21 full match | ",game.roster_own," vs ",game.roster_enemy,"  time=",game.time," score=",game.ops.score," result=",game.mode)
 	game.ended=1.
 	choose("返回标题")
-	choose("阵营战役")
+	choose("战役模式")
 	check(game.mode=="chapter" and not game.friendly_fire,"Friendly fire leaked to story")
 	verify_launch(game.roster_own[0])
 	protected_pair(game.hero,game.units[1])

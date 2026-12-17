@@ -1,12 +1,24 @@
 extends SceneTree
 # Check map spatial queries against the original exhaustive loop, then
 # exercise the normal player selection, vehicle physics and platoon orders.
+class Fixture extends "res://main.gd":
+	func load_settings():pass
+	func save_settings():pass
+	func load_checkpoint():pass
+	func write_checkpoint():pass
 func _initialize():
 	run.call_deferred()
 
+func formation(g,map:int):
+	# The spatial query and takeover checks rely on a fixed legacy roster.
+	g.mission=map
+	g.large=map==0
+	g.east=false
+	g.defense=false
+	g.begin()
+
 func run():
-	var g=load("res://main.tscn").instantiate()
-	g.settings_file="user://qa_fleet20.cfg"
+	var g=Fixture.new()
 	root.add_child(g)
 	g.checking=true
 	g.hard=false
@@ -16,8 +28,7 @@ func run():
 	var seed_rng=RandomNumberGenerator.new()
 	seed_rng.seed=19441226
 	for map in [1,0]:
-		g.mission=map
-		g.choose(0)
+		formation(g,map)
 		var tests=0
 		for i in 1800:
 			var a=Vector3(seed_rng.randf_range(-g.limits.x,g.limits.x),seed_rng.randf_range(-2.,8.),seed_rng.randf_range(-g.limits.y,g.limits.y))
@@ -65,15 +76,19 @@ func run():
 	g.hero.die()
 	assert(g.ops.takeover() and g.hero.profile==1 and g.hero!=hero)
 	g.open_menu()
-	g.choose(g.choices().find("座车"))
-	g.choose(0)
+	g.free_setup={"own":0,"enemy":1,"profile":0}
+	g.choose(g.choices().find("自由作战"))
+	g.choose(g.choices().find("我的座车"))
+	assert(g.hero.profile==1)
+	g.chosen=g.hero.profile
+	g.choose(g.choices().find("返回标题"))
+	formation(g,0)
 	assert(g.hero.profile==1 and g.units.size()==18)
 	g.open_menu()
 	g.hard=true
-	g.choose(0)
+	formation(g,0)
 	assert(g.units.size()==22)
 	print("PASS FLEET road limits, inertia, order, auto post, recall, transfer and rosters")
-	DirAccess.remove_absolute(ProjectSettings.globalize_path(g.settings_file))
 	g.loaded=false
 	for p in g.sound.get_children():
 		if p is AudioStreamPlayer:p.stop()

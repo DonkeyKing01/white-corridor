@@ -1,7 +1,7 @@
 extends SceneTree
 class Fixture extends "res://main.gd":
 	func _init():
-		settings_file="user://menus18_"+str(OS.get_process_id())+".cfg"
+		settings_file="user://menus18_%d_%d.cfg"%[OS.get_process_id(),Time.get_ticks_usec()]
 	func load_checkpoint():pass
 	func write_checkpoint():pass
 	func begin():
@@ -12,8 +12,15 @@ class Fixture extends "res://main.gd":
 		cursor=0
 
 var g
+const HOME=["自由作战","战役模式","操作手册","战地档案","设置","退出"]
 var out_dir="res://../build/preview-1.8"
 func _initialize():run.call_deferred()
+func home(label:String):
+	assert(g.mode=="menu" and g.choices()==HOME)
+	g.cursor=g.choices().find(label)
+	assert(g.cursor>=0)
+	g.choose(g.cursor)
+
 func launch_free():
 	assert(g.mode=="deploy")
 	g.choose(g.choices().find("部署出发"))
@@ -42,9 +49,13 @@ func run():
 	g.set_process_input(false)
 	g.detail=2
 	g.apply_settings()
-	g.cursor=8
+	assert(g.choices()==HOME)
+	g.cursor=0
 	await snap("home")
-	g.choose(8)
+	for i in HOME.size():
+		assert(g.ui.hover(g.ui.rects[i].get_center())==i)
+	home("自由作战")
+	assert(g.mode=="deploy" and g.choices().size()==15)
 	g.roster_seed=31288
 	g.cursor=2
 	g.choose(2,-1)
@@ -85,7 +96,9 @@ func run():
 	assert(g.mode=="deploy")
 	g.choose(g.choices().find("返回标题"))
 	assert(g.mode=="menu" and not g.skirmish)
-	g.choose(9)
+	g.tour_side=2
+	home("战役模式")
+	assert(g.mode=="chapter" and g.choices().size()==7)
 	g.cursor=2
 	await snap("campaign")
 	g.choose(2)
@@ -109,13 +122,17 @@ func run():
 	await snap("ridge-map")
 	g.show_map=false
 	g.pause_game()
-	g.choose(4)
-	g.choose(6)
+	g.choose(g.choices().find("返回标题"))
+	home("设置")
+	assert(g.mode=="settings")
 	g.cursor=6
 	await snap("settings")
+	g.fps_index=2
 	g.choose(7,-1)
 	g.choose(8)
 	g.cleared.clear()
+	g.free_setup={}
+	g.fps_index=0
 	g.load_settings()
 	assert(g.completed(2)==1 and g.fps_index==1 and g.free_setup.profile==6)
 	assert(DirAccess.remove_absolute(ProjectSettings.globalize_path(g.settings_file))==OK)

@@ -288,7 +288,7 @@ func deployment():
 	for i in items.size():
 		var top=193+y+i*64 if story else y+(186 if i==0 else 241+(i-1)*43)
 		var h=60 if story else (50 if i==0 else 41)
-		var label=items[i] if i else ("先完成前章" if locked else ("编队超预算" if over else "开始行动"))
+		var label=items[i] if i else ("先完成前章" if locked else ("编队超预算" if over else ("开始行动" if story else "选择出发位置")))
 		var info=values[i]
 		if info!="":info="<   "+info+"   >"
 		if i==0:info="ENTER"
@@ -303,6 +303,7 @@ func deployment():
 	else:
 		var tip="双方随机编队。进入手动编队可逐辆调整。" if not manual else "手动编队已启用，双方各可编入 %d 辆。"%Fleet.MAX_TEAM
 		match items[game.cursor]:
+			"部署出发":tip="先选出发位置。可直接前往 A、B 点前沿。"
 			"手动编队":tip="自选双方车型和数量，也可解除预算限制。"
 			"我方阵营","对手阵营":tip="德国 · 鼠式原型车    日本 · 九四式    苏联 · KV-2"
 			"我的座车":tip="可在我方编队内切换座车。" if manual else "切换座车可查看本阵营各车型的游戏数值。"
@@ -509,6 +510,7 @@ func _draw():
 	match game.mode:
 		"menu":title()
 		"chapter","deploy":deployment()
+		"insertion":preload("res://insertion_ui.gd").draw(self,game)
 		"lineup":preload("res://lineup.gd").draw(self,game)
 		"pause":pause()
 		"history","guide":book()

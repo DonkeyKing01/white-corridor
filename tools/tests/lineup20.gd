@@ -75,6 +75,13 @@ func preview(name1:String):
 	g.title_camera()
 	await snap(name1)
 
+func launch_team():
+	select("部署出发")
+	check(g.mode=="insertion","missing starting position selection")
+	g.insertion.pick(g,3)
+	g.choose(0)
+	check(g.mode=="play","starting position confirmation")
+
 func duel(model:int,arena:int,name1:String):
 	g.arena=arena
 	g.paint=0
@@ -88,7 +95,7 @@ func duel(model:int,arena:int,name1:String):
 	action(["apply"])
 	check(g.roster_own==[model] and g.roster_enemy==[19],"national duel")
 	await preview(name1)
-	select("部署出发")
+	launch_team()
 	check(g.units.size()==2 and g.hero.profile==model and g.units[1].profile==19,"duel deployment")
 	for i in 35:g.simulation(.05,1.,0.,false,false,false)
 	g.radio_time=0.
@@ -148,7 +155,7 @@ func run():
 	check(g.manual_enabled and g.manual_unlimited and g.friendly_fire and g.free_profile==19,"load settings")
 	check(g.roster_own==[19,19,17,6] and g.roster_enemy==[21,4,4,5],"load both teams")
 	check_rosters()
-	select("部署出发")
+	launch_team()
 	check(g.units.size()==8 and g.hero.profile==19,"spawn")
 	for i in 35:g.simulation(.05,1.,0.,false,false,false)
 	g.radio_time=0.
@@ -182,7 +189,7 @@ func run():
 	check(g.lineup.teams[0].size()==12 and g.lineup.teams[1].size()==12,"count cap")
 	action(["apply"])
 	check_rosters()
-	select("部署出发")
+	launch_team()
 	check(g.units.size()==24,"full teams")
 	for i in 600:
 		g.simulation(.05,1.,0.,false,i%20==0,false)

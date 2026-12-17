@@ -1,4 +1,4 @@
-"""Read-only static White Corridor 2.2 checks. Does not evaluate Apple trust or launch the game."""
+"""Read-only static White Corridor 2.2.1 checks. Does not evaluate Apple trust or launch the game."""
 import hashlib
 import plistlib
 import stat
@@ -125,7 +125,7 @@ def verify(path):
         raw_info = z.read(info)
         meta = plistlib.loads(raw_info)
         need(meta["CFBundlePackageType"] == "APPL" and meta["CFBundleIdentifier"], "Invalid Info.plist")
-        need(meta["CFBundleShortVersionString"] == "2.2.0", "Check bundle version")
+        need(meta["CFBundleShortVersionString"] == "2.2.1", "Check bundle version")
         exe = prefix + "MacOS/" + meta["CFBundleExecutable"]
         mode = z.getinfo(exe).external_attr >> 16
         need(mode & stat.S_IXUSR and mode & stat.S_IRUSR, f"Bad executable mode: {mode:o}")

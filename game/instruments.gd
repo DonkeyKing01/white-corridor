@@ -816,7 +816,7 @@ func big_map():
 		text_at(op.mission_line() if game.campaign else "限时结束，全队累计击毁数高者胜。",x,478,20,GOLD,BOLD)
 		if game.campaign:text_at(game.briefing().goal,x,514,17,PAPER)
 		elif friendly_fire_on():text_at("友军伤害开启    /    击毁友车不计分",x,514,17,RUST,BOLD)
-		text_at("己方据点可补给，阵亡后按 0–5 选择复活点。",x,558,18,DULL)
+		text_at("开局选出发位置，阵亡按 0–5 选复活点。",x,558,18,DULL)
 		text_at("左键点据点下令推进，右键派车驻守。",x,599,18,PAPER)
 		text_at("1 跟随    2 驻守    3 推进    4 集火",x,645,18,GOLD)
 		text_at("5 换目标    6 补给    7 自主行动",x,683,18,GOLD)

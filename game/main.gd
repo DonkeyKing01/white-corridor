@@ -4,6 +4,7 @@ var cleared={}
 var classic_map=0
 var free_setup={}
 var lineup=preload("res://lineup.gd").new()
+var insertion=preload("res://insertion.gd").new()
 var tour_side=2
 var tour_pick=-1
 var tour_paint=0
@@ -424,7 +425,7 @@ func adjust_team(item:String,step:int):
 			large=true
 			defense=false
 			save_settings()
-			begin()
+			start_deployment()
 			return
 		"战区":arena=posmod(arena+step,MAPS.size())
 		"我方阵营","参战阵营":
@@ -490,8 +491,42 @@ func title_camera():
 	camera.look_at(q+Vector3(-2.64,focus_height,0)*framing)
 	field.weather.position=camera.position+Vector3(0,4,-6)
 
+func start_deployment():
+	if not skirmish or campaign:
+		begin()
+		return
+	# Assemble the teams once. Picking a point must not reroll or advance them.
+	prepare(false)
+	mode="insertion"
+	ended=0.
+	cursor=0
+	firing=false
+	pressed_for=0.
+	hide_ui=false
+	fx.process_mode=Node.PROCESS_MODE_DISABLED
+	Input.mouse_mode=Input.MOUSE_MODE_VISIBLE
+	insertion.open(self)
+	aim_camera(.45)
+	ui.queue_redraw()
+
+func _back_to_team():
+	# Keep the current roster seed and field when revisiting this page.
+	mode="deploy"
+	mission=classic_map
+	skirmish=false
+	large=false
+	cursor=0
+	prepare(true)
+	refresh_team()
+	title_camera()
+	ui.queue_redraw()
+
 func begin():
 	prepare(false)
+	_enter_play()
+
+func _enter_play():
+	fx.process_mode=Node.PROCESS_MODE_INHERIT
 	ended=0.
 	firing=false
 	pressed_for=0.
@@ -635,6 +670,7 @@ func choices():
 	match mode:
 		"menu":return ["出发","战场","难度","座车","操作手册","战地档案","设置","退出","自由作战","阵营战役"]+(["从检查点继续"] if can_resume() else [])
 		"deploy":return ["部署出发","战区","我方阵营","对手阵营","我的座车","我方涂装","对手涂装","双方预算","手动编队","对战时长","作战难度","友军伤害","重新抽签","返回标题"]
+		"insertion":return ["确认出发","返回编队"]
 		"lineup":return lineup.actions
 		"chapter":return ["部署出发","参战阵营","行动章节","我的座车","我方涂装","作战难度","返回标题"]
 		"pause":return ["继续行动","重新部署","操作手册","设置","返回标题"]
@@ -654,6 +690,10 @@ func choose(idx,direction=1):
 	var item=ops[idx]
 	menu_time=0.
 	sound.play("click")
+	if mode=="insertion":
+		if idx==1:_back_to_team()
+		elif insertion.commit(self):_enter_play()
+		return
 	if mode=="lineup":
 		lineup.act(self,idx,direction)
 		return
@@ -671,7 +711,7 @@ func choose(idx,direction=1):
 			large=mission in [0,3]
 			defense=mission==2
 			begin()
-		"重新部署","再次部署":begin()
+		"重新部署","再次部署":start_deployment()
 		"战场":
 			mission=posmod(mission+direction,MISSIONS.size())
 			if east!=(mission==3):
@@ -724,10 +764,13 @@ func toggle_display():
 
 func _input(e):
 	if not loaded:return
+	if e is InputEventKey and e.pressed and not e.echo and e.keycode==KEY_F11:
+		toggle_display()
+		return
+	if mode=="insertion":
+		insertion.handle(self,e)
+		return
 	if e is InputEventKey and e.pressed and not e.echo:
-		if e.keycode==KEY_F11:
-			toggle_display()
-			return
 		if mode=="play":
 			if not hero.alive and e.keycode!=KEY_ESCAPE:
 				if skirmish and e.keycode>=KEY_0 and e.keycode<=KEY_5:ops.choose_spawn(e.keycode-KEY_0)

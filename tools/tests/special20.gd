@@ -58,7 +58,12 @@ func pick(id:int):
 func verify_launch(id:int):
 	var own=game.roster_own.duplicate()
 	var rival=game.roster_enemy.duplicate()
+	var free_mode=game.mode=="deploy"
 	choose("部署出发")
+	if free_mode:
+		check(game.mode=="insertion","Missing starting position selection")
+		game.insertion.pick(game,3)
+		game.choose(0)
 	check(game.skirmish and game.mode=="play","Deployment")
 	check(own==game.roster_own and rival==game.roster_enemy and game.hero.profile==id,"Preview changed")
 	verify_teams()

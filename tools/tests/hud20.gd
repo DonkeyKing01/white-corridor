@@ -227,8 +227,11 @@ func run():
 	g.cursor=4
 	g.refresh_team()
 	g.choose(0)
+	check(g.mode=="insertion","missing starting position selection")
+	g.insertion.pick(g,3)
+	g.choose(0)
+	check(g.mode=="play","starting position confirmation")
 	g.radio_time=0.
-	g.mode="play"
 	g.aim_camera(.2)
 	var u=g.hero
 	await snap("ready")

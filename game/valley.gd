@@ -384,6 +384,10 @@ func _forest_height(x:float,z:float)->float:
 		return h(xs.x,zs.x)*(1.-u-v)+h(xs.y,zs.x)*u+h(xs.x,zs.y)*v
 	return h(xs.y,zs.y)*(u+v-1.)+h(xs.y,zs.x)*(1.-v)+h(xs.x,zs.y)*(1.-u)
 
+# The tactical map omits smaller trees. Keep their X/Z coordinates for
+# the one-time opening camera clearance check on winter maps.
+var small_trees:=PackedVector2Array()
+
 func tree(x,z,faraway=false,forced=-1):
 	var q=Vector2(x,z)
 	if not faraway:
@@ -395,6 +399,7 @@ func tree(x,z,faraway=false,forced=-1):
 		id=0 if chance<.39 else (1 if chance<.66 else (3 if chance<.83 else 4))
 		if forced>=0:id=forced
 		if n>1.04:tree_points.append(q)
+		else:small_trees.append(q)
 		if n>1.357 and _anchors.size()<64:
 			var open=true
 			for a in _anchors:

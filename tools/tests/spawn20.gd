@@ -30,6 +30,10 @@ func prepare(story:bool):
 	game.roster_seed=442023
 	game.refresh_team()
 	game.choose(0)
+	if not story:
+		check(game.mode=="insertion","Missing starting position selection")
+		game.insertion.pick(game,3)
+		game.choose(0)
 	op=game.ops
 	check(game.mode=="play" and game.campaign==story,"Deployment failed")
 	check(not op.choose_spawn(1),"Live player changed deployment")

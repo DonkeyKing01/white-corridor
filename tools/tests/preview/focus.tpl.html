@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>白色走廊 · 2.4.1 实机预览</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#0a1012;color:#f4f0e6;font:15px/1.6 "Microsoft YaHei UI","Noto Sans SC",sans-serif;--gold:#f2bf66;--dim:#aabbbb}
+main{max-width:1500px;margin:auto;padding:0 3.3vw}header,nav,.panel,footer,.strip,aside{display:flex;align-items:center;gap:8px;flex-wrap:wrap}header{min-height:73px;justify-content:space-between;border-bottom:1px solid #304043}h1{display:flex;align-items:center;margin:0;font-weight:700;font-size:23px;letter-spacing:.065em;gap:11px}h1:before{content:"";width:5px;height:22px;background:var(--gold);transform:skew(-15deg)}span{color:var(--dim)}small{letter-spacing:.08em;color:var(--gold);font:600 13px/1.5 Consolas,monospace}button,select{font:inherit;border:0;color:#d9e0dd;background:transparent;cursor:pointer;border-radius:3px;padding:8px 14px}button:hover,select:hover{color:white;background:#203134}
+button:focus-visible,select:focus-visible,summary:focus-visible{outline:2px solid #9bdfc6;outline-offset:2px}nav button{padding:9px 16px;font-weight:600}nav [aria-pressed=true]{background:var(--gold);color:#071012}article{display:grid;grid-template-columns:minmax(0,1fr) 255px;gap:26px;align-items:start;padding:27px 0 22px}figure{position:relative;margin:0;border:1px solid #354347;background:black}img{display:block;width:100%;aspect-ratio:16/9;object-fit:contain}aside{display:block}h2{font-size:24px;line-height:1.4;margin:6px 0 17px}#choices{display:grid;gap:6px}#choices button{background:#162225;border:1px solid #253234;text-align:left;display:flex;justify-content:space-between;align-items:center}#choices button:hover{background:#273638}#choices [aria-pressed=true]{color:var(--gold);border-color:#c69a51;background:#31281a}#choices [aria-pressed=true]:after{content:"●";font-size:10px}
+#note{color:#d2dcd9;margin-top:18px;font-size:14px;min-height:4.6em}#hint{border-top:1px solid #314042;padding-top:16px;font-size:13px;color:var(--dim)}#hint b{color:#eec375}footer{justify-content:space-between;gap:10px;border-top:1px solid #304043;padding:16px 0 28px;font-size:13px;color:var(--dim)}.strip{margin-top:10px;justify-content:space-between;font-size:13px;color:#bbc4c2}.strip button{padding:4px 10px;border:1px solid #37494b}details{border-top:1px solid #304043;padding:13px 0}summary{cursor:pointer;color:#d9e1df;min-height:23px;width:fit-content}select{border:1px solid #536164;background:#162125;margin:10px 0}a{color:var(--gold);text-underline-offset:3px}.params{display:flex;flex-wrap:wrap;gap:16px 34px;max-width:920px;margin-bottom:16px}.params strong{display:block;color:#d3ebe3}.params span{font-size:13px}figure:fullscreen{display:grid;place-items:center}figure:fullscreen img{max-height:100vh}
+@media(max-width:1060px){article{grid-template-columns:1fr;gap:12px;padding-top:17px}#choices{display:flex;flex-wrap:wrap}#choices button{gap:9px}#note{min-height:0}aside small{display:none}h2{font-size:19px;margin:0 0 10px}header{padding:13px 0}nav{gap:3px}nav button{padding:7px 10px}#hint{padding-top:8px}}
+@media(max-width:650px){main{padding:0 12px}h1{font-size:20px}nav{font-size:13px}button,nav button{padding:7px}aside{font-size:14px}.strip{font-size:12px}header{justify-content:start;gap:7px}#counter{display:none}}
+</style>
+<main><header><h1>白色走廊 <small>2.4.1 / PREVIEW</small></h1><nav id="nav" aria-label="预览分组"></nav></header>
+<article><div><figure id="screen"><img id="mainShot"></figure><div class="strip"><span id="caption"></span><span id="counter"></span><button id="full">全屏查看</button></div></div>
+<aside><small id="chapter"></small><h2 id="title1"></h2><div id="choices"></div><p id="note" aria-live="polite"></p><div id="hint"></div></aside></article>
+<details id="table"><summary>查看 35 辆车的游戏参数</summary><select id="chooser" aria-label="选择车型"></select><div class="params" id="stats"></div><span>基础数据参考 WoT PC 2.4.1.1。速度与转向显示本版游戏调校值。原资料未单列的上部装甲已标为估算。 </span><a id="ref" target="_blank" rel="noopener">查看该车资料</a></details>
+<footer><span>Godot 实机截图 · 测试场景固定了位置、血量与损伤，数值仅用于游戏</span><span>← → 切换画面　 B 对比同位置弹种</span></footer></main>
+<script>
+const frames=FRAMES_DATA, cars=VEHICLES_DATA;
+const groups=[
+['小地图','点亮与倒计时','<b>+ / −</b> 切换小地图全局和局部视图。金色箭头为本车，扇形表示当前视野，浅色圆圈表示基础侦察范围。按住 Tab 查看完整地图。',[
+['local','局部地图  ·  2×','青色方块是队友，红色菱形是全队发现的敌车。底部的 Z、X、G 分别对应急救箱、修理工具和灭火器。'],
+['held','点亮剩余 4 秒','测试中撤去全队对目标的直接视野。保留时间从 10 秒开始倒计时，剩余时间显示在血条旁和地图标记周围。'],
+['gone','点亮到期','同一位置的虎王已从视野和两张地图上消失。目标重新被发现时，保留时间会重置为 10 秒。'],
+['field','全局地图  ·  1×','可以看到全场道路和队友。小地图保持北朝上，不显示占领进度。']]],
+
+['分区着色','同一视角，切换弹种','<b>越红越难击穿。</b> 透明度随车体、炮塔的方向和表面倾角变化。开镜只为已发现的可见敌车着色。',[
+['armor','虎王  ·  穿甲弹','同一视角下，车体、炮塔和履带的红色深浅不同。点击高爆弹，比较同一个准星位置。'],
+['armorHE','虎王  ·  高爆弹','当前弹种改变后，车表各处的红色立即更新。准星旁给出直接命中的预估击穿率。'],
+['armorWZ','WZ-120','可看到弧形炮塔各处的渐变。车体与炮塔独立转动，着色随位置变化。'],
+['armorRhm','莱茵金属','该车型的公开条目没有独立炮塔装甲。这里显示为估算值，仍可看到原有的炮盾与细节。']]],
+['开镜','两档倍率','<b>右键</b> 循环切换普通、3 倍和 7 倍。按住 Alt 点击瞄准参数，或按 I 展开与收起。',[
+['optic3','3 倍','开镜后保留目标血条、倍率和准星处的击穿率。'],
+['small','7 倍','默认折叠详细参数。瞄准时，散布圈会随车辆状态改变。'],
+['optic7','展开瞄准参数','左侧显示百米散布与瞄准时间，右侧显示当前装甲面、装甲值和入射角。'],
+['turn','炮塔转动','车体位置保持不变。炮塔转动后，游戏重新选择对应的炮塔装甲面。'],
+['chassis','车体判定','准星移到车身时，读数切换到车体。实际命中点可能因散布和运动而改变。']]],
+['战斗','战斗与补给','<b>E</b> 打开弹药与补给面板。<b>B</b> 快速切换弹种。工具分别使用 Z、X、G。',[
+['kitDelay','工具冷却','三个道具使用独立的计时环。处于冷却的图标会变暗，中间显示剩余秒数。'],
+['grass','草丛隐蔽','进入草丛会降低敌方发现你的距离。近处的敌人仍可能发现你，暴露状态单独显示。'],
+['kit','切换弹种','点击弹种可切换下一发。不会重置当前装填进度，也不改变已发出的弹药。'],
+['damage','部件与乘员受损','这里同时触发了履带断裂、油箱起火、弹药架濒爆和乘员受伤，用于检查告警是否遮挡。'],
+['kitsNeeded','使用工具','医疗包恢复乘员，修理包处理部件和弹药架，灭火器扑灭油箱火情。'],
+['cooldown','独立冷却','三种工具分别冷却 40、45 和 55 秒。冷却中的工具与已就绪的工具分开显示。']]],
+['车库','折叠的车辆参数','在车库输入昵称，点击<b>车辆参数</b>展开信息，再次点击或按 Esc 收起。<b>V</b> 查看模型细节。',[
+['card','默认收起','默认把空间留给模型。玩家可自行取名、切换车辆、涂装和视角。'],
+['specs','展开参数','按车型调校前进、倒车、车体转向和加速。展开后显示游戏内实际使用的速度与转向上限。'],
+['estimated','估算标识','资料未提供独立值时，车型名称旁的装甲行会明确标注估算。'],
+['inside','开放式战斗室','莱茵金属的内部细节由项目自行建模。车库选中后按 V 进入内舱视角。']]]];
+const el=id=>document.getElementById(id);
+let page=0,pos=0;
+function switches(id,list,on,f){let node=el(id);node.replaceChildren();list.forEach((txt,i)=>{let b=document.createElement('button');b.textContent=txt;b.setAttribute('aria-pressed',String(i===on));b.onclick=()=>{f(i);node.children[i]?.focus({preventScroll:true})};node.append(b)})}
+function show(p,i){
+ page=p;let group=groups[p], items=group[3];pos=(i+items.length)%items.length;let shot=items[pos];
+ el('mainShot').src=frames[shot[0]];el('mainShot').alt=shot[1]+'实机截图';
+ el('chapter').textContent='0'+(p+1)+'   /   05';el('title1').textContent=group[1];el('note').textContent=shot[2];el('hint').innerHTML=group[2];el('caption').textContent=shot[1]+'　/　实机截图';el('counter').textContent=(pos+1)+' / '+items.length;
+ switches('nav',groups.map(g=>g[0]),p,j=>show(j,0));switches('choices',items.map(a=>a[1]),pos,j=>show(page,j))
+}
+el('full').onclick=()=>el('screen').requestFullscreen();
+document.addEventListener('keydown',e=>{if(e.target.tagName==='SELECT'||e.ctrlKey||e.altKey)return;if(e.key==='ArrowLeft')show(page,pos-1);if(e.key==='ArrowRight')show(page,pos+1);if(e.key.toLowerCase()==='b')show(1,page===1&&pos===0?1:0)});
+const sel=el('chooser'), kinds=['轻坦','中坦','重坦','歼击车','火炮'];
+cars.forEach((t,i)=>sel.add(new Option(kinds[t.role]+'  /  '+t.nation+'   '+t.tier+'   '+t.name,i)));sel.value='14';
+function stats(){let t=cars[sel.value], info=[['车体 · 前 / 侧 / 后',t.armor.join(' / ')+' mm'],['上部 · 前 / 侧 / 后'+(t.estimated?'（估算）':''),t.tower.join(' / ')+' mm'],[t.standard+' · 穿深 / 伤害',t.ap.join(' mm / ')+' HP'],['HE · 穿深 / 伤害',t.he.join(' mm / ')+' HP'],['百米散布',t.spread.toFixed(3)+' m'],['瞄准时间',t.aim.toFixed(2)+' s'],['换弹时间',t.cycle.toFixed(2)+' s'],['侦察距离',t.scout+' m'],['引擎功率',t.engine+' hp'],['车体转向',t.drive.yaw.toFixed(2)+' °/s'],['耐久',t.hp+' HP'],['前进 / 倒车',t.drive.top.toFixed(1)+' / '+t.drive.back.toFixed(1)+' km/h']];el('stats').replaceChildren();info.forEach(([k,v])=>{let box=document.createElement('span'),val=document.createElement('strong');box.textContent=k;val.textContent=v;box.append(val);el('stats').append(box)});el('ref').href='https://tankts.win/en/tankopedia/'+t.slug}
+sel.onchange=stats;stats();show(0,0);
+</script></html>

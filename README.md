@@ -1,3 +1,5 @@
+> **Multiplayer preview 2.6.0** · [Setup and controls (中文)](PREVIEW.zh-CN.md) · [Vehicle data sources](车辆数据来源.md) · [Test instructions](tools/tests/preview/README.md). The original 2.1.0 documentation follows.
+
 <div align="center">
 
 # ❄️ White Corridor

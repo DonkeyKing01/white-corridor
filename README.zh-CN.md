@@ -13,10 +13,10 @@
 
 <table align="center">
   <tr>
-    <td><a href="https://github.com/DonkeyKing01/white-corridor/releases/tag/v2.5.0-beta.2"><b>2.5.0 Beta 2</b></a></td>
-    <td>好友联机 · 2–4 人合作或对抗</td>
-    <td><a href="https://github.com/DonkeyKing01/white-corridor/releases/download/v2.5.0-beta.2/WhiteCorridor-2.5.0-beta.2.zip">Windows x64</a></td>
-    <td><a href="https://github.com/DonkeyKing01/white-corridor/releases/download/v2.5.0-beta.2/WhiteCorridor-2.5.0-beta.2-macOS-Universal.zip">macOS 通用版</a></td>
+    <td><a href="https://github.com/DonkeyKing01/white-corridor/releases/tag/v2.5.0-beta.3"><b>2.5.0 Beta 3</b></a></td>
+    <td>好友联机 · 2–4 人双队长对战</td>
+    <td><a href="https://github.com/DonkeyKing01/white-corridor/releases/download/v2.5.0-beta.3/WhiteCorridor-2.5.0-beta.3.zip">Windows x64</a></td>
+    <td><a href="https://github.com/DonkeyKing01/white-corridor/releases/download/v2.5.0-beta.3/WhiteCorridor-2.5.0-beta.3-macOS-Universal.zip">macOS 通用版</a></td>
   </tr>
   <tr>
     <td><a href="https://github.com/DonkeyKing01/white-corridor/releases/tag/v2.3.0"><b>2.3.0 正式版</b></a></td>
@@ -41,15 +41,16 @@
 ---
 
 <a name="multiplayer"></a>
-## 2.5.0 Beta 2 · 和好友开一局
+## 2.5.0 Beta 3 · 双队长对战
 
-房主和好友都请下载 **[2.5.0-beta.2](https://github.com/DonkeyKing01/white-corridor/releases/tag/v2.5.0-beta.2)**。Beta 1 与 Beta 2 均使用 `WC25.1`，已验证能互相加入。双方均使用 Beta 2 可启用快照压缩与点射补发。按住 **N** 查看往返延迟。正式版 2.3.0 仅支持单人游玩。Beta 单独保存进度。
+全员使用 **[2.5.0-beta.3](https://github.com/DonkeyKing01/white-corridor/releases/tag/v2.5.0-beta.3)**。本版使用 `WC25.3` 协议，Beta 1、2 的玩家需要一起升级。Beta 单独保存进度。
 
-1. 全员连接同一局域网或互通的 Tailscale 私网。进入 **自由作战**，按 **L** 打开「好友联机」。
-2. 房主选择局域网或 Tailscale 的 IPv4 地址，创建房间，把地址私发给好友。
-3. 好友填写各自的昵称，粘贴地址加入。同队合作打 AI，分队进行对抗。每队四辆车，AI 补齐空位。全员准备后由房主开局。
+1. 在 **自由作战** 设定地图、时间和双方预算，按 **L**。房主选择局域网或 Tailscale 的 IPv4 地址建房，好友用各自昵称和房主地址加入。
+2. 房主与首位加入者各带一队，独立选择国家、座车和编队。双方各有 **600、900 或 1200 点**。第三、第四名玩家可换队并选空车，AI 驾驶其余车辆。客人准备后，房主点击「前往部署」。每人可在己方区域自选出发点。
+3. **5** 选择据点。队长按 **1 / 2 / 3 / 7** 指挥 AI 跟随、驻守、推进或自主行动。阵亡后或在安全己方据点停车时按 **B** 换车，左右选择，**Enter** 确认。单人自由作战也支持换车。
+4. 按住 **N** 查看车组与延迟。客机掉线后由 AI 接手，使用原昵称和地址重连。跨独立的 Tailscale 网络轮流开房时，请[互相共享各自的电脑](https://tailscale.com/docs/features/sharing)，确认房主允许游戏接收 UDP 32445。
 
-[联机与重连说明](https://github.com/DonkeyKing01/white-corridor/blob/v2.5.0-beta.2/docs/说明与史料.md) · [联机实测](https://github.com/DonkeyKing01/white-corridor/blob/v2.5.0-beta.2/docs/优化与实测.md) · [Beta 源码](https://github.com/DonkeyKing01/white-corridor/tree/beta)
+[联机与重连说明](https://github.com/DonkeyKing01/white-corridor/blob/v2.5.0-beta.3/docs/说明与史料.md) · [联机实测](https://github.com/DonkeyKing01/white-corridor/blob/v2.5.0-beta.3/docs/优化与实测.md) · [Beta 源码](https://github.com/DonkeyKing01/white-corridor/tree/beta)
 
 <a name="play"></a>
 ## 2.3.0 正式版 · 单人快速开始

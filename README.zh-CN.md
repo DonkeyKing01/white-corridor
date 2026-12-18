@@ -7,33 +7,52 @@
 <p align="center">
   <a href="README.md"><img alt="English" src="https://img.shields.io/badge/English-dbeafe?style=flat-square"></a>
   <a href="README.zh-CN.md"><img alt="简体中文" src="https://img.shields.io/badge/%E7%AE%80%E4%BD%93%E4%B8%AD%E6%96%87-1f6feb?style=flat-square"></a>
-</p>
-
-<p align="center">
-  <a href="https://github.com/DonkeyKing01/white-corridor/releases/tag/v2.3.0"><img alt="Version 2.3.0" src="https://img.shields.io/badge/Version-2.3.0-d19736"></a>
   <a href="https://godotengine.org/download/archive/4.5.1-stable/"><img alt="Godot 4.5.1" src="https://img.shields.io/badge/Godot-4.5.1-478CBF?logo=godotengine&logoColor=white"></a>
-  <a href="https://github.com/DonkeyKing01/white-corridor/releases/download/v2.3.0/WhiteCorridor-2.3.0.zip"><img alt="Windows x64" src="https://img.shields.io/badge/Windows-x64-1667AB"></a>
-  <a href="https://github.com/DonkeyKing01/white-corridor/releases/download/v2.3.0/WhiteCorridor-2.3.0-macOS-Universal.zip"><img alt="macOS Universal 2" src="https://img.shields.io/badge/macOS-Universal%202-333333"></a>
-  <a href="#modes"><img alt="Single-player PvE" src="https://img.shields.io/badge/PvE-Single%20player-527450"></a>
   <a href="docs/说明与史料.md"><img alt="Simplified Chinese interface" src="https://img.shields.io/badge/Interface-zh--CN-525962"></a>
 </p>
 
+<table align="center">
+  <tr>
+    <td><a href="https://github.com/DonkeyKing01/white-corridor/releases/tag/v2.5.0-beta.1"><b>2.5.0 Beta 1</b></a></td>
+    <td>好友联机 · 2–4 人合作或对抗</td>
+    <td><a href="https://github.com/DonkeyKing01/white-corridor/releases/download/v2.5.0-beta.1/WhiteCorridor-2.5.0-beta.1.zip">Windows x64</a></td>
+    <td><a href="https://github.com/DonkeyKing01/white-corridor/releases/download/v2.5.0-beta.1/WhiteCorridor-2.5.0-beta.1-macOS-Universal.zip">macOS 通用版</a></td>
+  </tr>
+  <tr>
+    <td><a href="https://github.com/DonkeyKing01/white-corridor/releases/tag/v2.3.0"><b>2.3.0 正式版</b></a></td>
+    <td>单人战役与自由作战</td>
+    <td><a href="https://github.com/DonkeyKing01/white-corridor/releases/download/v2.3.0/WhiteCorridor-2.3.0.zip">Windows x64</a></td>
+    <td><a href="https://github.com/DonkeyKing01/white-corridor/releases/download/v2.3.0/WhiteCorridor-2.3.0-macOS-Universal.zip">macOS 通用版</a></td>
+  </tr>
+</table>
+
 <p align="center">
   <b>七个阵营 · 十六章战役 · 22 款车型 · 七张地图</b><br>
-  <a href="#play">开始游戏</a> · <a href="#scoring">2.3.0 胜负规则</a> · <a href="#deployment">开局选点</a> · <a href="#performance">性能优化</a> · <a href="#skirmish">自由作战</a> · <a href="#footage">实机片段</a> · <a href="#maps">战场一览</a> · <a href="#build">源码编译</a> · <a href="docs/说明与史料.md">玩家手册与史料</a>
+  <a href="#multiplayer">好友联机指南</a> · <a href="#play">开始游戏</a> · <a href="#scoring">2.3.0 胜负规则</a> · <a href="#deployment">开局选点</a> · <a href="#performance">性能优化</a> · <a href="#skirmish">自由作战</a> · <a href="#footage">实机片段</a> · <a href="#maps">战场一览</a> · <a href="#build">源码编译</a> · <a href="docs/说明与史料.md">玩家手册与史料</a>
 </p>
 
 <a href="#footage"><img src="docs/media/hero.jpg" width="880" alt="白色走廊 1.9 · 暮色中的雪地车队"></a><br>
 <sub>白色走廊 1.9 · 暮色中的雪地车队</sub>
 
-*一款以二战为背景的单人坦克游戏。支持 Windows 与 macOS 离线运行，简体中文界面，键盘和鼠标操作。*
+*二战坦克战，支持 Windows 与 macOS。两版都能离线单人游玩，Beta 另有好友房。简体中文界面，键鼠操作。*
 
 </div>
 
 ---
 
+<a name="multiplayer"></a>
+## 2.5.0 Beta 1 · 和好友开一局
+
+房主和好友都请下载 **[2.5.0-beta.1](https://github.com/DonkeyKing01/white-corridor/releases/tag/v2.5.0-beta.1)**。房主会核对联机协议号 `WC25.1`，协议一致才能加入。正式版 2.3.0 仅支持单人游玩。Beta 单独保存进度。
+
+1. 全员连接同一局域网或互通的 Tailscale 私网。进入 **自由作战**，按 **L** 打开「好友联机」。
+2. 房主选择局域网或 Tailscale 的 IPv4 地址，创建房间，把地址私发给好友。
+3. 好友填写各自的昵称，粘贴地址加入。同队合作打 AI，分队进行对抗。每队四辆车，AI 补齐空位。全员准备后由房主开局。
+
+[联机与重连说明](https://github.com/DonkeyKing01/white-corridor/blob/v2.5.0-beta.1/docs/说明与史料.md) · [Beta 源码](https://github.com/DonkeyKing01/white-corridor/tree/beta)
+
 <a name="play"></a>
-## 快速开始
+## 2.3.0 正式版 · 单人快速开始
 
 **[Windows x64](https://github.com/DonkeyKing01/white-corridor/releases/download/v2.3.0/WhiteCorridor-2.3.0.zip)**　完整解压 ZIP，双击 `WhiteCorridor.exe`，由 Godot 默认选择显卡。首次加载场景和着色器可能需要几秒钟。
 
@@ -167,7 +186,7 @@ Windows 在资源管理器地址栏输入 `%APPDATA%\WhiteCorridor44`。macOS �
 </p>
 
 <a name="modes"></a>
-## 三种玩法
+## 2.3.0 正式版 · 三种玩法
 
 | 模式 | 这局要做什么 | 怎么赢 |
 |---|---|---|

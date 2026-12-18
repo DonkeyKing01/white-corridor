@@ -680,7 +680,8 @@ func shoot(u,dir):
 		var room=net.match_room
 		room.emit(["fired",u.code,room._vec(p),room._vec(dir),velocity])
 	flight.pose_tracer(node,p,Vector3.ZERO)
-	missiles.append({"node":node,"last":start,"origin":start,"vel":dir*velocity,"age":0.,"owner":u,"credited":u==hero,"passed":false})
+	# A crew may change tanks while this round is still in flight.
+	missiles.append({"node":node,"last":start,"origin":start,"vel":dir*velocity,"age":0.,"owner":u,"profile":u.profile,"credited":u==hero,"passed":false})
 	fx.cannon(p,dir,FleetData.IMPULSE[u.profile])
 	u.kick()
 	sound.cannon(u.profile,u.position.distance_to(hero.position),pan(p),u==hero)
@@ -725,7 +726,7 @@ func process_shells(dt):
 		if pair[1]!=hero:flight.passage(self,b,at)
 		if pair[1]!=null or pair[3]!=null or pair[4]:
 			if pair[1]!=null and pair[1].alive:
-				if net.state!="battle" or net.hosting:impact(pair[1],b.owner,at,pair[2],b.vel,b.origin.distance_to(at),b.credited)
+				if net.state!="battle" or net.hosting:impact(pair[1],b.owner,at,pair[2],b.vel,b.origin.distance_to(at),b.credited,b.get("profile",-1))
 			else:
 				flight.scenery(self,b,pair)
 			flight.store_tracer(b.node)
@@ -801,8 +802,9 @@ func advance_feedback(dt):
 		shake=maxf(shake,1.02*weight)
 		flash=maxf(flash,.16*weight)
 
-func impact(victim,source,p,surface_hit,motion,travel,credited=null):
+func impact(victim,source,p,surface_hit,motion,travel,credited=null,shot_profile:int=-1):
 	if not victim.alive:return
+	if shot_profile<0:shot_profile=source.profile
 	var friendly=large and victim.enemy==source.enemy
 	if friendly and not (skirmish and not campaign and friendly_fire):
 		if is_same(source,hero):event("友军遮挡",2)
@@ -813,7 +815,7 @@ func impact(victim,source,p,surface_hit,motion,travel,credited=null):
 	var zone:int=region
 	if region==2 and victim.to_local(p).x>0.:zone=3
 	var facing:int=surface_hit[3] if surface_hit.size()>3 else Contact.Face.FLAT
-	var result=Contact.grade(surface_hit[1],motion,region,travel,FleetData.POWER[source.profile],FleetData.GUARD[victim.profile],facing)
+	var result=Contact.grade(surface_hit[1],motion,region,travel,FleetData.POWER[shot_profile],FleetData.GUARD[victim.profile],facing)
 	var deflected=result<2
 	var dmg=0.
 	var special=false
@@ -826,7 +828,7 @@ func impact(victim,source,p,surface_hit,motion,travel,credited=null):
 	sound.contact(result,p.distance_to(hero.position),pan(p),victim==hero)
 	if not deflected:
 		# Combat outcomes use the same profile data in all modes and roles.
-		dmg=FleetData.BASE_DAMAGE*FleetData.HIT[source.profile]/FleetData.GUARD[victim.profile]**.66
+		dmg=FleetData.BASE_DAMAGE*FleetData.HIT[shot_profile]/FleetData.GUARD[victim.profile]**.66
 		dmg*=Contact.LOSS[facing]
 		dmg*=.61 if result==2 else 1.
 		if region==2:dmg*=.81
@@ -836,7 +838,7 @@ func impact(victim,source,p,surface_hit,motion,travel,credited=null):
 		victim.blink=.36
 		victim.trauma+=1
 		var prev=victim.cycle_scale()
-		var loss=(36.+19.*FleetData.HIT[source.profile])*(.68 if result==2 else 1.)
+		var loss=(36.+19.*FleetData.HIT[shot_profile])*(.68 if result==2 else 1.)
 		victim.part_hit(zone,roundf(loss*sqrt(Contact.LOSS[facing])))
 		if victim.remote_control and victim.cooldown>0.:net.match_room.remotes[victim].reload_time*=victim.cycle_scale()/prev
 		if victim==hero and victim.cooldown>0.:max_reload*=victim.cycle_scale()/prev
@@ -927,7 +929,7 @@ func eliminate(victim,source,credited,special):
 
 func smoke():
 	if net.state=="battle" and not net.hosting:
-		net.send(1,["action","smoke"])
+		net.send(1,["action","smoke",aim_yaw])
 		return
 	if not hero.alive:return
 	if smoke_charges<=0 or smoke_cd>0:

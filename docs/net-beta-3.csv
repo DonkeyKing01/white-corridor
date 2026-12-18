@@ -1,0 +1,14 @@
+scenario,seconds,role,os,blue_score,red_score,shots,hits,max_snapshot_bytes_host,gap_p50_ms,gap_p95_ms,gap_p99_ms,gap_max_ms,guest_rtt_p50_ms,guest_rtt_p95_ms,errors
+long,180,0,Linux,465,110,1,1,620,,,,,,,0
+long,180,1,Windows,465,110,1,1,,50,100,117,2183,164,172,0
+long,180,2,Linux,465,110,1,1,,50,100,117,2183,165,173,0
+long,180,3,Windows,465,110,1,1,,50,100,117,2183,169,179,0
+max,45,0,Windows,280,180,1,1,992,,,,,,,0
+max,45,1,Linux,280,180,1,1,,50,116,150,1699,241,257,0
+max,45,2,Windows,280,180,2,2,,50,116,134,1683,235,246,0
+max,45,3,Linux,280,180,2,2,,50,117,134,1650,229,241,0
+bench,26,0,Windows,250,0,0,0,620,,,,,,,0
+bench,26,1,Windows,250,0,12,0,,50,100,133,151,198,214,0
+three,27,0,Windows,310,30,1,1,620,,,,,,,0
+three,27,1,Windows,310,30,1,1,,50,84,100,117,117,129,0
+three,27,2,Windows,310,30,1,0,,50,84,117,117,115,119,0

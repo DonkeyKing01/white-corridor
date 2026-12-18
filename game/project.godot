@@ -3,7 +3,7 @@ config_version=5
 [application]
 config/name="白色走廊 · BETA"
 config/name.macos="White Corridor Beta"
-config/version="2.5.0-beta.2"
+config/version="2.5.0-beta.3"
 config/use_custom_user_dir=true
 config/custom_user_dir_name="WhiteCorridor44_Beta"
 run/main_scene="res://main.tscn"

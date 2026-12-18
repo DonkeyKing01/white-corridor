@@ -85,7 +85,13 @@ var fresh=0
 var respawned=false
 var saw_dead=false
 var jitter=false
-var coop=false
+var packed_army=false
+var ordered=false
+var swapped=false
+var deployed=false
+var choose_at:=0
+var expected_swap:=-1
+var formations=[[3,6,19,17,17],[5,4,21,15,15,15,15]]
 var blackout=0
 var hits_seen=false
 var measured=false
@@ -139,7 +145,9 @@ func _initialize():
 	jitter=args.has("jitter")
 	measured=args.has("measure")
 	pulse=args.has("pulse")
-	coop=args.has("coop")
+	packed_army=args.has("full")
+	if packed_army:
+		formations=[[9,20,9,9,9,9,9,9,9,9,9,9],[9,20,9,9,9,9,9,9,9,9,9,9]]
 	run.call_deferred()
 
 func check(ok,what):
@@ -157,7 +165,10 @@ func run():
 	g.arena=0
 	g.time_limit=180
 	g.points_mode=true
-	g.friendly_fire=coop
+	g.friendly_fire=false
+	g.budget=2
+	g.own_side=4 if packed_army else 1
+	g.enemy_side=4 if packed_army else 2
 	g.mode="friends"
 	var n=g.net
 	var room=OS.get_environment("WC_TEST_ROOM") if OS.has_environment("WC_TEST_ROOM") else "127.0.0.1"
@@ -166,7 +177,7 @@ func run():
 	check(not n.valid_name("Q Q") and n.valid_name("小队") and not n.valid_name(""),"name")
 	if role==0:
 		n.host(room,who)
-		n.change(0,3,true)
+		n.choose_team(g.own_side,formations[0],true)
 		print("HOST_READY ",n.state," ",n.status)
 	else:n.join_room(room,who)
 	var deadline=Time.get_ticks_msec()+(length+46)*1000
@@ -204,12 +215,19 @@ func run():
 			else:
 				var me=n.player(n.my_id)
 				if not me:continue
-				var team=1 if role%2 and not coop else 0
-				var car=[3,5,6,19][role]
-				if me.team!=team or me.profile!=car:
-					n.change(team,car,false)
-					n.change(me.team,me.profile,true)
-				elif not me.ready:n.change(team,car,true)
+				if now<choose_at or me.ready:continue
+				choose_at=now+350
+				if me.captain:
+					var nation=4 if packed_army else 2
+					var same=me.nation==nation and me.roster==formations[1]
+					n.choose_team(nation,formations[1],same)
+				else:n.choose_seat(me.slot,true)
+		elif n.state=="deploying":
+			if not n.spawn_locked:
+				check(g.insertion.position.is_finite(),"spawn picker")
+				check(g.time<.01,"deployment does not advance game")
+				n.confirm_start()
+				deployed=true
 		elif n.state=="battle":
 			var m=n.match_room
 			if not once:
@@ -217,8 +235,18 @@ func run():
 				round_start=now
 				g.time_limit=length
 				start=g.hero.position
-				check(g.units.size()==8 and n.players.size()==total,"roster")
-				check(g.hero.profile==[3,5,6,19][role],"profile")
+				check(g.units.size()==formations[0].size()+formations[1].size() and n.players.size()==total,"roster")
+				check(deployed and g.budget==2 and g.points_mode,"deployment and rules")
+				for team in n._config.teams:check(g.FleetData.spent(team)==1200,"budget")
+				if role==0:
+					check(n.starts.size()==total,"all deployments")
+					for who_start in n.players:
+						var chosen=n.starts[who_start.code].position.z
+						check(chosen>0 if who_start.team==0 else chosen<0,"team territory")
+				var mine=n.player(n.my_id)
+				check(g.hero.profile==mine.profile and g.hero.code==mine.code,"profile")
+				check(mine.team==(role%2),"team")
+				expected_swap=9 if packed_army and mine.profile==20 else (20 if packed_army else 21)
 				check(not g.hero.enemy and not g.hero.ally,"perspective")
 				if role==0:
 					for i in n.players:
@@ -232,6 +260,9 @@ func run():
 			if pulse:
 				probe(n,m,now,dt,round_start)
 				continue
+			if not ordered and g.time>1. and n.player(n.my_id).captain:
+				ordered=true
+				g.ops.issue(3)
 			if role==0:
 				for i in n.players:
 					if i.id==1:continue
@@ -250,9 +281,13 @@ func run():
 			if role==1 and g.time>4.5 and g.time<5. and g.hero.alive:g.change_zoom(1)
 			if role==1 and not g.hero.alive:
 				check(g.hero.model.visible,"wreck after zoom")
+				if not saw_dead:
+					n.send(1,["action","swap",expected_swap])
 				saw_dead=true
 				g.ops.choose_spawn(1)
-			if role==1 and saw_dead and g.hero.alive:respawned=true
+			if role==1 and saw_dead and g.hero.alive:
+				respawned=true
+				if g.hero.profile==expected_swap:swapped=true
 			if role==1 and g.time>14.5 and not dropped:
 				dropped=true
 				n.close()
@@ -297,7 +332,12 @@ func run():
 					check(moved,"movement")
 					check(observed,"smoke")
 					if role==0:check(took_over and recovered and respawned and pause_ok,"host takeover/respawn/rejoin/pause")
-					if role==1:check(recovered and saw_dead and respawned,"guest respawn/rejoin")
+					if role==1:
+						check(recovered and saw_dead and respawned,"guest respawn/rejoin")
+						check(swapped and g.hero.profile==expected_swap,"swap and rejoin")
+					if role==0:
+						check(not g.ops.team_orders[0].is_empty() and not g.ops.team_orders[1].is_empty(),"both captains gave orders")
+						check(n.match_room.max_packet<1100,"no fragmentation")
 				check(g.mode in ["win","loss","draw"],"result while paused")
 				check(g.time>=length-.02 and g.ops.remaining<=.01,"final deadline")
 				check(g.hits==g.hit_tally.reduce(func(x,y):return x+y,0),"hit report")

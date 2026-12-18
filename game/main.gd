@@ -7,6 +7,7 @@ var classic_map=0
 var free_setup={}
 var lineup=preload("res://lineup.gd").new()
 var insertion=preload("res://insertion.gd").new()
+var switcher=preload("res://switch_tank.gd").new()
 var tour_side=2
 var tour_pick=-1
 var tour_paint=0
@@ -769,6 +770,10 @@ func choose(idx,direction=1):
 		friends_ui.act(self,idx,direction)
 		return
 	if mode=="insertion":
+		if net.state=="deploying":
+			if idx==1:net._fail("已退出部署")
+			else:net.confirm_start()
+			return
 		if idx==1:_back_to_team()
 		elif insertion.commit(self):_enter_play()
 		return
@@ -854,6 +859,7 @@ func _input(e):
 	if mode=="insertion":
 		insertion.handle(self,e)
 		return
+	if mode=="play" and skirmish and not campaign and switcher.handle(self,e):return
 	if e is InputEventKey and e.pressed and not e.echo:
 		if mode=="play":
 			if not hero.alive and e.keycode!=KEY_ESCAPE:

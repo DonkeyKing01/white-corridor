@@ -4,10 +4,15 @@ extends RefCounted
 ## Spawn barrier, combat feedback, session changes and end scores are reliable.
 const HZ=20.
 const INPUT_HZ=30.
-const STRIDE=12
-const HEADER=34
-const LOCAL=27
-const SIZE=HEADER+8*STRIDE+LOCAL
+const Wire=preload("res://fleet_wire.gd")
+const STRIDE=Wire.STRIDE
+const HEADER=Wire.HEADER
+const LOCAL=Wire.LOCAL
+var history:Array[PackedFloat32Array]=[]
+var gap_jitter:=0.
+var buffered_delay:=.03
+var last_controls:=Vector2.ZERO
+var last_brake:=false
 const TAP_COPIES=10
 const TAP_MAX_AGE=13 # host ticks at 20 Hz, including the last snapshot's return trip
 var n
@@ -28,6 +33,7 @@ var tap_aim:=Vector3.ZERO
 var since_snap:=0.
 var last_snap_ms:=-1
 var pose_clock:=0.
+var clock_error:=0.
 var last_world:=PackedFloat32Array()
 var seen:={}
 var spot_time:=0.
@@ -111,7 +117,7 @@ func setup(session):
 			op.select_site(2)
 			op.home_marker=op._north
 		g.priority_target=null
-		g.hostile_count=4
+		g.hostile_count=g.roster_own.size() if red else g.roster_enemy.size()
 	g.message("正在同步战区")
 
 func clear():
@@ -146,7 +152,7 @@ func attach(p):
 	if u.alive:pilot.reload_time=maxf(pilot.reload_time,u.cooldown)
 
 func release(p):
-	if not seats.has(p.code):return
+	if not seats.has(p.code) or not remotes.has(units.get(p.code)):return
 	var u=units[p.code]
 	seats[p.code].fixing=0.
 	seats[p.code].order.clear()
@@ -191,12 +197,25 @@ func _held(pilot,flag:int)->bool:
 	return not pilot.order.is_empty() and (int(pilot.order[4])&flag)!=0 and Time.get_ticks_msec()-pilot.last<350
 
 func action(p,d:Array):
-	if d.size()!=2 or not d[1] is String:return
+	if d.size()<2 or not d[1] is String:return
+	if d[1]=="swap" and d.size()==3 and d[2] is float:
+		var u=seats[p.code].tank
+		var reason=g.switcher.apply(g,u,int(d[2]))
+		n.send(p.id,["swap_reply",reason if reason!="" else ("换车已确认" if u.alive else "已更新复活车型")])
+		return
+	if d[1]=="order" and d.size()==6 and p.captain:
+		for i in range(2,6):
+			if not d[i] is float or not is_finite(d[i]):return
+		op.command_side(p,int(d[2]),int(d[3]),Vector2(d[4],d[5]))
+		return
+	if d[1]=="smoke":
+		if d.size()!=3 or not d[2] is float or not is_finite(d[2]):return
+	elif d.size()!=2:return
 	var pilot=seats[p.code]
 	var u=pilot.tank
 	if not u.alive:return
 	if d[1]=="smoke" and pilot.smoke>0 and pilot.smoke_cd<=0.:
-		var pos=u.position+u.forward()*6.5
+		var pos=u.position+Vector3.FORWARD.rotated(Vector3.UP,d[2])*6.5
 		pos.y=g.field.h(pos.x,pos.z)
 		pilot.smoke-=1
 		pilot.smoke_cd=16.
@@ -269,6 +288,7 @@ func emit(a:Array):
 		if p.online and p.id!=1 and n._loaded.has(p.id):n.send(p.id,["event"]+a)
 
 func contact(v,u,pos,normal,vel,result,region,zone,face,dmg,travel,effect):
+	if u and u.enemy!=v.enemy:seen[v]=[g.time+4.,v.position]
 	if remotes.has(v):
 		remotes[v].hit=2.3
 		if dmg>0.:remotes[v].fixing=0.
@@ -301,10 +321,9 @@ func _spot():
 		for viewer in g.units:
 			if viewer.enemy==target.enemy or not viewer.alive or viewer.position.distance_squared_to(target.position)>250.*250.:continue
 			if g.clear_view(viewer.position+Vector3.UP*2.1,target.position+Vector3.UP*1.4,viewer,target):
-				seen[target]=[g.time+3.2,target.position]
-				if target.enemy:
-					target.spotted=3.2
-					target.last_seen=target.position
+				var expiry=g.time+3.2
+				if seen.has(target):expiry=maxf(expiry,seen[target][0])
+				seen[target]=[expiry,target.position]
 				break
 
 func after_step(dt):
@@ -313,6 +332,12 @@ func after_step(dt):
 	if spot_time<=0.:
 		spot_time=.24
 		_spot()
+	# Give the local commander the same contact information as the guests.
+	for tank in g.units:
+		if not tank.enemy:continue
+		var mark=seen.get(tank)
+		tank.spotted=maxf(0.,mark[0]-g.time) if mark and tank.alive else 0.
+		if tank.spotted>0.:tank.last_seen=mark[1]
 	for u in remotes:
 		var pilot=remotes[u]
 		if not u.alive and not pilot.order.is_empty():
@@ -332,23 +357,23 @@ func _world()->PackedFloat32Array:
 	for u in g.units:
 		var mark=seen.get(u)
 		var known=mark!=null and g.time<mark[0]
-		a.append_array(PackedFloat32Array([u.position.x,u.position.z,u.yaw,u.speed,u.turn,u.model.turret.rotation.y,u.model.gun.rotation.x,u.model.gun.rotation.y,u.hp,mark[0]-g.time if known else 0.,mark[1].x if known else 0.,mark[1].z if known else 0.]))
+		a.append_array(PackedFloat32Array([u.position.x,u.position.z,u.yaw,u.speed,u.turn,u.model.turret.rotation.y,u.model.gun.rotation.x,u.model.gun.rotation.y,u.hp,mark[0]-g.time if known else 0.,mark[1].x if known else 0.,mark[1].z if known else 0.,u.profile]))
 	return a
 
 func push(reliable:bool):
-	var common=_world()
+	var common=Wire.encode(_world())
 	for p in n.players:
 		if p.id==1 or not p.online or not n._loaded.has(p.id):continue
 		var driver=seats[p.code]
 		var u=driver.tank
-		var a=common.duplicate()
+		var a=PackedFloat32Array()
 		a.append_array(PackedFloat32Array([driver.ammo,driver.supply,driver.smoke,driver.smoke_cd,driver.fixing,driver.hit,driver.reload_time,u.cooldown,op.respawns.get(u,0.),driver.fired,driver.hits,driver.kills,driver.deaths,u.danger_left,u.suppress,driver.refill,driver.dock,driver.support,driver.drops]))
 		a.append_array(PackedFloat32Array(u.part_hp))
 		a.append_array(PackedFloat32Array(u.recover_left))
-		assert(a.size()==SIZE)
-		var bytes=a.to_byte_array()
-		bytes[0]=0x57
-		bytes[1]=0x43
+		a.append(g.switcher.pending(g,u))
+		assert(a.size()==LOCAL)
+		var bytes=common.duplicate()
+		bytes.append_array(a.to_byte_array())
 		if not reliable and n.enhanced.has(p.id):
 			# Independent lossless frames. No dependency on a previous delta.
 			var packed=bytes.compress(FileAccess.COMPRESSION_FASTLZ)
@@ -374,22 +399,34 @@ func end_stats(d:Array):
 	g.alarms_saved=int(d[6])
 
 func receive_world(bytes:PackedByteArray):
-	if bytes.size()>=4 and bytes.size()<SIZE*4 and bytes[1]==0x5a and n.enhanced.has(1):
-		bytes=bytes.slice(2).decompress(SIZE*4,FileAccess.COMPRESSION_FASTLZ)
-	if bytes.size()!=SIZE*4 or bytes[1]!=0x43:return
-	var a=bytes.to_float32_array()
+	var size=Wire.size_for(g.units.size())
+	if bytes.size()>=4 and bytes.size()<size and bytes[1]==0x5a and n.enhanced.has(1):
+		bytes=bytes.slice(2).decompress(size,FileAccess.COMPRESSION_FASTLZ)
+	var a=Wire.decode(bytes,g.units.size())
+	if a.is_empty():return
 	for v in a:
 		if not is_finite(v):return
 	if a[1]<=last_seq:return
 	var initial=last_seq<0
 	last_seq=int(a[1])
 	var now=Time.get_ticks_msec()
-	if last_snap_ms>=0:max_gap=maxf(max_gap,(now-last_snap_ms)*.001)
+	if last_snap_ms>=0:
+		var gap=(now-last_snap_ms)*.001
+		max_gap=maxf(max_gap,gap)
+		var variation=minf(.16,absf(gap-(a[2]-last_world[2])))
+		gap_jitter=lerpf(gap_jitter,variation,.18 if variation>gap_jitter else .045)
+
 	last_snap_ms=now
 	# A filtered presentation clock keeps a late/early datagram from changing
 	# the rendered speed of every tank. Reset on prolonged gaps and rejoins.
-	if initial or absf(pose_clock-a[2])>.32:pose_clock=a[2]
-	else:pose_clock+=clampf((a[2]-pose_clock)*.075,-.004,.004)
+	if initial or absf(pose_clock-a[2])>.32:
+		pose_clock=a[2]
+		history.clear()
+		clock_error=0.
+	else:
+		clock_error=lerpf(clock_error,clampf(a[2]-pose_clock,-.065,.065),.12)
+	history.append(a)
+	if history.size()>5:history.pop_front()
 	count_in+=1
 	since_snap=0.
 	last_world=a
@@ -411,6 +448,7 @@ func receive_world(bytes:PackedByteArray):
 		j+=4
 	g.hostile_count=0
 	for u in g.units:
+		if u.profile!=int(a[j+12]):g.switcher.sync_profile(g,u,int(a[j+12]))
 		var x=a[j]
 		var z=a[j+1]
 		var at=g.field.pos(x,z)
@@ -472,20 +510,46 @@ func receive_world(bytes:PackedByteArray):
 	op.support_eta=a[j+17]
 	op.reinforcements=int(a[j+18])
 	h.load_parts(Array(a.slice(j+19,j+23)),Array(a.slice(j+23,j+27)))
+	g.switcher.sync_pending(g,h,int(a[j+27]))
 	g.zone_range=h.position.distance_to(op.locations[op.selected])
 
 func _pose(dt):
 	if last_world.is_empty():return
 	var a=last_world
-	pose_clock+=dt
+	# Slew rather than jump when a burst arrives. Clock and delay changes
+	# together should account for at most a few percent of vehicle speed.
+	var correction=clampf(clock_error*dt*1.8,-dt*.022,dt*.022)
+	clock_error-=correction
+	pose_clock+=dt+correction
+	# Smooth other vehicles against a short history. Leave the local turret,
+	# camera, damage and score on the most recent authoritative tick.
+	buffered_delay=move_toward(buffered_delay,clampf(.018+1.55*gap_jitter,.018,.106),dt*.014)
+	var at=pose_clock-buffered_delay
+	var left=history[0]
+	var right=a
+	for frame in history:
+		if frame[2]<=at:left=frame
+		if frame[2]>=at:
+			right=frame
+			break
+	var mix=clampf((at-left[2])/maxf(.001,right[2]-left[2]),0.,1.)
+	var ahead=clampf(at-a[2],0.,.195)
 	var lead=clampf(pose_clock-a[2]+.035,0.,.175)
 	var j=HEADER
 	for u in g.units:
 		if u.alive:
-			var blend=1.-exp(-dt*(31. if u==g.hero else 19.))
-			var pos=Vector3(a[j],u.position.y,a[j+1])+Vector3.FORWARD.rotated(Vector3.UP,a[j+2])*u.speed*lead
+			var own=u==g.hero
+			var blend=1.-exp(-dt*(31. if own else 34.))
+			var pos=Vector3(a[j],u.position.y,a[j+1])
+			var yaw=a[j+2]
+			var future=lead if own else ahead
+			if not own and at<=a[2] and left[j+8]>0. and right[j+8]>0. and left[j+12]==a[j+12] and right[j+12]==a[j+12] and absf(left[j]-a[j])<8. and absf(left[j+1]-a[j+1])<8.:
+				pos.x=lerpf(left[j],right[j],mix)
+				pos.z=lerpf(left[j+1],right[j+1],mix)
+				yaw=lerp_angle(left[j+2],right[j+2],mix)
+			pos+=Vector3.FORWARD.rotated(Vector3.UP,yaw)*u.speed*future
 			u.position=u.position.lerp(pos,blend)
-			u.yaw=lerp_angle(u.yaw,a[j+2]+u.turn*lead,blend)
+			u.yaw=lerp_angle(u.yaw,yaw+u.turn*future,blend)
 			u.ground(g.field,dt)
 			u.model.animate_drive(u.speed-u.turn*1.3,u.speed+u.turn*1.3,dt)
 			if u!=g.hero:
@@ -521,8 +585,11 @@ func present(dt,gas,steer,brake,trigger,repair,save):
 		g.camera.look_at(g.hero.position+Vector3.UP*1.2)
 		g.camera.fov=51.
 	if since_snap>1.:g.message("同步中，等待房主信号",1.)
-	if pressed or interval>=1./INPUT_HZ:
-		interval=0. if pressed else fmod(interval,1./INPUT_HZ)
+	var changed=last_controls!=Vector2(gas,steer) or last_brake!=brake
+	if pressed or changed or interval>=1./INPUT_HZ:
+		last_controls=Vector2(gas,steer)
+		last_brake=brake
+		interval=0. if pressed or changed else fmod(interval,1./INPUT_HZ)
 		sequence+=1
 		var flags=int(brake)+int(pending_fire)*2+int(repair)*4+int(save)*8
 		var target=g.held_aim if g.scanning else g.reticle
@@ -538,7 +605,7 @@ func present(dt,gas,steer,brake,trigger,repair,save):
 		packet[0]=0x57
 		packet[1]=0x43
 		n.packet(1,packet,true)
-		if pressed:n.peer.host.flush()
+		if pressed or changed:n.peer.host.flush()
 		count_out+=1
 		pending_fire=false
 

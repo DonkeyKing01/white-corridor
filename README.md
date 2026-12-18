@@ -2,7 +2,7 @@
 
 # ❄️ White Corridor
 
-**Sixteen missions across seven campaigns. Join up to three friends in a private Skirmish.**
+**Sixteen missions across seven campaigns. Play private PvP with up to three friends.**
 
 <p align="center">
   <a href="README.md"><img alt="English" src="https://img.shields.io/badge/English-1f6feb?style=flat-square"></a>
@@ -10,11 +10,11 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/DonkeyKing01/white-corridor/releases/tag/v2.5.0-beta.2"><img alt="2.5.0 Beta 2" src="https://img.shields.io/badge/Beta-2.5.0--beta.2-d19736"></a>
+  <a href="https://github.com/DonkeyKing01/white-corridor/releases/tag/v2.5.0-beta.3"><img alt="2.5.0 Beta 3" src="https://img.shields.io/badge/Beta-2.5.0--beta.3-d19736"></a>
   <a href="https://godotengine.org/download/archive/4.5.1-stable/"><img alt="Godot 4.5.1" src="https://img.shields.io/badge/Godot-4.5.1-478CBF?logo=godotengine&logoColor=white"></a>
-  <a href="https://github.com/DonkeyKing01/white-corridor/releases/download/v2.5.0-beta.2/WhiteCorridor-2.5.0-beta.2.zip"><img alt="Windows x64" src="https://img.shields.io/badge/Windows-x64-1667AB"></a>
-  <a href="https://github.com/DonkeyKing01/white-corridor/releases/download/v2.5.0-beta.2/WhiteCorridor-2.5.0-beta.2-macOS-Universal.zip"><img alt="macOS Universal 2" src="https://img.shields.io/badge/macOS-Universal%202-333333"></a>
-  <a href="#modes"><img alt="2–4 players" src="https://img.shields.io/badge/Co--op-2%E2%80%934-527450"></a>
+  <a href="https://github.com/DonkeyKing01/white-corridor/releases/download/v2.5.0-beta.3/WhiteCorridor-2.5.0-beta.3.zip"><img alt="Windows x64" src="https://img.shields.io/badge/Windows-x64-1667AB"></a>
+  <a href="https://github.com/DonkeyKing01/white-corridor/releases/download/v2.5.0-beta.3/WhiteCorridor-2.5.0-beta.3-macOS-Universal.zip"><img alt="macOS Universal 2" src="https://img.shields.io/badge/macOS-Universal%202-333333"></a>
+  <a href="#modes"><img alt="2–4 players" src="https://img.shields.io/badge/PvP-2%E2%80%934-527450"></a>
   <a href="docs/说明与史料.md"><img alt="Simplified Chinese interface" src="https://img.shields.io/badge/Interface-zh--CN-525962"></a>
 </p>
 
@@ -33,13 +33,18 @@
 ---
 
 <a name="play"></a>
-## 2.5.0 Beta 2 · Multiplayer preview
+## 2.5.0 Beta 3 · Multiplayer preview
 
-[Download for Windows x64](https://github.com/DonkeyKing01/white-corridor/releases/download/v2.5.0-beta.2/WhiteCorridor-2.5.0-beta.2.zip) · [Download for macOS](https://github.com/DonkeyKing01/white-corridor/releases/download/v2.5.0-beta.2/WhiteCorridor-2.5.0-beta.2-macOS-Universal.zip) · [Release notes and checksums](https://github.com/DonkeyKing01/white-corridor/releases/tag/v2.5.0-beta.2)
+[Download for Windows x64](https://github.com/DonkeyKing01/white-corridor/releases/download/v2.5.0-beta.3/WhiteCorridor-2.5.0-beta.3.zip) · [Download for macOS](https://github.com/DonkeyKing01/white-corridor/releases/download/v2.5.0-beta.3/WhiteCorridor-2.5.0-beta.3-macOS-Universal.zip) · [Release notes and checksums](https://github.com/DonkeyKing01/white-corridor/releases/tag/v2.5.0-beta.3)
 
-Use **2.5.0-beta.2** on every device for compressed updates and improved short fire inputs. Hold **N** to see round-trip time to the host. Beta saves are separate. [Network tests](docs/优化与实测.md) used Windows and native Linux Godot under WSL2 on one PC. Physical remote sessions and Mac gameplay still need testing.
+Everyone needs **[2.5.0-beta.3](https://github.com/DonkeyKing01/white-corridor/releases/tag/v2.5.0-beta.3)**. The new `WC25.3` protocol requires players on Beta 1 or 2 to upgrade together. Beta saves are separate.
 
-Open **自由作战** (Skirmish) and press **L** for a private room. Everyone needs this build and a trusted LAN or Tailscale network. The host selects an IPv4 address and shares it with the guests. Pick the same team for co-op or split up for PvP. AI fills each team to four. Hold **N** for the roster. Keep your local settings to reclaim a seat after a disconnect. [Build and test instructions](docs/BUILD.zh-CN.md).
+1. Open **自由作战** (Skirmish), choose the map, time and budget, then press **L**. The host picks a LAN or Tailscale IPv4 address and shares it with guests. Use a distinct nickname on each device.
+2. The host and first guest captain opposing teams. Each picks a nation, a personal tank and a roster with a cap of **600, 900 or 1,200 points per side**. Players three and four can switch teams and claim open seats. AI drives the remaining vehicles. Once all guests are ready, each player picks a starting position in friendly territory.
+3. Press **5** to cycle objectives. Captains use **1 / 2 / 3 / 7** to call AI escorts, hold ground, advance or resume independent action. While waiting to respawn or parked at a safe friendly objective, press **B**, use the arrow keys and confirm with **Enter** to change tanks. This also works in solo Skirmish.
+4. Hold **N** for the roster and latency. AI takes over a disconnected vehicle. Rejoin with the same nickname and address. To alternate hosts across separate tailnets, [share both computers with each other](https://tailscale.com/docs/features/sharing) and check inbound UDP 32445 on the host.
+
+[Field manual in Chinese](docs/说明与史料.md) · [Network tests](docs/优化与实测.md) · [Results by client](docs/net-beta-3.csv) · [Build instructions](docs/BUILD.zh-CN.md)
 
 All 16 campaign chapters now include optional medals. In the British water tower mission, defend against four waves for 220 seconds, score six team kills and clear the attackers near the tower.
 
@@ -47,11 +52,11 @@ All 16 campaign chapters now include optional medals. In the British water tower
 
 ## Quick start
 
-**[Windows x64](https://github.com/DonkeyKing01/white-corridor/releases/download/v2.5.0-beta.2/WhiteCorridor-2.5.0-beta.2.zip)** · Extract the entire ZIP and run `WhiteCorridor.exe` for Godot’s default GPU selection. The first scene can take a few seconds to load.
+**[Windows x64](https://github.com/DonkeyKing01/white-corridor/releases/download/v2.5.0-beta.3/WhiteCorridor-2.5.0-beta.3.zip)** · Extract the entire ZIP and run `WhiteCorridor.exe` for Godot’s default GPU selection. The first scene can take a few seconds to load.
 
 **Windows ECO** · On a dual-GPU laptop with an Intel UHD, HD Graphics or Iris GPU and a 64-bit Vulkan driver, keep both executables together and run `WhiteCorridor-Stable.exe` as a standard user. Look for **ECO** in the main menu. It starts in a 1280 × 720 window at the low preset with a 45 FPS cap. Both launchers share your saves and store graphics settings separately.
 
-**[macOS Universal 2](https://github.com/DonkeyKing01/white-corridor/releases/download/v2.5.0-beta.2/WhiteCorridor-2.5.0-beta.2-macOS-Universal.zip)** · For Apple silicon and Intel Macs. Extract the ZIP and move `White Corridor Beta.app` to Applications. Some keyboards use Fn + F1 for the controls guide.
+**[macOS Universal 2](https://github.com/DonkeyKing01/white-corridor/releases/download/v2.5.0-beta.3/WhiteCorridor-2.5.0-beta.3-macOS-Universal.zip)** · For Apple silicon and Intel Macs. Extract the ZIP and move `White Corridor Beta.app` to Applications. Some keyboards use Fn + F1 for the controls guide.
 
 The Mac build uses an ad hoc signature and has no Apple Developer ID signature or notarization. [macOS may block the first launch](https://support.apple.com/guide/mac-help/mh40616/mac). Testing on a Mac is pending.
 
@@ -262,7 +267,7 @@ For macOS, replace the last three Windows commands with the following. Set the p
 ```powershell
 & $engine --headless --path game --export-release "macOS" "../build/WhiteCorridor-macOS.zip"
 python tools/macos/package_mac.py --rcodesign ./rcodesign.exe
-python tools/macos/verify_bundle.py build/WhiteCorridor-2.5.0-beta.2-macOS-Universal.zip
+python tools/macos/verify_bundle.py build/WhiteCorridor-2.5.0-beta.3-macOS-Universal.zip
 ```
 
 Python 3.9+ packages the export. Run `python tools/package.py --source-only` for a source archive. [Extended build and asset notes in Chinese](docs/BUILD.zh-CN.md) cover rebuilding fonts, terrain and vehicles.

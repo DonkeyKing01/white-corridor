@@ -3,7 +3,13 @@ extends RefCounted
 ## controls, so the OS supplies selection, IME, paste and keyboard shortcuts.
 const Fleet=preload("res://fleet.gd")
 const JOIN=["昵称","绑定地址","创建房间","房主地址","粘贴","加入房间","返回编队"]
-const ROOM=["队伍","我的座车","准备","复制地址","开始对局","离开房间"]
+const COMPOSE=0
+const SEAT=1
+const READY=2
+const COPY=3
+const FILL=4
+const KEEP=5
+const ROW=6
 const W=1290.
 const HALF=632.
 var nick_edit:LineEdit
@@ -15,11 +21,22 @@ var state=""
 var previous_cursor=0
 var local_notice=""
 var notice_until=0
+var status_seen=""
 
 func choices(g):
 	match g.net.state:
 		"idle":return JOIN
-		"lobby":return ROOM
+		"lobby":
+			var me=_me(g.net)
+			var items=["阵营" if me.get("captain",false) else "换队","我的座车","前往部署" if g.net.hosting else "准备","复制地址"]
+			if me.get("captain",false):
+				items.append_array(["自动编队","仅留玩家"])
+				for id in Fleet.pool(me.nation):
+					items.append_array(["驾驶"+Fleet.CODE[id],"减少","增加"])
+			elif not me.is_empty():
+				for id in Fleet.pool(me.nation):items.append("驾驶"+Fleet.CODE[id])
+			items.append("离开房间")
+			return items
 		_:return ["返回编队"]
 
 func _make_input(g,label:String,limit:int,index:int)->LineEdit:
@@ -75,9 +92,16 @@ func hide_inputs():
 		address_edit.hide()
 
 func _sync(g):
-	if state==g.net.state:return
+	if state==g.net.state:
+		if state=="lobby":
+			if g.cursor>=choices(g).size():g.cursor=SEAT
+			if g.net.status!=status_seen:
+				status_seen=g.net.status
+				if not status_seen.is_empty():_notice(status_seen)
+		return
 	state=g.net.state
 	local_notice=""
+	status_seen=g.net.status
 	hide_inputs()
 	if state=="idle":
 		addresses=g.net.addresses()
@@ -86,7 +110,7 @@ func _sync(g):
 		nick_edit.text=g.net.nick
 		address_edit.text=g.net.address
 		g.cursor=0 if nick_edit.text.is_empty() else 2
-	elif state=="lobby":g.cursor=1
+	elif state=="lobby":g.cursor=COMPOSE
 	else:g.cursor=0
 	g.ui.queue_redraw()
 
@@ -115,6 +139,112 @@ func _me(net)->Dictionary:
 		if p.id==net.my_id:return p
 	return {}
 
+func _notice(msg):
+	local_notice=msg
+	notice_until=Time.get_ticks_msec()+2700
+
+func _crew(net,team:int)->Array:
+	var result=[]
+	for p in net.players:
+		if p.team==team:
+			if p.captain:result.push_front(p)
+			else:result.append(p)
+	return result
+
+func _locked(net,p)->bool:
+	return p.ready and not net.hosting
+
+# A crew can choose only an empty seat or its current seat. Copies of the
+# same model have separate slot numbers and may be occupied simultaneously.
+func _free(net,p,slot:int)->bool:
+	if slot<=0 or slot>=p.roster.size():return false
+	for other in net.players:
+		if other.team==p.team and other.id!=p.id and other.slot==slot:return false
+	return true
+
+func _cycle_seat(net,p,step:int,profile:int=-1):
+	if p.captain:
+		var options=Fleet.pool(p.nation)
+		if profile<0:profile=options[posmod(options.find(p.profile)+step,options.size())]
+		if profile==p.profile:return
+		var team=p.roster.duplicate()
+		var slot=team.find(profile)
+		if slot>0:
+			team[slot]=team[0]
+			team[0]=profile
+			net.choose_team(p.nation,team,false)
+		elif Fleet.spent(team)-Fleet.COST[p.profile]+Fleet.COST[profile]<=Fleet.FUNDS[net.budget]:
+			team[0]=profile
+			net.choose_team(p.nation,team,false)
+		else:
+			net.autofill(p.nation,profile)
+		return
+	for i in range(1,p.roster.size()):
+		var slot=posmod(p.slot+step*i,p.roster.size())
+		if _free(net,p,slot) and (profile<0 or p.roster[slot]==profile):
+			net.choose_seat(slot,false)
+			return
+	_notice("暂无可选车位，请队长调整编队")
+
+func _adjust(net,p,profile:int,step:int):
+	var team=p.roster.duplicate()
+	if step>0:
+		if team.size()>=Fleet.MAX_TEAM:
+			_notice("编队已满    /    每队最多 %d 辆"%Fleet.MAX_TEAM)
+			return
+		if Fleet.spent(team)+Fleet.COST[profile]>Fleet.FUNDS[net.budget]:
+			_notice("剩余点数不足，请先移除一辆车")
+			return
+		team.append(profile)
+	else:
+		var slot=team.rfind(profile)
+		if slot<1 or team.size()<=_crew(net,p.team).size():
+			_notice("请保留队长座车和每名玩家的车位")
+			return
+		team.remove_at(slot)
+	net.choose_team(p.nation,team,false)
+
+func _edit(g,index:int,step:int):
+	var net=g.net
+	var me=_me(net)
+	if me.is_empty():return
+	if index==COPY:
+		DisplayServer.clipboard_set(net.bind_ip if net.hosting else net.address)
+		_notice("房主地址已复制")
+		return
+	if index==READY:
+		if net.hosting:
+			if net.can_start():net.launch()
+			else:_notice("双方队长就位后，等待所有队员准备")
+		elif me.captain:net.choose_team(me.nation,me.roster.duplicate(),not me.ready)
+		else:net.choose_seat(me.slot,not me.ready)
+		return
+	if _locked(net,me):
+		_notice("已锁定，请先取消准备")
+		return
+	var options=Fleet.pool(me.nation)
+	if index==COMPOSE:
+		if me.captain:
+			var nation=posmod(me.nation+step,Fleet.SIDES.size())
+			net.autofill(nation,Fleet.pool(nation)[0])
+		else:net.change_side()
+	elif index==SEAT:_cycle_seat(net,me,step)
+	elif not me.captain:
+		var option=index-COPY-1
+		if option>=0 and option<options.size():_cycle_seat(net,me,step,options[option])
+	elif index==FILL:net.autofill(me.nation,me.profile)
+	elif index==KEEP:
+		var team=[]
+		for player in _crew(net,me.team):team.append(player.profile)
+		net.choose_team(me.nation,team,false)
+	elif index>=ROW:
+		var row=floori((index-ROW)/3.)
+		if row>=options.size():return
+		match (index-ROW)%3:
+			0:_cycle_seat(net,me,step,options[row])
+			1:_adjust(net,me,options[row],-1)
+			2:_adjust(net,me,options[row],1)
+
 func act(g,index:int,step:int=1):
 	_ensure_inputs(g)
 	_sync(g)
@@ -136,20 +266,7 @@ func act(g,index:int,step:int=1):
 				if copied.is_valid_ip_address() and not copied.contains(":"):address_edit.text=copied
 				else:local_notice="剪贴板中没有有效的 IPv4 地址"
 			5:net.join_room(address_edit.text.strip_edges(),nick_edit.text.strip_edges())
-	elif state=="lobby":
-		var me=_me(net)
-		if me.is_empty():return
-		match index:
-			0:
-				if not net.hosting:net.change(1-me.team,me.profile,false)
-			1:net.change(me.team,posmod(me.profile+step,Fleet.NAME.size()),false)
-			2:
-				if not net.hosting:net.change(me.team,me.profile,not me.ready)
-			3:
-				DisplayServer.clipboard_set(net.bind_ip if net.hosting else net.address)
-				local_notice="房主地址已复制"
-			4:
-				if net.hosting and net.can_start():net.launch()
+	elif state=="lobby":_edit(g,index,step)
 	if local_notice!="":notice_until=Time.get_ticks_msec()+2500
 	if g.mode=="friends":_sync(g)
 	g.ui.queue_redraw()
@@ -171,7 +288,10 @@ func handle(g,e):
 				g.cursor=posmod(g.cursor+(-1 if back else 1),count)
 			KEY_RIGHT,KEY_LEFT:
 				var step=1 if e.keycode==KEY_RIGHT else -1
-				if (state=="idle" and g.cursor==1) or (state=="lobby" and g.cursor in [0,1]):g.choose(g.cursor,step)
+				if (state=="idle" and g.cursor==1) or (state=="lobby" and g.cursor in [COMPOSE,SEAT]):g.choose(g.cursor,step)
+				elif state=="lobby" and g.cursor>=ROW and g.cursor<count-1 and _me(g.net).captain:
+					var action=g.cursor-(g.cursor-ROW)%3+(1 if step<0 else 2)
+					g.choose(action)
 				else:g.cursor=posmod(g.cursor+step,count)
 			KEY_ENTER,KEY_KP_ENTER,KEY_SPACE:g.choose(g.cursor)
 			_:return
@@ -187,12 +307,14 @@ func handle(g,e):
 		if e.button_index==MOUSE_BUTTON_LEFT:_blur()
 		if index<0 or index>=count:return
 		g.cursor=index
-		var selector=(state=="idle" and index==1) or (state=="lobby" and index in [0,1])
+		var selector=(state=="idle" and index==1) or (state=="lobby" and index in [COMPOSE,SEAT])
 		if e.button_index==MOUSE_BUTTON_LEFT:
 			var box:Rect2=g.ui.rects[index]
 			g.choose(index,-1 if selector and e.position.x<box.get_center().x else 1)
-		elif selector and e.button_index in [MOUSE_BUTTON_WHEEL_UP,MOUSE_BUTTON_WHEEL_DOWN]:
-			g.choose(index,1 if e.button_index==MOUSE_BUTTON_WHEEL_DOWN else -1)
+		elif e.button_index in [MOUSE_BUTTON_WHEEL_UP,MOUSE_BUTTON_WHEEL_DOWN]:
+			if selector:g.choose(index,1 if e.button_index==MOUSE_BUTTON_WHEEL_DOWN else -1)
+			elif state=="lobby" and index>=ROW and index<count-1 and _me(g.net).captain:
+				g.choose(index-(index-ROW)%3+(2 if e.button_index==MOUSE_BUTTON_WHEEL_UP else 1))
 	else:return
 	g.ui.queue_redraw()
 
@@ -213,7 +335,7 @@ func _button(ui,g,id,rect:Rect2,label:String,primary=false,enabled=true,selector
 	var ink=ui.INK if primary else accent if active else ui.PAPER
 	if not enabled:
 		fill=Color(ui.PAPER,.045)
-		ink=ui.DULL
+		ink=Color(ui.DULL,.42) if label in ["−","+"] else ui.DULL
 	if active and enabled and primary:fill=ui.PAPER
 	ui.draw_rect(rect,fill)
 	if not primary or not enabled:
@@ -255,115 +377,206 @@ func _setup(ui,g,x,y):
 	_button(ui,g,1,Rect2(x+26,y+355,HALF-52,57),ip,false,true,true,ui.mono)
 	var loopback=ip.begins_with("127.")
 	ui.text_at("本机地址仅供同一台电脑使用。" if loopback else "将所选地址发给同一网络中的好友。",x+26,y+451,18,ui.GOLD if loopback else ui.PAPER)
-	ui.text_at("可用左右键或滚轮切换局域网与 Tailscale 地址。",x+26,y+485,18,ui.DULL)
+	ui.text_at("异地对战请将房主的 Tailscale 设备共享给队友。",x+26,y+485,18,ui.DULL)
 	_button(ui,g,2,Rect2(x+26,y+510,HALF-52,56),"建立好友房间",true)
 	ui.text_at("房主的 IPv4 地址",x2+26,y+338,18,ui.DULL)
 	_field(ui,g,3,address_edit,Rect2(x2+26,y+355,HALF-190,57))
 	_button(ui,g,4,Rect2(x2+HALF-150,y+355,124,57),"粘贴")
-	ui.text_at("与房主连接同一局域网或 Tailscale 网络。",x2+26,y+451,18,ui.PAPER)
-	ui.text_at("掉线后可用原昵称和房主地址重新加入。",x2+26,y+485,18,ui.DULL)
+	ui.text_at("分属两个 Tailscale 网络时，互开房间需双向共享。",x2+26,y+451,18,ui.PAPER)
+	ui.text_at("断线后在原设备上用原昵称重新加入。",x2+26,y+485,18,ui.DULL)
 	_button(ui,g,5,Rect2(x2+26,y+510,HALF-52,56),"加入好友房间")
 
-func _group(ui,net,x,y,team:int,allied:bool,battle:bool):
-	var players=[]
-	for p in net.players:
-		if p.team==team:players.append(p)
+func _group(ui,net,x,y,team:int,allied:bool):
+	var players=_crew(net,team)
 	var col=ui.CYAN if allied else ui.RUST
-	var label=("我方" if allied else "对手") if battle else ("蓝队" if team==0 else "红队")
 	ui.panel(x,y,HALF,309,Color(ui.DEEP,.93))
 	ui.panel(x,y,HALF,3,col)
-	ui.text_at(label,x+24,y+45,25,col,ui.BOLD)
-	ui.text_at("%d 名玩家    /    4 辆"%players.size(),x+HALF-24,y+43,18,ui.DULL,ui.REG,2)
-	for i in 4:
-		var top=y+66+i*58
-		ui.line(x+21,top,x+HALF-21,top,ui.hair)
-		if i>=players.size():
-			ui.text_at("AI",x+26,top+36,19,ui.DULL,ui.mono)
-			ui.text_at("电脑补位",x+97,top+36,18,ui.DULL)
-			continue
+	if players.is_empty():return
+	var captain=players[0]
+	var cost=Fleet.spent(captain.roster)
+	if net.match_room and not net.match_room.units.is_empty():
+		cost=0
+		for tank in net.match_room.units.values():
+			if (tank.code>=61)==(team==1):cost+=Fleet.COST[tank.profile]
+	ui.text_at(("我方" if allied else "对手")+"    /    "+Fleet.SIDES[captain.nation],x+24,y+45,25,col,ui.BOLD)
+	ui.text_at("%d 名玩家    /    %d 辆    /    %d 点"%[players.size(),captain.roster.size(),cost],x+HALF-24,y+43,18,ui.DULL,ui.REG,2)
+	for i in players.size():
 		var p=players[i]
 		var own=p.id==net.my_id
+		var top=y+66+i*58
+		ui.line(x+21,top,x+HALF-21,top,ui.hair)
 		if own:
 			ui.panel(x+21,top+1,HALF-42,56,Color(ui.GOLD,.11))
 			ui.panel(x+21,top+1,3,56,ui.GOLD)
-		var tag=str(p.get("code","—")) if battle else "房主" if p.id==1 else "我" if own else "队员"
-		ui.text_at(tag,x+54,top+36,18,ui.GOLD if own else col,ui.BOLD,1)
-		_text(ui,p.nick,x+97,top+36,223,19,ui.PAPER,names_font if names_font else ui.REG)
-		_text(ui,Fleet.CODE[p.profile],x+337,top+36,156,18,col,ui.BOLD)
-		var status="离线" if not p.online else "在线" if battle else "已准备" if p.ready else "未准备"
-		var tone=ui.RUST if not p.online else ui.GOLD if p.ready or battle else ui.DULL
-		if battle and p.online and not own and (net.hosting or p.id==1):
+		ui.text_at(str(p.code),x+53,top+36,18,ui.GOLD if own else col,ui.BOLD,1)
+		_text(ui,p.nick,x+85,top+36,218,19,ui.PAPER,names_font if names_font else ui.REG)
+		var current=net.match_room.units.get(p.code) if net.match_room else null
+		_text(ui,Fleet.CODE[current.profile if current else p.profile],x+319,top+36,161,18,col,ui.BOLD)
+		var status="离线" if not p.online else "队长" if p.captain else "在线"
+		var tone=ui.RUST if not p.online else ui.GOLD if p.captain else ui.DULL
+		if p.online and not own and (net.hosting or p.id==1):
 			var ms=net.latency_ms(p.id)
 			if ms>=0:
 				status="%d ms"%ms
 				tone=ui.CYAN if ms<120 else ui.GOLD if ms<240 else ui.RUST
 		ui.text_at(status,x+HALF-27,top+36,17,tone,ui.REG,2)
+	ui.line(x+21,y+252,x+HALF-21,y+252,ui.hair)
+	ui.text_at("队长    /    "+str(captain.code),x+24,y+286,18,ui.DULL,ui.REG)
+	ui.text_at("AI    × %d"%(captain.roster.size()-players.size()),x+HALF-24,y+286,18,col,ui.BOLD,2)
+
+# Only the left panel is interactive. This remains true on the red side.
+func _panel(ui,g,x,y,me,team:int):
+	var net=g.net
+	var mine=me.team==team
+	var col=ui.CYAN if team==0 else ui.RUST
+	var crew=_crew(net,team)
+	var limit=Fleet.FUNDS[net.budget]
+	var caption=("我方" if mine else "对方")+"   /   "+("蓝队" if team==0 else "红队")
+	ui.panel(x,y,HALF,524,Color(ui.DEEP,.90))
+	ui.panel(x,y,HALF,3,col)
+	ui.text_at(caption,x+21,y+38,22,col,ui.BOLD)
+	if crew.is_empty():
+		ui.text_at("%d 点"%limit,x+HALF-20,y+38,20,ui.DULL,ui.BOLD,2)
+		ui.line(x+21,y+56,x+HALF-21,y+56,ui.hair)
+		ui.text_at("等待对方队长",x+HALF*.5,y+245,28,ui.PAPER,ui.BOLD,1)
+		ui.text_at("将房主地址私发给好友",x+HALF*.5,y+293,19,ui.DULL,ui.REG,1)
+		return
+	var chief=crew[0]
+	var nation=chief.nation
+	var members=chief.roster
+	var spent=Fleet.spent(members)
+	var cap=mine and me.captain
+	var editable=mine and not _locked(net,me)
+	var ai=members.size()-crew.size()
+	ui.text_at("%d 辆    /    AI × %d"%[members.size(),ai],x+194,y+36,18,ui.DULL)
+	ui.text_at("%d / %d 点"%[spent,limit],x+HALF-21,y+38,21,ui.RUST if spent>limit else ui.PAPER,ui.BOLD,2)
+	ui.panel(x+21,y+50,HALF-42,4,Color(ui.PAPER,.15))
+	ui.panel(x+21,y+50,(HALF-42)*minf(1.,float(spent)/limit),4,col)
+	if mine:
+		var team_label=Fleet.SIDES[nation] if cap else Fleet.SIDES[nation]+"  /  换队"
+		var vehicle=("座车   " if cap else "%02d 号位   "%(me.slot+1))+Fleet.CODE[me.profile]
+		_button(ui,g,COMPOSE,Rect2(x+21,y+70,199,47),team_label,false,editable,cap)
+		_button(ui,g,SEAT,Rect2(x+234,y+70,HALF-255,47),vehicle,false,editable,true)
+	else:
+		ui.text_at(Fleet.SIDES[nation],x+28,y+101,23,ui.PAPER,ui.BOLD)
+		ui.text_at("队长座车    /    "+Fleet.CODE[chief.profile],x+HALF-28,y+101,19,col,ui.BOLD,2)
+	var pool=Fleet.pool(nation)
+	for i in pool.size():
+		var profile=pool[i]
+		var count=members.count(profile)
+		var price=Fleet.COST[profile]
+		var top=y+130.+i*48.
+		var selected=profile==(me.profile if mine else chief.profile)
+		var pick=ROW+i*3 if cap else COPY+1+i
+		var hover=mine and editable and g.cursor==pick
+		var humans=0
+		for player in crew:
+			if player.profile==profile:humans+=1
+		if selected or hover:
+			ui.panel(x+21,top,HALF-42,46,Color(ui.GOLD if mine else col,.19 if hover else .10))
+			ui.panel(x+21,top,3,46,ui.GOLD if mine else col)
+		else:ui.line(x+21,top,x+HALF-21,top,ui.hair)
+		if mine:
+			ui.rects[pick]=Rect2(x+21,top,421 if cap else HALF-42,46)
+		var tint=ui.GOLD if hover or (selected and mine) else ui.PAPER if count>0 else ui.DULL
+		_text(ui,Fleet.CODE[profile],x+32,top+30,146,19,tint,ui.BOLD)
+		ui.text_at("%d 点"%price,x+252,top+29,17,ui.DULL,ui.REG,2)
+		if cap:
+			var badge="座车" if selected else "驾驶" if hover else ""
+			if badge!="":ui.text_at(badge,x+287,top+29,17,ui.GOLD,ui.BOLD)
+			if humans>0:ui.text_at("%d 人"%humans,x+428,top+29,17,ui.DULL,ui.REG,2)
+			_button(ui,g,pick+1,Rect2(x+455,top+4,49,38),"−",false,editable and ai>0 and count>int(selected))
+			ui.text_at(str(count),x+533,top+31,21,ui.PAPER if count else ui.DULL,ui.BOLD,1)
+			_button(ui,g,pick+2,Rect2(x+562,top+4,49,38),"+",false,editable and members.size()<Fleet.MAX_TEAM and price<=limit-spent)
+		else:
+			if mine:
+				var tag="驾驶中" if selected else "可选 %d"%(count-humans) if count>humans else "已满" if count else "未编入"
+				ui.text_at(tag,x+316,top+29,17,ui.GOLD if selected else col if count>humans else ui.DULL,ui.REG)
+			elif count:
+				var drivers="%d 人"%humans if humans else ""
+				if count>humans:drivers+=("   /   " if humans else "")+"AI × %d"%(count-humans)
+				ui.text_at(drivers,x+316,top+29,17,ui.DULL,ui.REG)
+			ui.text_at("× %d"%count,x+HALF-32,top+30,20,col if count else ui.DULL,ui.BOLD,2)
+	ui.line(x+21,y+375,x+HALF-21,y+375,ui.hair)
+	ui.text_at("成员    /    %d 人"%crew.size(),x+23,y+402,17,col,ui.BOLD)
+	ui.text_at("余 %d 点"%(limit-spent),x+HALF-23,y+402,17,ui.GOLD if mine and spent<limit else ui.DULL,ui.REG,2)
+	for i in crew.size():
+		var p=crew[i]
+		var row_y=y+434.+i*34.
+		var selected=p.id==net.my_id
+		ui.text_at("队长" if p.captain else "%02d 号位"%(p.slot+1),x+23,row_y,16,ui.GOLD if selected else col,ui.BOLD)
+		_text(ui,p.nick,x+111,row_y,227,18,ui.PAPER,names_font)
+		_text(ui,Fleet.CODE[p.profile],x+356,row_y,147,17,ui.DULL,ui.REG)
+		ui.text_at("房主" if p.id==1 else "已准备" if p.ready else "编队中",x+HALF-23,row_y,17,col if p.ready else ui.DULL,ui.BOLD,2)
 
 func _lobby(ui,g,x,y):
 	var net=g.net
 	var me=_me(net)
+	if me.is_empty():return
 	var address=net.bind_ip if net.hosting else net.address
 	ui.text_at("房主    "+address,x+W-193,y+75,21,ui.CYAN,ui.REG,2)
-	_button(ui,g,3,Rect2(x+W-168,y+39,168,53),"复制地址")
-	for i in 2:_group(ui,net,x+i*(HALF+26.),y+145,i,i==0,false)
-	ui.text_at("我的队伍",x,y+498,18,ui.DULL)
-	ui.text_at("我的座车    /    全部 22 款",x+285,y+498,18,ui.DULL)
-	var valid=not me.is_empty()
-	var blue=me.get("team",0)==0
-	var ready=me.get("ready",false)
-	var id=me.get("profile",0)
-	var team="蓝队  ·  房主" if net.hosting else "蓝队" if blue else "红队"
-	_button(ui,g,0,Rect2(x,y+515,267,59),team,false,valid and not net.hosting,not net.hosting)
-	_button(ui,g,1,Rect2(x+285,y+515,518,59),Fleet.NAME[id] if valid else "等待同步",false,valid,true)
-	var ready_text="房主已准备" if net.hosting else "取消准备" if ready else "准备"
-	_button(ui,g,2,Rect2(x+821,y+515,192,59),ready_text,not ready,valid and not net.hosting)
-	_button(ui,g,4,Rect2(x+1031,y+515,259,59),"开始对局" if net.hosting else "等待房主开始",true,net.hosting and net.can_start())
-	ui.text_at("房主固定蓝队。加入蓝队协同作战，加入红队与房主对抗。左右键或滚轮可切换座车。",x,y+613,18,ui.DULL)
+	_button(ui,g,COPY,Rect2(x+W-168,y+39,168,53),"复制地址")
+	_panel(ui,g,x,y+124,me,me.team)
+	_panel(ui,g,x+HALF+26,y+124,me,1-me.team)
+	if me.captain:
+		var editable=not _locked(net,me)
+		_button(ui,g,FILL,Rect2(x+216,y+667,193,56),"自动编队",false,editable)
+		_button(ui,g,KEEP,Rect2(x+423,y+667,209,56),"仅留玩家",false,editable and me.roster.size()>_crew(net,me.team).size())
+	else:
+		ui.text_at("在本队空位中选择座车",x+238,y+702,19,ui.DULL)
+	var status="前往部署" if net.hosting else "取消准备" if me.ready else "准备就绪"
+	var ready=0
+	for p in net.players:
+		if p.ready:ready+=1
+	ui.text_at("准备   %d / %d"%[ready,net.players.size()],x+W-313,y+703,20,ui.DULL,ui.BOLD,2)
+	_button(ui,g,READY,Rect2(x+W-281,y+667,281,56),status,not _locked(net,me),not net.hosting or net.can_start())
 
 func _status(net)->String:
 	if local_notice!="" and Time.get_ticks_msec()<notice_until:return local_notice
 	if state=="lobby":
-		if net.players.size()<2:return "等待好友加入    /    将上方房主地址发给好友。"
-		if net.hosting and net.can_start():return "全员已准备，房主可开始对局。"
 		var me=_me(net)
-		if not me.get("ready",false):return "选好队伍和座车后点击准备。换队或换车会取消准备。"
-		var ready=0
-		for player in net.players:
-			if player.online and player.ready:ready+=1
-		if ready==net.players.size():return "全员已准备，等待房主开始。"
-		return "已准备    %d / %d    ·    等待其他玩家准备。"%[ready,net.players.size()]
+		if me.is_empty():return "正在同步编队"
+		if _locked(net,me):return "车位已锁定。等待房主前往部署，双方各自确认出生位置。"
+		if net.hosting and net.can_start():return "已就绪。点击前往部署，双方各自选择出生位置。"
+		if not me.captain:return "点击车型或左右切换空位，准备后锁定。队长调整编队后请重新准备。"
+		return "点击车型选择座车，使用 − / + 调整数量。换阵营或换车超出预算时自动重新编队。"
 	if not net.status.is_empty():return net.status
-	return "在自由作战页面设置地图和对战时长，再由房主创建房间。"
+	return "房主在自由作战页面选择战区、时长和双方预算。每队一名队长，其他玩家驾驶队内车辆。"
 
 func draw(ui,g):
 	_ensure_inputs(g)
 	_sync(g)
 	var net=g.net
 	var x=ui.C.x-W*.5
-	var y=ui.C.y-373.
+	var room=state=="lobby"
+	var y=ui.C.y-(390. if room else 373.)
 	ui.panel(0,0,ui.W,ui.H,Color(ui.DEEP,.83))
 	ui.fade("left",0,0,ui.W*.84,ui.H,.66)
 	var labels=choices(g)
 	ui.rects.resize(labels.size())
 	ui.rects.fill(Rect2())
-	var room=state=="lobby"
 	ui.panel(x,y+8,32,4,ui.GOLD)
-	ui.tracked("SKIRMISH    /    LAN",x+47,y+16,16,2.,ui.GOLD,ui.mono)
-	ui.text_at("好友房间" if room else "好友联机",x-2,y+87,48,ui.PAPER,ui.BOLD)
+	ui.tracked("SKIRMISH    /    PVP",x+47,y+16,16,2.,ui.GOLD,ui.mono)
+	ui.text_at("对战编队" if room else "好友对战",x-2,y+87,48,ui.PAPER,ui.BOLD)
 	var arena=net.arena if room else g.arena
 	var duration=net.duration if room else g.time_limit
 	var details=g.MAPS[arena]+"    /    "+ui.timer_label(duration)+"    /    UDP 32445"
 	ui.text_at(details,x+W,y+18,18,ui.CYAN,ui.BOLD,2)
-	ui.text_at("2–4 人    /    4 对 4，空位由 AI 补齐",x+250,y+84,18,ui.DULL)
-	ui.line(x,y+112,x+W,y+112)
+	var budget=Fleet.FUNDS[net.budget if room else g.budget]
+	ui.text_at("2–4 人    /    每方 %d 点"%budget,x+250,y+84,18,ui.DULL)
+	ui.line(x,y+108,x+W,y+108)
 	if state=="idle":_setup(ui,g,x,y)
 	elif room:_lobby(ui,g,x,y)
 	else:
 		ui.text_at("正在连接房间" if state=="connecting" else "正在准备战场",ui.C.x,ui.C.y-10,32,ui.GOLD,ui.BOLD,1)
 		ui.text_at("请等待房主与其他玩家完成同步",ui.C.x,ui.C.y+38,19,ui.DULL,ui.REG,1)
 	var last=labels.size()-1
-	_button(ui,g,last,Rect2(x,y+682,264,64),"Esc    "+labels[last])
-	_text(ui,_status(net),x+301,y+722,W-302.,19,ui.GOLD,ui.REG)
+	if room:
+		_button(ui,g,last,Rect2(x,y+667,202,56),"Esc   离开房间")
+		_text(ui,_status(net),x,y+765,W,19,ui.GOLD,ui.REG)
+	else:
+		_button(ui,g,last,Rect2(x,y+682,264,64),"Esc    "+labels[last])
+		_text(ui,_status(net),x+301,y+722,W-302.,19,ui.GOLD,ui.REG)
 
 func roster(ui,g):
 	var me=_me(g.net)
@@ -373,6 +586,10 @@ func roster(ui,g):
 	ui.panel(x-19,y-84,W+38,456,Color(ui.DEEP,.91))
 	ui.text_at("玩家名册",x,y-31,29,ui.PAPER,ui.BOLD)
 	ui.text_at("车号    /    昵称    /    车型    /    连接状态与往返延迟",x+W,y-32,18,ui.CYAN,ui.REG,2)
-	_group(ui,g.net,x,y,me.team,true,true)
-	_group(ui,g.net,x+HALF+26,y,1-me.team,false,true)
-	ui.text_at("松开 N 返回战斗",ui.C.x,y+349,18,ui.GOLD,ui.BOLD,1)
+	_group(ui,g.net,x,y,me.team,true)
+	_group(ui,g.net,x+HALF+26,y,1-me.team,false)
+	var stats="松开 N 返回战斗"
+	if not g.net.hosting and g.net.match_room:
+		var room=g.net.match_room
+		stats="同步间隔波动 %d ms    /    画面缓冲 %d ms    /    距上次同步 %d ms    /    "%[roundi(room.gap_jitter*1000),roundi(room.buffered_delay*1000),roundi(room.since_snap*1000)]+stats
+	ui.text_at(stats,ui.C.x,y+349,18,ui.GOLD,ui.BOLD,1)

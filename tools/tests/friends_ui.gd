@@ -10,6 +10,12 @@ class FakeSession extends "res://friends.gd":
 		address="192.168.1.20"
 	func addresses()->Array:
 		return ["127.0.0.1","192.168.1.20","100.95.30.11"]
+	func add_player(id:int,who:String,team:int,nation:int,units:Array):
+		var p=_seat(id,who,units[0])
+		var ok=Draft.recruit(self,p,team,nation,units[0],units)
+		assert(ok)
+		players.append(p)
+		return p
 	func host(ip:String,who:String):
 		hosting=true
 		bind_ip=ip
@@ -17,32 +23,35 @@ class FakeSession extends "res://friends.gd":
 		my_id=1
 		arena=g.arena
 		duration=g.time_limit
-		players=[_seat(1,nick,g.roster_own[0])]
+		budget=2
+		players.clear()
+		add_player(1,nick,0,1,[19,2,3,17,6])
 		state="lobby"
 		status="等待好友加入"
 	func join_room(ip:String,who:String):
 		hosting=false
 		address=ip
 		nick=who
-		players=[_seat(1,"长路回声",19),_seat(4,nick,7),_seat(7,"North_Road",5),_seat(9,"Courier-21",21)]
-		players[2].team=1
-		players[2].ready=true
-		players[3].team=1
+		players.clear()
 		my_id=4
 		arena=6
+		budget=2
 		duration=900
+		add_player(1,"长路回声",0,1,[19,2,3,17,6])
+		add_player(4,nick,1,2,[21,4,4,5,15,15])
+		add_player(7,"North_Road",0,1,[2])
+		add_player(9,"Courier-21",1,2,[4])
 		state="lobby"
 		status="已加入房间"
-	func change(team:int,profile:int,ready:bool):
+	func change_side():
 		var p=player(my_id)
-		p.team=team
-		p.profile=profile
-		p.ready=ready or hosting
+		if not p.captain:Draft.recruit(self,p,1-p.team,p.nation,p.profile)
 	func launch():
 		if can_start():state="loading"
 	func close():
 		closed+=1
 		super.close()
+	func latency_ms(_id:int)->int:return 147
 
 class Rig extends "res://main.gd":
 	func load_settings():pass
@@ -147,13 +156,39 @@ func run():
 	await snap("host")
 	check(g.net.hosting and g.net.bind_ip=="100.95.30.11","bind")
 	check(not form.nick_edit.visible and not form.address_edit.visible,"fields hidden")
-	g.choose(0)
-	g.choose(2)
-	g.choose(4)
-	check(g.net.state=="lobby" and g.net.players[0].team==0 and g.net.players[0].ready,"host seat and start guard")
-	g.net.players.append(g.net._seat(5,"West_5",10))
-	g.net.players[1].ready=true
-	g.choose(4)
+	var me=g.net.player(1)
+	g.choose(form.READY)
+	check(g.net.state=="lobby" and me.team==0 and me.ready and me.captain,"host seat and start guard")
+	check(g.net.budget==2 and me.profile==19,"host starts with roster")
+	click(g.ui.rects[form.KEEP].get_center())
+	check(me.roster==[19],"keep occupied seats")
+	g.choose(form.ROW+2)
+	check(me.roster==[19,2],"manual plus")
+	click(g.ui.rects[form.ROW].get_center(),MOUSE_BUTTON_WHEEL_UP)
+	check(me.roster==[19,2,2],"wheel add")
+	g.choose(form.ROW+1)
+	check(me.roster==[19,2],"manual minus")
+	g.choose(form.ROW)
+	check(me.roster==[2,19] and me.profile==2,"select seat without changing team value")
+	g.choose(form.ROW+4*3+2)
+	check(me.roster==[2,19,19],"add heavy")
+	g.choose(form.ROW+4*3+2)
+	check(me.roster==[2,19,19] and not form.local_notice.is_empty(),"budget guard")
+	g.choose(form.FILL)
+	check(me.roster.size()>1 and me.profile==2,"automatic roster keeps seat")
+	var profiles={}
+	for nation in 7:
+		for id in g.FleetData.pool(me.nation):
+			await snap()
+			click(g.ui.rects[form.SEAT].get_center(),MOUSE_BUTTON_WHEEL_DOWN)
+			profiles[me.profile]=true
+			check(me.roster[0]==me.profile and me.profile in g.FleetData.pool(me.nation),"own nation only")
+			check(g.FleetData.spent(me.roster)<=g.FleetData.FUNDS[g.net.budget],"budget respected")
+		g.choose(form.COMPOSE)
+	check(profiles.size()==22 and me.nation==1,"all seven countries and vehicles")
+	g.net.add_player(5,"West_5",1,2,[4,5,21]).ready=true
+	await snap("ready")
+	click(g.ui.rects[form.READY].get_center())
 	await snap()
 	check(g.net.state=="loading","host launch")
 	key(KEY_ESCAPE)
@@ -166,22 +201,40 @@ func run():
 	await snap("guest")
 	check(not g.net.hosting and g.net.address=="192.168.1.29","join")
 	var mine=g.net.player(g.net.my_id)
-	g.choose(0)
-	g.choose(2)
-	check(mine.team==1 and mine.ready,"guest switch and ready")
-	g.choose(2)
+	check(mine.team==1 and mine.captain and g.net.players.size()==4,"red guest captain")
+	g.choose(form.READY)
+	check(mine.ready,"guest ready")
+	g.choose(form.SEAT)
+	check(mine.ready and mine.profile==21,"ready locks choices")
+	g.choose(form.READY)
 	check(not mine.ready,"cancel ready")
-	var profiles={}
-	for i in 22:
-		g.choose(1)
-		profiles[mine.profile]=true
-	check(profiles.size()==22,"all vehicles")
-	g.choose(2)
-	g.choose(1,-1)
-	check(not mine.ready,"vehicle change cancels readiness")
-	g.choose(4)
-	check(g.net.state=="lobby","guest launch guard")
-	for p in g.net.players:p.code=(32 if p.team==0 else 61)+p.id
+	g.net.player(9).ready=true
+	g.choose(form.KEEP)
+	check(mine.roster==[21,4] and not g.net.player(9).ready,"keep crew and reset ready")
+	g.choose(form.ROW+1)
+	check(mine.roster.size()==2,"minimum human roster")
+	g.choose(form.ROW+2)
+	g.choose(form.ROW+3+2)
+	check(mine.roster==[21,4,4,5],"multiple copies")
+	g.net.my_id=9
+	var member=g.net.player(9)
+	await snap("member")
+	g.choose(form.SEAT)
+	check(member.slot==2 and member.profile==4,"second copy seat")
+	g.choose(form.SEAT)
+	check(member.slot==3 and member.profile==5,"third seat")
+	g.choose(form.READY)
+	check(member.ready,"member ready")
+	g.choose(form.COMPOSE)
+	check(member.team==1,"member ready locks side")
+	g.choose(form.READY)
+	g.choose(form.COMPOSE)
+	check(member.team==0 and member.slot==2,"member can switch team")
+	await snap("three")
+	g.choose(form.COMPOSE)
+	check(member.team==1,"member can return")
+	g.net.my_id=4
+	for p in g.net.players:p.code=(32 if p.team==0 else 61)+p.slot
 	g.net.players[3].online=false
 	var panel=Roster.new()
 	panel.game=g
@@ -191,6 +244,7 @@ func run():
 	await snap("roster")
 	check(panel.rows.any(func(row):return row[0]==mine.nick and row[1]<panel.size.x*.5),"red guest sees own team on left")
 	check(panel.rows.any(func(row):return row[0]=="离线"),"offline player")
+	check(panel.rows.any(func(row):return row[0]=="147 ms"),"latency shown")
 	panel.queue_free()
 	g.ui.show()
 	g.net.close()
@@ -204,6 +258,6 @@ func run():
 		await snap()
 		key(KEY_ESCAPE)
 	check(g.mode=="deploy" and g.ui.get_child_count()==child_count and g.net.closed>=6,"reuse controls and close")
-	print("FRIENDS UI 22 vehicles, host, guest, red team, reconnect, errors=",errors)
+	print("FRIENDS UI 7 nations, 22 vehicles, 4 seats, budget, readiness, reconnect, errors=",errors)
 	g.shutdown()
 	if errors:quit(1)

@@ -195,7 +195,7 @@ func battle():
 	if game.large and game.zoom==0:
 		var keys="1 跟随    2 驻守    3 推进    4 集火    5 选点    6 补给    7 自主    TAB 地图" if game.skirmish else "1 跟随    2 驻守    3 推进    4 集火    5 选点    6 增援    7 留守    TAB 地图"
 		if game.campaign:keys="1 跟随    2 驻守    3 推进    4 集火    5 换指令点    6 补给    7 自主    TAB 地图"
-		if game.net.state=="battle":keys="N 车组    5 切换目标    6 补给    Q 烟幕    TAB 地图    ESC 离开菜单"
+		if game.net.state=="battle":keys="N 车组    B 换车    5 切换目标    6 补给    Q 烟幕    TAB 地图"
 		text_at(keys,C.x,H-40,17,PAPER,REG,1,4)
 	elif game.time<20 and game.zoom==0:
 		text_at("W A S D   驾驶       右键   放大       左键   开火       F1   操作手册",C.x,H-41,17,PAPER,REG,1,4)
@@ -891,7 +891,7 @@ func map_click(p,right_click):
 				best=d
 		if i>=0:
 			op.select_site(i)
-			if op.selected==i and game.net.state!="battle":op.issue(3)
+			if op.selected==i and (game.net.state!="battle" or game.net.player(game.net.my_id).captain):op.issue(3)
 
 func _paint_sites():
 	if not map_face.visible:return
@@ -1083,11 +1083,11 @@ func big_map():
 		if friendly_fire_on():text_at("友军伤害开启    /    "+fire_rule(op.points_mode),x,526+dy,17,RUST,BOLD)
 		if game.net.state=="battle":
 			text_at("阵亡按 0–5 选复活点。",x,558+dy,18,DULL)
-			text_at("左键点据点切换目标，友车自主作战。",x,599+dy,18,PAPER)
-			text_at("N 车组    5 换目标    6 补给    Q 烟幕",x,645+dy,18,GOLD)
-			text_at("R 停车抢修    F 处置殉爆",x,683+dy,18,GOLD)
+			text_at("队长左键点据点推进，右键标记驻守。",x,599+dy,18,PAPER)
+			text_at("1 跟随    2 驻守    3 推进    7 自主",x,645+dy,18,GOLD)
+			text_at("N 车组    B 换车    6 补给    Q 烟幕",x,683+dy,18,GOLD)
 		else:
-			text_at("开局选出发位置，阵亡按 0–5 选复活点。",x,558+dy,18,DULL)
+			text_at("B 换车，阵亡按 0–5 选复活点。",x,558+dy,18,DULL)
 			text_at("左键点据点下令推进，右键派车驻守。",x,599+dy,18,PAPER)
 			text_at("1 跟随    2 驻守    3 推进    4 集火",x,645+dy,18,GOLD)
 			text_at("5 换目标    6 补给    7 自主行动",x,683+dy,18,GOLD)

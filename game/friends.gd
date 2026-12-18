@@ -1,7 +1,12 @@
 extends RefCounted
 ## Private games use their own ENet peer. No scene RPC or remote object decoding.
 const PORT=32445
-const VERSION="WC25.1"
+const VERSION="WC25.3"
+const Draft=preload("res://room_rosters.gd")
+var budget:=1
+var spawn_locked:=false
+var starts:={}
+var _stage_time:=0
 const MAX_PLAYERS=4
 const RECLAIM_SILENCE_MS=1800
 const MATCH_OVER="本局已结束，请等待房主重新建房"
@@ -28,6 +33,8 @@ var _started:=0
 var _last_beat:=0
 var _hello:=false
 var _revision:=0
+var _formation_id:=0
+var _lineup:=[]
 var _loaded:={}
 var enhanced:={}
 var _config:={}
@@ -90,7 +97,7 @@ func player(id:int):
 	return null
 
 func _seat(id:int,who:String,profile:int)->Dictionary:
-	return {"id":id,"nick":who,"profile":profile,"team":0,"ready":id==1,"online":true,"code":0,"revision":0}
+	return {"id":id,"nick":who,"profile":profile,"team":0,"ready":id==1,"online":true,"captain":id==1,"slot":0,"nation":0,"roster":[profile],"code":0,"revision":0}
 
 func _valid(s:String)->bool:
 	if state!="idle":return false
@@ -119,7 +126,10 @@ func host(ip:String,who:String):
 	arena=g.arena
 	duration=g.time_limit
 	_remember()
-	players=[_seat(1,nick,g.roster_own[0])]
+	budget=clampi(g.budget,0,2)
+	var leader=_seat(1,nick,g.roster_own[0])
+	Draft.recruit(self,leader,0,g.own_side,leader.profile,g.roster_own)
+	players=[leader]
 	state="lobby"
 	status="等待好友加入    /    UDP 32445"
 
@@ -157,7 +167,7 @@ func _lost(id:int):
 		p.online=false
 		return
 	if state=="lobby":
-		players.erase(p)
+		Draft.remove(self,p)
 		_keys.erase(p.nick.to_lower())
 	else:
 		p.online=false
@@ -184,6 +194,8 @@ func close():
 	status=""
 	hosting=false
 	players.clear()
+	starts.clear()
+	spawn_locked=false
 	_links.clear()
 	_keys.clear()
 	_kick_list.clear()
@@ -195,9 +207,11 @@ func close():
 	my_id=0
 	_hello=false
 	_revision=0
+	_formation_id=0
+	_lineup.clear()
 
 func _fail(why:String):
-	var go_back=g.mode!="friends"
+	var go_back=g.mode!="friends" or state=="loading"
 	close()
 	if go_back:
 		g.deployment(false)
@@ -232,8 +246,16 @@ func latency_ms(id:int)->int:
 	return int(link.get_statistic(ENetPacketPeer.PEER_ROUND_TRIP_TIME))
 
 func _broadcast_room():
+	if state=="lobby":
+		var lineup=[]
+		for p in players:lineup.append([p.id,p.team,p.captain,p.nation,p.roster.duplicate()])
+		if lineup!=_lineup:
+			_lineup=lineup
+			_formation_id+=1
+			for p in players:
+				if p.id!=1:p.ready=false
 	for p in players:
-		if p.id!=1 and p.online:send(p.id,["room",arena,duration,players])
+		if p.id!=1 and p.online:send(p.id,["room",arena,duration,players,budget,_formation_id])
 
 func _deny(id:int,why:String):
 	send(id,["bye",why])
@@ -250,7 +272,7 @@ func _accept(id:int,d:Array):
 	var key=d[2].to_lower()
 	for p in players:
 		if p.nick.to_lower()!=key:continue
-		if state in ["loading","battle"] and _keys.get(key)==d[3]:
+		if state in ["loading","deploying","battle"] and _keys.get(key)==d[3]:
 			# A crashed client may never send leave. Only replace a silent driver
 			# with the same ticket. A slow map load can legitimately stop polling.
 			if p.online:
@@ -275,50 +297,59 @@ func _accept(id:int,d:Array):
 	if players.size()>=MAX_PLAYERS:
 		_deny(id,"房间已满")
 		return
+	var recruit=_seat(id,d[2],int(d[4]))
+	var side=1 if Draft.members(self,1).size()<Draft.members(self,0).size() else 0
+	var nation=g.enemy_side
+	for i in FLEET.GROUPS.size():
+		if recruit.profile in FLEET.pool(i):nation=i
+	if not Draft.recruit(self,recruit,side,nation,recruit.profile) and not Draft.recruit(self,recruit,1-side,nation,recruit.profile):
+		_deny(id,"队内没有空位，请队长先增加车辆")
+		return
 	_keys[key]=d[3]
-	players.append(_seat(id,d[2],int(d[4])))
+	players.append(recruit)
 	_broadcast_room()
 
-func change(team:int,profile:int,ready:bool):
-	if state!="lobby" or team not in [0,1] or profile<0 or profile>=FLEET.CODE.size():return
-	if hosting:_change(player(1),0,profile,true)
+func autofill(nation:int,profile:int):
+	if nation<0 or nation>=FLEET.GROUPS.size():return
+	var count=Draft.members(self,player(my_id).team).size()
+	var roster=FLEET.roster(nation,budget,randi(),profile)
+	for i in 12:
+		if roster.size()>=count:break
+		roster=FLEET.roster(nation,budget,randi(),profile)
+	choose_team(nation,roster,false)
+
+func choose_team(nation:int,roster:Array,ready:bool):
+	if state!="lobby":return
+	var me=player(my_id)
+	if not me:return
+	status=Draft.apply(self,me,nation,roster,ready)
+	if status!="":return
+	if hosting:_broadcast_room()
 	else:
-		# A quick second click must use the pending selection, even before
-		# the first acknowledgement makes the round trip.
-		var me=player(my_id)
-		if not me:return
 		_revision+=1
-		me.team=team
-		me.profile=profile
-		me.ready=ready
-		send(1,["pick",team,profile,ready,_revision])
+		send(1,["squad",nation,roster,ready,_formation_id,_revision])
 
-func _change(p,team:int,profile:int,ready:bool):
-	if team not in [0,1] or profile<0 or profile>=FLEET.CODE.size():return
-	var changed=p.profile!=profile or p.team!=team
-	p.profile=profile
-	p.team=team
-	p.ready=p.id==1 or (ready and not changed)
-	_broadcast_room()
+func choose_seat(slot:int,ready:bool):
+	if state!="lobby" or hosting:return
+	var me=player(my_id)
+	if not me:return
+	status=Draft.pick(self,me,slot,ready)
+	if status!="":return
+	_revision+=1
+	send(1,["seat",slot,ready,_formation_id,_revision])
+
+func change_side():
+	if state=="lobby" and not hosting:send(1,["side"])
 
 func can_start()->bool:
-	if not hosting or state!="lobby" or players.size()<2:return false
-	for p in players:
-		if not p.ready or not p.online:return false
-	return true
+	return hosting and state=="lobby" and players.size()>=2 and Draft.balanced(self)
 
 func launch():
 	if not can_start():return
-	var teams=[[],[]]
-	for p in players:
-		p.code=(32 if p.team==0 else 61)+teams[p.team].size()
-		teams[p.team].append(p.profile)
-	for side in 2:
-		var draft=g.roster_own if side==0 else g.roster_enemy
-		while teams[side].size()<4:
-			var n=teams[side].size()
-			teams[side].append(draft[n%draft.size()])
-	_config={"arena":arena,"time_limit":duration,"roster_seed":randi()&0x7fffffff,"hard":g.hard,"friendly_fire":g.friendly_fire,"points_mode":g.points_mode,"paint":g.paint,"rival_paint":g.rival_paint,"own_side":g.own_side,"enemy_side":g.enemy_side,"teams":teams}
+	var blue=Draft.captain(self,0)
+	var red=Draft.captain(self,1)
+	for p in players:p.code=(32 if p.team==0 else 61)+p.slot
+	_config={"arena":arena,"budget":budget,"time_limit":duration,"roster_seed":randi()&0x7fffffff,"hard":g.hard,"friendly_fire":g.friendly_fire,"points_mode":true,"paint":g.paint,"rival_paint":g.rival_paint,"own_side":blue.nation,"enemy_side":red.nation,"teams":[blue.roster,red.roster]}
 	_broadcast_room()
 	for p in players:
 		if p.id!=1:send(p.id,["load",_config])
@@ -346,8 +377,7 @@ func _load():
 	g.cursor=0
 	g.aim_camera(.1)
 	if not hosting:
-		# Beta 1 ignores this optional offer. Keep the original wire format
-		# unless the other peer explicitly opts in before the loading barrier.
+		# Establish independent compression and effect channels before spawn.
 		send(1,["link",1])
 		send(1,["loaded"])
 
@@ -355,15 +385,61 @@ func draft():
 	g.roster_own.assign(_config.teams[0])
 	g.roster_enemy.assign(_config.teams[1])
 
-func _go():
-	state="battle"
-	g._enter_play()
-	g.message("好友联机    /    N 查看车组    /    各车自主作战",4.)
+func _open_spawns(locked:=false):
+	state="deploying"
+	_stage_time=Time.get_ticks_msec()
+	spawn_locked=locked
+	g.mode="insertion"
+	g.cursor=0
+	g.hide_ui=false
+	g.fx.process_mode=Node.PROCESS_MODE_DISABLED
+	g.insertion.open(g)
+	Input.mouse_mode=Input.MOUSE_MODE_VISIBLE
+	status="等待其他车长部署" if locked else "选定出发位置，60 秒后自动部署"
 	if hosting:
 		for p in players:
-			if p.id!=1 and p.online:
+			if p.id!=1 and p.online:send(p.id,["deploy",false])
+
+func confirm_start():
+	if spawn_locked or state!="deploying":return
+	var at=g.insertion.position
+	if not at.is_finite():return
+	spawn_locked=true
+	status="等待其他车长部署"
+	if hosting:_place(player(1),Vector2(at.x,at.z))
+	else:send(1,["deploy",at.x,at.z])
+
+func _place(p,q:Vector2):
+	if starts.has(p.code):return
+	var tank=match_room.units[p.code]
+	var north=p.team==1
+	var point=g.insertion.validate_start(g,tank,q,north) if q.is_finite() else {}
+	if point.is_empty():point=g.insertion.default_start(g,tank,north,q)
+	var locked=not point.is_empty()
+	var msg="等待其他车长部署" if locked else "附近有车辆或障碍，请换一个位置"
+	if locked:
+		starts[p.code]=point
+		g.redeploy(tank,point.position,point.heading)
+		if p.id==1:g.insertion.apply_start(g,point.position,point.target)
+	if p.id==1:
+		spawn_locked=locked
+		status=msg
+	elif p.online:
+		if locked:send(p.id,["lock",true,msg,point.position.x,point.position.z,point.target])
+		else:send(p.id,["lock",false,msg])
+
+func _go():
+	state="battle"
+	spawn_locked=false
+	g._enter_play()
+	g.message("好友联机    /    N 查看车组    /    队长按 5 选点，3 推进，7 自主",4.)
+	if hosting:
+		for p in players:
+			if p.id!=1 and p.online and _loaded.has(p.id):
 				match_room.attach(p)
 				send(p.id,["go"])
+			elif p.id!=1:
+				g.ops._dispatch(match_room.units[p.code],starts[p.code].target,false)
 		match_room.push(true)
 
 func _host_packet(id:int,d:Array):
@@ -374,19 +450,40 @@ func _host_packet(id:int,d:Array):
 	if not p:return
 	match d[0]:
 		"link":
-			if d.size()==2 and d[1]==1 and state in ["loading","battle"] and not _loaded.has(id):
+			if d.size()==2 and d[1]==1 and state in ["loading","deploying","battle"] and not _loaded.has(id):
 				enhanced[id]=true
 				send(id,["link",1])
 		"leave":
 			_lost(id)
 			_kick_list[id]=Time.get_ticks_msec()+100
-		"pick":
-			if state=="lobby" and d.size()==5 and d[1] is float and d[2] is float and d[3] is bool and d[4] is float:
-				p.revision=int(d[4])
-				_change(p,int(d[1]),int(d[2]),d[3])
+		"squad","seat":
+			if state!="lobby" or not d[-1] is float or d[-1]<=p.revision:return
+			var reason="编队请求无效"
+			p.revision=int(d[-1])
+			if d.size()>=5 and d[-3] is bool and d[-3] and d[-2]!=_formation_id:
+				reason="编队已变更，请核对后重新准备"
+			elif d[0]=="squad" and d.size()==6 and d[1] is float and d[2] is Array and d[3] is bool:
+				reason=Draft.apply(self,p,int(d[1]),d[2],d[3])
+			elif d[0]=="seat" and d.size()==5 and d[1] is float and d[2] is bool:
+				reason=Draft.pick(self,p,int(d[1]),d[2])
+			if reason!="":send(id,["notice",reason])
+			_broadcast_room()
+		"side":
+			if state!="lobby" or p.captain:return
+			if not Draft.recruit(self,p,1-p.team,p.nation,p.profile):
+				send(id,["notice","对方编队没有空闲车位"])
+			_broadcast_room()
+		"deploy":
+			if state=="deploying" and _loaded.has(id) and d.size()==3 and d[1] is float and d[2] is float:
+				_place(p,Vector2(d[1],d[2]))
 		"loaded":
-			if state not in ["loading","battle"] or _loaded.has(id):return
+			if state not in ["loading","deploying","battle"] or _loaded.has(id):return
 			_loaded[id]=true
+			if state=="deploying":
+				send(id,["deploy",starts.has(p.code)])
+				if starts.has(p.code):
+					var point=starts[p.code]
+					send(id,["lock",true,"等待其他车长部署",point.position.x,point.position.z,point.target])
 			if state=="battle":
 				match_room.attach(p)
 				send(id,["go"])
@@ -399,18 +496,32 @@ func _guest_packet(d:Array):
 		"link":
 			if state=="loading" and d.size()==2 and d[1]==1:enhanced[1]=true
 		"bye":_fail(str(d[1]))
+		"swap_reply":
+			if state=="battle" and d.size()==2:g.switcher.notice(str(d[1]))
+		"notice":
+			if d.size()==2:
+				status=str(d[1])
+				if state=="battle":g.event(status)
+		"deploy":
+			if state=="loading":_open_spawns(bool(d[1]))
+		"lock":
+			if state=="deploying":
+				spawn_locked=bool(d[1])
+				status=str(d[2])
+				if spawn_locked and d.size()==6:g.insertion.apply_start(g,g.field.pos(d[3],d[4]),int(d[5]))
 		"room":
-			if d.size()!=4 or not d[3] is Array:return
+			if d.size()!=6 or not d[3] is Array:return
+			_formation_id=int(d[5])
+			budget=clampi(int(d[4]),0,2)
 			arena=int(d[1])
 			duration=int(d[2])
-			var previous=player(my_id)
+			var previous:Variant=player(my_id)
 			players=d[3]
 			for p in players:
-				for k in ["id","team","profile","code"]:p[k]=int(p[k])
+				for k in ["id","team","profile","code","nation","slot","revision"]:p[k]=int(p[k])
+				for i in p.roster.size():p.roster[i]=int(p.roster[i])
 				if p.id==my_id and previous and p.revision<_revision:
-					p.team=previous.team
-					p.profile=previous.profile
-					p.ready=previous.ready
+					for key in ["team","profile","ready","slot","roster","nation"]:p[key]=previous[key]
 			if state=="connecting":
 				state="lobby"
 				status="已加入房间，选好座车后准备"
@@ -419,7 +530,7 @@ func _guest_packet(d:Array):
 			_config=d[1]
 			_load()
 		"go":
-			if state=="loading":_go()
+			if state in ["loading","deploying"]:_go()
 		"event":
 			if state=="battle":match_room.effect(d)
 		"final":
@@ -485,15 +596,28 @@ func poll():
 			send(1,["hello",VERSION,nick,_ticket,g.roster_own[0]])
 			_hello=true
 			_links[1]=now
+	# A stalled guest can receive a whole backlog of superseded poses.
+	# Collapse only adjacent ordered unreliable frames. Preserve control
+	# messages, combat events and the reliable final snapshot in order.
+	var pending=PackedByteArray()
 	for i in mini(peer.get_available_packet_count(),128):
 		var id=peer.get_packet_peer()
+		var fast=not hosting and state=="battle" and id==1 and peer.get_packet_mode()==MultiplayerPeer.TRANSFER_MODE_UNRELIABLE_ORDERED
 		var bytes=peer.get_packet()
+		if fast and bytes.size()>=4 and bytes[0]==0x57:
+			rx+=pending.size()
+			pending=bytes
+			continue
+		if not pending.is_empty():
+			_receive(1,pending)
+			pending=PackedByteArray()
 		_receive(id,bytes)
 		if not peer or state=="result":return
+	if not pending.is_empty():_receive(1,pending)
 	if not hosting:
 		var limit=40000 if state=="loading" else 10000
 		if now-_links.get(1,_started)>limit:
-			_fail("连接超时，请检查地址与网络后重试")
+			_fail("连接超时，核对双方共享权限、Beta 3 版本与房主 UDP 32445 入站")
 			return
 	elif state=="loading":
 		var ready=true
@@ -501,13 +625,24 @@ func poll():
 			if p.online and not _loaded.has(p.id):
 				if now-_started>35000:_drop(p.id)
 				else:ready=false
-		if ready:_go()
+		if ready:_open_spawns()
+	elif state=="deploying":
+		var all_ready=true
+		for p in players:
+			if starts.has(p.code):continue
+			if not p.online or now-_stage_time>=60000:
+				_place(p,Vector2.INF)
+			if not starts.has(p.code):all_ready=false
+		if all_ready:_go()
+		elif now-_stage_time>65000:
+			_fail("战区没有安全部署点，请重新建房")
+			return
 	if now-_last_beat>1000:
 		_last_beat=now
 		if hosting:
 			for id in _links.keys():
 				if _kick_list.has(id):continue
-				if now-_links[id]>(40000 if state=="loading" or (state=="battle" and not _loaded.has(id)) else 8000):
+				if now-_links[id]>(40000 if state=="loading" or (state in ["battle","deploying"] and not _loaded.has(id)) else 8000):
 					_drop(id)
 				elif player(id) and (state!="battle" or not _loaded.has(id)):send(id,["ping"])
 		elif _hello and state!="battle":send(1,["ping"])

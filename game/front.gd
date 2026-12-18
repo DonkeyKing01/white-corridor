@@ -673,5 +673,6 @@ func _draw():
 			battle()
 			if Input.is_key_pressed(KEY_N) and game.net.state=="battle" and not game.show_map and game.hero.alive:
 				game.friends_ui.roster(self,game)
+			if game.skirmish and not game.campaign:game.switcher.draw(self,game)
 
 func battle():pass

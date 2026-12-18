@@ -1,4 +1,4 @@
-# 在本地运行与导出 2.5.0-beta.2
+# 在本地运行与导出 2.5.0-beta.3
 
 ## 从源码运行
 
@@ -38,8 +38,8 @@ Windows 双显卡电脑可使用 Intel 核显启动器。将启动器编译到�
 
 | 文件 | 内容 |
 |---|---|
-| WhiteCorridor-2.5.0-beta.2.zip | Windows 程序、玩家手册、测试记录、授权状态与第三方声明 |
-| WhiteCorridor-2.5.0-beta.2-Source.zip | Godot 工程、资源生成代码、回归测试、文档、第三方声明与仓库配置 |
+| WhiteCorridor-2.5.0-beta.3.zip | Windows 程序、玩家手册、测试记录、授权状态与第三方声明 |
+| WhiteCorridor-2.5.0-beta.3-Source.zip | Godot 工程、资源生成代码、回归测试、文档、第三方声明与仓库配置 |
 | SHA256SUMS.txt | 本地导出程序及两个压缩包的 SHA-256 |
 
 仅制作源码包时执行 `python tools/package.py --source-only`。此模式生成独立的 `SHA256SUMS-source.txt`。打包脚本会按文件清单写入内容，并检查压缩包的 CRC。新增资产类型后请同步更新 `tools/package.py`。
@@ -53,14 +53,14 @@ Windows 双显卡电脑可使用 Intel 核显启动器。将启动器编译到�
 ```powershell
 & $engine --headless --path game --export-release "macOS" "../build/WhiteCorridor-macOS.zip"
 python tools/macos/package_mac.py --rcodesign ./rcodesign.exe
-python tools/macos/verify_bundle.py build/WhiteCorridor-2.5.0-beta.2-macOS-Universal.zip
+python tools/macos/verify_bundle.py build/WhiteCorridor-2.5.0-beta.3-macOS-Universal.zip
 ```
 
-省略 `--rcodesign` 和对应的路径会保留 Godot 的内置签名。打包脚本将应用、文档、第三方声明和启动说明写入 `build/WhiteCorridor-2.5.0-beta.2-macOS-Universal.zip`，同时输出同名 `.zip.sha256` 校验文件。
+省略 `--rcodesign` 和对应的路径会保留 Godot 的内置签名。打包脚本将应用、文档、第三方声明和启动说明写入 `build/WhiteCorridor-2.5.0-beta.3-macOS-Universal.zip`，同时输出同名 `.zip.sha256` 校验文件。
 
 验证脚本检查 ZIP 完整性、执行权限、资源清单、两个 Mach-O 架构和签名哈希。Mac 实机上的首次启动、图形渲染、输入和系统信任检查仍待验证。本次发行采用临时签名，尚未取得 Apple Developer ID 签名和公证。请参阅 [Apple 的应用安全说明](https://support.apple.com/guide/mac-help/mh40616/mac)。
 
-## 2.5.0-beta.2 自由作战计分
+## 2.5.0-beta.3 自由作战计分
 
 在「自由作战 → 胜负规则」切换计分方式。默认「战力积分＋据点控制」按击毁敌车的编队点数加分，误毁友车按友车价格扣分。每方首次夺取每处据点得 25 分，稳控每满 10 秒得 5 分。争夺或敌方单独压点会暂停计时，据点中立或易主后重新计时。首次奖励每方每点每局只发一次。「纯击毁数」仅统计击毁敌车的辆数，误杀和据点均不计分。时间到时总分高者胜，同分平局。阵营战役沿用章节目标。
 
@@ -135,7 +135,7 @@ open "/Applications/White Corridor Beta.app" --args -- --no-frame-log
 - [车辆美术](../tools/vehicle/README.md)使用 Python 的 NumPy、SciPy、embreex。村庄材质脚本另用 Pillow。游戏内建筑和植被也包含由 GDScript 生成的网格。
 - 音频生成脚本在 `tools/audio`，使用 NumPy 和 SciPy。中文字体子集需用 fontTools 与自行准备的 Noto Sans SC 可变字体原文件 `engine/noto.ttf` 重建。修改游戏中文文案后先运行 `python tools/fonts.py`，再运行 `& $engine --headless --path game --script "$PWD/tools/bake_fonts.gd"`。
 
-## 2.5.0-beta.2 回归与车型资源
+## 2.5.0-beta.3 回归与车型资源
 
 在仓库根目录运行下列测试。`migrate21` 使用独立配置检查 2.0 手动编队迁移、东线选车和阵营战役名单。`hud20` 覆盖 22 款车型、自由作战菜单和东线档案。
 
@@ -157,10 +157,20 @@ python -B tools/vehicle/bonus20.py
 
 ## 私网联机回归
 
+Beta 3 使用 WC25.3。房主与第一名客人各带一队，第三和第四位玩家加入队内。默认测试双方各花 1200 点，一方 5 辆，另一方 7 辆。追加 `--full` 测试 12 对 12。每个进程都要确认自己的出生点。测试覆盖下令、交火、阵亡选车、复活、掉线和重新接管。脚本缩短了部分场次的计时，并安排初始射界和一次击毁。
+
+```powershell
+$engine = (Get-Command godot).Source
+foreach ($case in 'duel_rules','friends_ui','duel_spawn','switch3','reconnect25') {
+    & $engine --headless --path game --script "$PWD/tools/tests/$case.gd"
+    if ($LASTEXITCODE) { throw $case }
+}
+```
+
 在根目录使用 Python 3 和 Godot 4.5.1，先关闭其他本机测试房间。测试固定使用回环地址和独立测试存档。每次只运行一组。这些命令分别覆盖两人协作、三人对抗和完整的三分钟四人局。
 
 ```powershell
-python tools/tests/friends25.py --engine (Get-Command godot).Source --count 2 --coop --loss
+python tools/tests/friends25.py --engine (Get-Command godot).Source --count 2 --full --loss
 python tools/tests/friends25.py --engine (Get-Command godot).Source --count 3 --loss
 python tools/tests/friends25.py --engine (Get-Command godot).Source --count 4 --duration 180
 ```
@@ -174,7 +184,7 @@ python tools/tests/friends25.py --engine (Get-Command godot).Source --count 4 --
 ```powershell
 $engine = (Get-Command godot).Source
 & $engine --headless --path game --script "$PWD/tools/tests/reconnect25.gd"
-python tools/tests/wan25.py --engine $engine --out checks/taps --count 2 --coop --pulse --duration 26 --delay 90 --jitter 35 --loss 4
+python tools/tests/wan25.py --engine $engine --out checks/taps --count 2 --pulse --duration 26 --delay 90 --jitter 35 --loss 4
 python tools/tests/wan25.py --engine $engine --out checks/four --duration 32 --delay 75 --jitter 25 --loss 3 --stall
 python tools/tests/wan25.py --engine $engine --out checks/link --duration 38 --delay 110 --jitter 40 --loss 5 --blackout 29:1.5
 python tools/tests/wan25.py --engine $engine --out checks/long --duration 180 --delay 70 --jitter 24 --loss 3 --stall --blackout 65:1 --blackout 128:2 --seed 222

@@ -20,7 +20,7 @@ p.add_argument("--delay", type=float, default=75)
 p.add_argument("--jitter", type=float, default=20)
 p.add_argument("--loss", type=float, default=3)
 p.add_argument("--blackout", action="append", default=[])
-p.add_argument("--coop", action="store_true")
+p.add_argument("--full", action="store_true")
 p.add_argument("--stall", action="store_true")
 p.add_argument("--pulse", action="store_true")
 p.add_argument("--seed", type=int, default=42)
@@ -45,7 +45,7 @@ relaycmd = [sys.executable, "-u", str(here/"wan_relay.py"), "--listen", a.listen
 for window in a.blackout:
     relaycmd += ["--blackout", window]
 runner = [str(a.exe.resolve())] if a.exe else [str(a.engine.resolve()), "--path", str(root/"game")]
-opts = ["measure"] + [x for x in ["coop","pulse"] if getattr(a,x)] + (["jitter"] if a.stall else [])
+opts = ["measure"] + [x for x in ["full","pulse"] if getattr(a,x)] + (["jitter"] if a.stall else [])
 processes = []
 logs = []
 summary = dict(params=vars(a), results=[], metrics=[], failures=[])
@@ -71,7 +71,7 @@ try:
                    "--",str(i),str(a.count),str(a.duration)]+opts
         processes.append(subprocess.Popen(cmd,env=env,stdin=subprocess.DEVNULL,stdout=subprocess.DEVNULL,
                                           stderr=subprocess.DEVNULL,creationflags=flags))
-        time.sleep(3 if i==0 else .35)
+        time.sleep(3 if i==0 else (1.2 if i==1 else .8))
         if processes[-1].poll() is not None:
             raise RuntimeError(log.read_text(encoding="utf-8",errors="replace")[:1200])
     end = time.monotonic()+a.duration+60
@@ -88,7 +88,7 @@ try:
                     summary[key].append(item)
                     print(i,key,item,flush=True)
     summary["wire"]=json.loads((out/"relay.json").read_text(encoding="utf-8"))
-    scores=[r["score"][::-1] if r["role"]%2 and not a.coop else r["score"] for r in summary["results"]]
+    scores=[r["score"][::-1] if r["role"]%2 else r["score"] for r in summary["results"]]
     summary["pass"]=(not summary["failures"] and len(scores)==len(processes)==len(summary["metrics"])
                      and all(s==scores[0] for s in scores) and all(r["errors"]==0 for r in summary["results"])
                      and all(summary["wire"][k]["errors"]==0 for k in ("up","down")))

@@ -8,7 +8,7 @@ using System.Security.Principal;
 using System.Windows.Forms;
 using Microsoft.Win32;
 [assembly:System.Reflection.AssemblyTitle("White Corridor · ECO")]
-[assembly:System.Reflection.AssemblyVersion("2.5.0.2")]
+[assembly:System.Reflection.AssemblyVersion("2.5.0.3")]
 
 static class Stable {
     const string Adapters = @"SYSTEM\CurrentControlSet\Control\Class\{4d36e968-e325-11ce-bfc1-08002be10318}";

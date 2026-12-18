@@ -48,6 +48,7 @@ var _crews := {}
 var _marker := Vector3.ZERO
 var _foes:=[0,0,0,0]
 var _hero_circles:=0
+var team_orders:=[{},{}]
 
 class Crew:
 	var circles:=0
@@ -64,6 +65,7 @@ class Crew:
 
 func setup(game):
 	g=game
+	if "switcher" in g:g.switcher.reset()
 	points_mode=not g.campaign and g.points_mode
 	_random.seed=g.roster_seed
 	ai=preload("res://platoon_ai.gd").new()
@@ -96,13 +98,17 @@ func setup(game):
 		var first:=0 if enemy else 1
 		var wing:=_random.randi_range(0,1)
 		for j in range(first,roster.size()):
-			var slot:=j-first
-			var home:=((slot+wing)%2)+(2 if enemy else 0)
+			# In a duel both commanders deploy separately. Give the first
+			# escort on each side the same starting rank.
+			var slot:=j-1 if g.net.state=="loading" else j-first
+			var home:=posmod(slot+wing,2)+(2 if enemy else 0)
 			var away:=home ^ 2
 			var staging:Vector2=_north if enemy else BASE
 			# One escort starts with the player. Advance groups open each
 			# route while the two rear groups secure their first relay.
-			if slot==0:
+			if slot<0:
+				staging=_north
+			elif slot==0:
 				staging+=Vector2(-12 if wing==0 else 12,9 if enemy else -9)
 			elif slot==1:
 				staging=staging.lerp(SITES[home],.68)
@@ -139,13 +145,37 @@ func cycle():
 	select_site((selected+1)%4)
 
 
+func command_side(p,key:int,site:int,at:Vector2):
+	if not p or not p.captain or key not in [1,2,3,7] or site<0 or site>=4:return
+	if not at.is_finite() or absf(at.x)>480. or absf(at.y)>612.:return
+	var lead=g.net.match_room.units.get(p.code)
+	if not lead or not lead.alive:return
+	team_orders[p.team]={} if key==7 else {"key":key,"leader":lead,"at":SITES[site] if key==3 else at}
+	for u in _crews:
+		if int(u.enemy)!=p.team or u.remote_control:continue
+		if not _crews[u].returning:_crews[u].job=-1
+		_crews[u].orders_at=0.
+	var info={1:"跟随队长",2:"驻守标记",3:"推进至 "+LETTERS[site],7:"自主行动"}[key]
+	for mate in g.net.players:
+		if mate.team==p.team and mate.online:
+			if mate.id==1:g.event("小队命令  /  "+info)
+			else:g.net.send(mate.id,["notice","小队命令  /  "+info])
+
 func issue(key,marker=null):
 	if g.net.state=="battle":
 		if key==5:cycle()
 		elif key==6:
 			if g.net.hosting:support()
 			else:g.net.send(1,["action","supply"])
-		else:g.event("联机时友车自主作战，按 N 查看车组")
+		elif key in [1,2,3,7]:
+			var me=g.net.player(g.net.my_id)
+			if not me or not me.captain:
+				g.event("由队长指挥友军，按 5 切换目标")
+				return
+			var pos=g.hero.position if marker==null else marker
+			if g.net.hosting:command_side(me,key,selected,Vector2(pos.x,pos.z))
+			else:g.net.send(1,["action","order",key,selected,pos.x,pos.z])
+		else:g.event("1 跟随   2 驻守   3 推进   7 自主")
 		return
 	if key==7:
 		_autonomy()
@@ -328,6 +358,7 @@ func _return(u):
 		return
 	respawns.erase(u)
 	g.redeploy(u,p,PI if u.enemy else 0.)
+	if "switcher" in g:g.switcher.on_return(g,u)
 	if u==g.hero:
 		respawn_left=0.
 		_reset_spawn()
@@ -371,7 +402,7 @@ func _choose(u,restock:bool) -> int:
 	var assigned:=Vector4i.ZERO
 	if not restock:
 		for v in _crews:
-			if v==u or not v.alive or v.enemy!=u.enemy:continue
+			if v==u or v.remote_control or not v.alive or v.enemy!=u.enemy:continue
 			var crew:Crew=_crews[v]
 			if crew.job>=0 and crew.job<4:assigned[crew.job]+=1
 	for i in 4:
@@ -412,6 +443,20 @@ func _decide(u,state:Crew):
 		return
 	if u.attack_count-state.first_shot>=LOAD-1 or u.hp<u.max_hp*.40 and not u.engaged:
 		_dispatch(u,_choose(u,true),true)
+		return
+	if g.net.state=="battle" and not team_orders[int(u.enemy)].is_empty() and team_orders[int(u.enemy)].leader!=u:
+		var cmd=team_orders[int(u.enemy)]
+		var goal:Vector2=cmd.at
+		if cmd.key==1 and cmd.leader.alive:goal=Vector2(cmd.leader.position.x,cmd.leader.position.z)
+		var point:Vector3=free_pos(goal+Vector2.from_angle(u.code*2.4)*(9.+float(u.code%4)*2.))
+		var new_order="guard" if cmd.key==2 or u.position.distance_squared_to(point)<144. else "push"
+		if state.job>=0 or u.order!=new_order or u.destination.distance_squared_to(point)>49.:
+			state.job=-1
+			u.order=new_order
+			u.destination=point
+			u.route.clear()
+			u.waypoint=0
+			u.next_move=0.
 		return
 	if u==posted or u.ally and assisted:
 		var command:String="guard" if u==posted else order

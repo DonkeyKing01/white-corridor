@@ -3,8 +3,10 @@ extends RefCounted
 ## the deployment controller to convert pointer positions to world X/Z.
 const Fleet=preload("res://fleet.gd")
 const ROWS=["A 点前沿","B 点前沿","中路集结","后方基地","自选位置"]
+const NORTH_ROWS=["C 点前沿","D 点前沿","中路集结","北侧基地","自选位置"]
 const WIDTH=646.
 const BLUE=Color("#146c9f")
+const RED=Color("#ae4329")
 const INK=Color("#13272f")
 const IVORY=Color("#f7f2dc")
 
@@ -22,7 +24,7 @@ static func draw(ui,game):
 	var here:Vector3=state.position
 	var current:=Vector2(here.x,here.z)
 	var target:Vector2=game.ops.SITES[state.target]
-	ui.panel(0,0,ui.W,ui.H,Color(ui.DEEP,.93))
+	ui.panel(0,0,ui.W,ui.H,Color(ui.DEEP,1. if game.net.state=="deploying" else .93))
 	_draw_chart(ui,game,center,scale1,current,target)
 	_draw_orders(ui,game,corner+Vector2(644,0),current.distance_to(target))
 
@@ -35,17 +37,20 @@ static func _draw_chart(ui,game,center:Vector2,scale1:float,current:Vector2,targ
 	# Match the deployment limits. Sample the coast on the same grid as the
 	# cartography viewport so the ten-metre inland margin stays visible.
 	var rim:=PackedVector2Array()
-	for v in [Vector2(450,65),Vector2(450,570)]:
+	var sign_z:float=-1. if state.north else 1.
+	var zone:=RED if state.north else BLUE
+	for v in [Vector2(state.SIDE,state.FRONT*sign_z),Vector2(state.SIDE,state.REAR*sign_z)]:
 		rim.append(center+v*scale1)
 	if game.arena==5:
-		for z in range(570,64,-5):
-			rim.append(center+Vector2(maxf(-450.,game.field.shore(z)+10.),z)*scale1)
+		for depth in range(int(state.REAR),int(state.FRONT)-1,-5):
+			var z:float=depth*sign_z
+			rim.append(center+Vector2(maxf(-state.SIDE,game.field.shore(z)+state.WATER_MARGIN),z)*scale1)
 	else:
-		rim.append(center+Vector2(-450,570)*scale1)
-		rim.append(center+Vector2(-450,65)*scale1)
-	ui.draw_colored_polygon(rim,Color(BLUE,.36))
+		rim.append(center+Vector2(-state.SIDE,state.REAR*sign_z)*scale1)
+		rim.append(center+Vector2(-state.SIDE,state.FRONT*sign_z)*scale1)
+	ui.draw_colored_polygon(rim,Color(zone,.36))
 	rim.append(rim[0])
-	ui.draw_polyline(rim,BLUE,2.2,true)
+	ui.draw_polyline(rim,zone,2.2,true)
 	var top:=paper.position
 	var north:=top+Vector2(34,42)
 	ui.text_at("N",north.x,north.y-9,20,INK,ui.BOLD,1)
@@ -66,12 +71,12 @@ static func _draw_chart(ui,game,center:Vector2,scale1:float,current:Vector2,targ
 		var p:Vector2=state.pins[i]
 		if not p.is_finite():continue
 		var selected:bool=state.choice==i
-		var focus:bool=state.hot==i
+		var focus:bool=not state.locked(game) and state.hot==i
 		if selected or focus:
 			ui.draw_circle(p,24.,INK)
 			ui.draw_circle(p,22.,ui.GOLD if selected else IVORY)
 		ui.draw_circle(p,18.,INK if selected else IVORY)
-		ui.draw_circle(p,16.,ui.GOLD if selected else ui.MAP_BLUE)
+		ui.draw_circle(p,16.,ui.GOLD if selected else RED if state.north else ui.MAP_BLUE)
 		ui.text_at(str(i+1),p.x,p.y+8.,22,INK if selected else IVORY,ui.BOLD,1)
 	if state.choice==4 and current.is_finite():
 		# A custom point has a distinct silhouette even on a small display.
@@ -123,6 +128,11 @@ static func _draw_sites(ui,game,center:Vector2,scale1:float,pin:Vector2):
 
 static func _draw_orders(ui,game,corner:Vector2,distance:float):
 	var state=game.insertion
+	var online:bool=game.net.state=="deploying"
+	var locked:bool=state.locked(game)
+	var rows:=NORTH_ROWS if state.north else ROWS
+	var side:Color=ui.RUST if state.north else ui.CYAN
+	var first:=2 if state.north else 0
 	var x:=corner.x
 	var y:=corner.y
 	var end:=x+WIDTH
@@ -130,19 +140,23 @@ static func _draw_orders(ui,game,corner:Vector2,distance:float):
 	ui.tracked("SKIRMISH   /   DEPLOYMENT",x+49,y+15,16,2.,ui.GOLD,ui.mono)
 	ui.text_at(game.MAPS[game.arena],end,y+16,20,ui.CYAN,ui.BOLD,2)
 	ui.text_at("选择出发位置",x-3,y+81,48,ui.PAPER,ui.BOLD)
+	if online:
+		var seconds:=clampi(60-floori((Time.get_ticks_msec()-game.net._stage_time)*.001),0,60)
+		ui.text_at("红队   /   北侧" if state.north else "蓝队   /   南侧",end-100,y+76,23,side,ui.BOLD,2)
+		ui.text_at("%02d s"%seconds,end,y+76,23,ui.GOLD if seconds>10 else ui.RUST,ui.mono,2)
 	ui.text_at("座车",x,y+125,19,ui.DULL)
 	ui.text_at(Fleet.SIDES[game.own_side]+"    /    "+Fleet.NAME[game.hero.profile],x+68,y+126,22,ui.PAPER,ui.BOLD)
 	ui.line(x,y+148,end,y+148)
-	ui.text_at("快捷部署",x,y+180,18,ui.CYAN,ui.BOLD)
-	ui.text_at("数字 1–4 或方向键切换",end,y+180,18,ui.DULL,ui.REG,2)
-	var tips=["靠近"+game.ops.NAMES[0],"靠近"+game.ops.NAMES[1],"向两翼机动","从后方跟进"]
+	ui.text_at("快捷部署",x,y+180,18,side,ui.BOLD)
+	ui.text_at("选点已锁定" if locked else "数字 1–4 或方向键切换",end,y+180,18,ui.DULL,ui.REG,2)
+	var tips=["靠近"+game.ops.NAMES[first],"靠近"+game.ops.NAMES[first+1],"向两翼机动","从后方跟进"]
 	for i in 4:
 		var box:=Rect2(x,y+196+i*67,WIDTH,59)
 		state.boxes[i]=box
 		var available:bool=state.pins[i].is_finite()
 		var selected:bool=state.choice==i and available
-		var hot:bool=state.hot==i and available
-		var tone:Color=ui.GOLD if selected else ui.CYAN if available else ui.DULL
+		var hot:bool=not locked and state.hot==i and available
+		var tone:Color=ui.GOLD if selected else side if available else ui.DULL
 		var top:=box.position.y
 		ui.draw_rect(box,Color(tone,.16 if selected or hot else .075))
 		if selected or hot:
@@ -150,21 +164,27 @@ static func _draw_orders(ui,game,corner:Vector2,distance:float):
 			ui.panel(x,top,4.,box.size.y,tone)
 		ui.panel(x+19,top+13,34,33,tone if available else Color(tone,.35))
 		ui.text_at(str(i+1),x+36,top+37,22,ui.INK,ui.mono,1)
-		ui.text_at(ROWS[i],x+78,top+38,22,ui.PAPER if available else ui.DULL,ui.BOLD)
+		ui.text_at(rows[i],x+78,top+38,22,ui.PAPER if available else ui.DULL,ui.BOLD)
 		ui.text_at(tips[i] if available else "暂不可用",x+266,top+37,19,ui.DULL)
 		if selected:ui.text_at("已选",end-24,top+37,19,ui.GOLD,ui.BOLD,2)
 	ui.line(x,y+481,end,y+481)
 	ui.text_at("当前选点",x,y+518,17,ui.DULL)
 	ui.text_at("建议目标",x+217,y+518,17,ui.DULL)
 	ui.text_at("直线距离",end,y+518,17,ui.DULL,ui.REG,2)
-	ui.text_at(ROWS[state.choice],x,y+561,27,ui.GOLD,ui.BOLD)
+	ui.text_at(rows[state.choice] if state.choice>=0 else "待选",x,y+561,27,ui.GOLD,ui.BOLD)
 	ui.text_at(game.ops.LETTERS[state.target]+"   "+game.ops.NAMES[state.target],x+217,y+561,26,ui.PAPER,ui.BOLD)
 	ui.text_at("%d m"%roundi(distance) if is_finite(distance) else "—",end,y+561,29,ui.PAPER,ui.mono,2)
-	ui.panel(x,y+600,16,16,BLUE)
-	ui.text_at("左键点击地图蓝色区域，自选出发位置。",x+31,y+615,19,ui.CYAN)
+	ui.panel(x,y+600,16,16,RED if state.north else BLUE)
+	var hint:="左键点击地图红色区域，自选出发位置。" if state.north else "左键点击地图蓝色区域，自选出发位置。"
+	if locked:hint="位置已确认，所有车组就绪后同时出发。"
+	ui.text_at(hint,x+31,y+615,19,side)
 	var note:String=state.note
+	if locked:note=""
 	var alert:=not note.is_empty()
-	if not alert:note="金色标记为当前选点，虚线指向建议目标。"
+	if not alert:
+		if online and not game.net.status.is_empty():
+			note=game.net.status.replace("60 秒后自动部署","倒计时结束后自动部署")
+		else:note="金色标记为当前选点，虚线指向建议目标。"
 	var fs:=18
 	while fs>14 and ui.REG.get_string_size(note,HORIZONTAL_ALIGNMENT_LEFT,-1,fs).x>WIDTH-31:fs-=1
 	ui.draw_circle(Vector2(x+8,y+645),7.,ui.RUST if alert else ui.GOLD)
@@ -173,6 +193,7 @@ static func _draw_orders(ui,game,corner:Vector2,distance:float):
 	state.confirm=Rect2(x+244,y+684,WIDTH-244,66)
 	ui.draw_rect(state.back,Color(ui.PAPER,.19 if state.hot==6 else .08))
 	ui.draw_rect(state.back,Color(ui.PAPER,.78 if state.hot==6 else .27),false,1.)
-	ui.text_at("Esc    返回编队",state.back.get_center().x,y+725,22,ui.PAPER,ui.BOLD,1)
-	ui.draw_rect(state.confirm,ui.PAPER if state.hot==5 else ui.GOLD)
-	ui.text_at("Enter    确认出发",state.confirm.get_center().x,y+726,24,ui.INK,ui.BOLD,1)
+	ui.text_at("Esc    退出房间" if online else "Esc    返回编队",state.back.get_center().x,y+725,22,ui.PAPER,ui.BOLD,1)
+	ui.draw_rect(state.confirm,Color(ui.GOLD,.13) if locked else ui.PAPER if state.hot==5 else ui.GOLD)
+	var action:="等待其他车组" if locked else "Enter    确认位置" if online else "Enter    确认出发"
+	ui.text_at(action,state.confirm.get_center().x,y+726,24,ui.GOLD if locked else ui.INK,ui.BOLD,1)

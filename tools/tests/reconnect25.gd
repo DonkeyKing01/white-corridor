@@ -4,7 +4,11 @@ extends SceneTree
 const TICKET="0123456789abcdef0123456789abcdef"
 
 class Game extends RefCounted:
+	var switcher=preload("res://switch_tank.gd").new()
 	var mode="play"
+	var cursor=1
+	var unloaded=false
+	func deployment(_story):unloaded=true
 	var roster_own=[5]
 	var ops={"score":[0,0],"draw":false}
 	var final_seen=false
@@ -21,20 +25,21 @@ class Match extends "res://friends_match.gd":
 	func after_step(_dt):pass
 	func _world()->PackedFloat32Array:
 		var a=PackedFloat32Array()
-		a.resize(SIZE-LOCAL)
+		a.resize(HEADER+2*STRIDE)
 		a[1]=1.
 		a[4]=750.
 		a[5]=450.
 		return a
 	func receive_world(bytes:PackedByteArray):
-		var world=bytes.to_float32_array()
+		var world=Wire.decode(bytes,2)
 		n.g.ops.score=[int(world[4]),int(world[5])]
 	func end_stats(d:Array):n.g.final_seen=d.size()==7
 	func init_fixture(room):
 		n=room
+		g=n.g
 		op={"respawns":{}}
 		var pilot=Driver.new()
-		pilot.tank={"cooldown":0.,"danger_left":0.,"suppress":0.,"part_hp":[1.,1.,1.,1.],"recover_left":[0.,0.,0.,0.]}
+		pilot.tank={"code":61,"cooldown":0.,"danger_left":0.,"suppress":0.,"part_hp":[1.,1.,1.,1.],"recover_left":[0.,0.,0.,0.]}
 		seats[61]=pilot
 
 class Host extends "res://friends.gd":
@@ -200,7 +205,7 @@ func test_wire():
 	h.close()
 	guest.state="loading"
 	guest._guest_packet(["final",[],[],[],[],0,0])
-	check(guest.state=="idle" and guest.status==h.MATCH_OVER,"older host ending during load")
+	check(guest.state=="idle" and guest.status==h.MATCH_OVER and guest.g.unloaded and guest.g.mode=="friends" and guest.g.cursor==0,"room cleanup when match ends during load")
 	print("ENet loopback port ",port)
 
 func _initialize():

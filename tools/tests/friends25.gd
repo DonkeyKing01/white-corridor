@@ -3,7 +3,46 @@ extends SceneTree
 class NoisySession extends "res://friends.gd":
 	var planned={}
 	var dropped_packets=0
+	var next_probe:=0
+	var rtts:=[]
+	var link_ms:=[]
+	var snap_gaps:=[]
+	var last_snap:=0
+	var suppress_inputs_until:=0
+	func join_room(ip:String,who:String):
+		super.join_room(ip,who)
+		# The QA-only relay listens on a different port on the same address.
+		if peer and OS.has_environment("WC_TEST_PORT"):
+			peer.close()
+			if peer.create_client(ip,int(OS.get_environment("WC_TEST_PORT")))!=OK:
+				_fail("QA relay unavailable")
+	func _host_packet(id:int,d:Array):
+		if d[0]=="qa_rtt":
+			send(id,d)
+			return
+		super._host_packet(id,d)
+	func _guest_packet(d:Array):
+		if d[0]=="qa_rtt":
+			rtts.append(Time.get_ticks_msec()-int(d[1]))
+			return
+		super._guest_packet(d)
+	func sample(now:int):
+		var before=match_room.last_seq if match_room and not hosting else -1
+		poll()
+		if state!="battle" or hosting:
+			last_snap=0
+			return
+		if match_room.last_seq!=before:
+			if last_snap>0:snap_gaps.append(now-last_snap)
+			last_snap=now
+		if now>=next_probe:
+			if has_method("latency_ms"):link_ms.append(call("latency_ms",1))
+			send(1,["qa_rtt",now])
+			next_probe=now+750
 	func packet(id:int,bytes:PackedByteArray,fast:bool):
+		if fast and Time.get_ticks_msec()<suppress_inputs_until:
+			dropped_packets+=1
+			return
 		if fast and OS.get_cmdline_user_args().has("loss"):
 			planned[id]=planned.get(id,0)+1
 			if planned[id]%10==0:
@@ -19,6 +58,14 @@ class Fixture extends "res://main.gd":
 		net=NoisySession.new()
 		net.prefs=prefix+"room.cfg"
 	func _notification(_what):pass
+	func simulation(dt,gas,steer,brake,trigger,repair,emergency=false):
+		super.simulation(dt,gas,steer,brake,trigger,repair,emergency)
+		if OS.get_cmdline_user_args().has("pulse"):
+			# Override after collisions and before network serialization.
+			hero.position=field.pos(-28.,465.-7.*time)
+			hero.yaw=0.
+			hero.turn=0.
+			hero.speed=7.
 
 var g
 var errors=0
@@ -41,6 +88,48 @@ var jitter=false
 var coop=false
 var blackout=0
 var hits_seen=false
+var measured=false
+var pulse=false
+var taps:=0
+var hold_until:=0
+var ack_samples:=[]
+var motion_error:=[]
+var last_command:=0
+var prev_fired:=0
+var prev_z:=0.
+var current_slot:=-1
+
+# An isolated bench: a constant-speed reference target, 140 ms short taps,
+# and an uplink burst loss covering every other tap. Never used in a match.
+func probe(n,m,now,dt,round_start):
+	var t=now-round_start
+	if role==0:
+		var slot=floori((g.time-.45)/2.)
+		if slot!=current_slot:
+			current_slot=slot
+			for pilot in m.seats.values():pilot.tank.cooldown=0.
+		n.advance(dt,0.,0.,false,false,false,false)
+		return
+	if t>=1200+taps*2000 and 1200+taps*2000<length*1000-800:
+		taps+=1
+		hold_until=now+140
+		last_command=now
+		if taps%2==0:n.suppress_inputs_until=now+170
+	g.aim_el=.18
+	g.aim_yaw=PI*.5
+	n.advance(dt,0.,0.,true,now<hold_until,false,false)
+	if g.fired>prev_fired:
+		ack_samples.append(now-last_command)
+		prev_fired=g.fired
+	var z=m.units[32].position.z
+	if t>1200 and dt>.005 and dt<.05:
+		motion_error.append(snappedf(absf((prev_z-z)/dt-7.),.01))
+	prev_z=z
+
+func percentiles(data:Array)->Array:
+	if data.is_empty():return []
+	data.sort()
+	return [data[ceili(data.size()*.5)-1],data[ceili(data.size()*.95)-1],data[ceili(data.size()*.99)-1],data[-1],data.size()]
 
 func _initialize():
 	var args=OS.get_cmdline_user_args()
@@ -48,6 +137,8 @@ func _initialize():
 	total=int(args[1])
 	length=int(args[2])
 	jitter=args.has("jitter")
+	measured=args.has("measure")
+	pulse=args.has("pulse")
 	coop=args.has("coop")
 	run.call_deferred()
 
@@ -69,7 +160,7 @@ func run():
 	g.friendly_fire=coop
 	g.mode="friends"
 	var n=g.net
-	var room="127.0.0.1"
+	var room=OS.get_environment("WC_TEST_ROOM") if OS.has_environment("WC_TEST_ROOM") else "127.0.0.1"
 	var who="QA_"+str(role)
 	check(not n.private_ip("0.0.0.0") and not n.private_ip("8.8.8.8") and n.private_ip("100.64.9.1"),"bind rules")
 	check(not n.valid_name("Q Q") and n.valid_name("小队") and not n.valid_name(""),"name")
@@ -93,7 +184,8 @@ func run():
 		if now<blackout:continue
 		var dt=minf(.0667,(now-last)/1000.)
 		last=now
-		n.poll()
+		if measured:n.sample(now)
+		else:n.poll()
 		if n.state!=prev:
 			print(role," - ",n.state," ",n.status," ",g.time)
 			prev=n.state
@@ -137,6 +229,9 @@ func run():
 						vehicle.cooldown=.25
 					start=g.hero.position
 					g.aim_yaw=0.
+			if pulse:
+				probe(n,m,now,dt,round_start)
+				continue
 			if role==0:
 				for i in n.players:
 					if i.id==1:continue
@@ -192,13 +287,17 @@ func run():
 			if absf(g.hero.speed)>.5:moved=true
 		if n.state=="result":
 			if ending==0:
-				ending=now+900
+				ending=now+(3000 if measured and role==0 else 900)
 				var m=n.match_room
-				check(fired_once,"fire")
-				check(moved,"movement")
-				check(observed,"smoke")
-				if role==0:check(took_over and recovered and respawned and pause_ok,"host takeover/respawn/rejoin/pause")
-				if role==1:check(recovered and saw_dead and respawned,"guest respawn/rejoin")
+				if pulse:
+					print("PULSE ",JSON.stringify({"taps":taps,"fired":g.fired,"confirm_ms":percentiles(ack_samples),"speed_error":percentiles(motion_error)}))
+					if role>0:check(g.fired==taps,"tap count")
+				else:
+					check(fired_once,"fire")
+					check(moved,"movement")
+					check(observed,"smoke")
+					if role==0:check(took_over and recovered and respawned and pause_ok,"host takeover/respawn/rejoin/pause")
+					if role==1:check(recovered and saw_dead and respawned,"guest respawn/rejoin")
 				check(g.mode in ["win","loss","draw"],"result while paused")
 				check(g.time>=length-.02 and g.ops.remaining<=.01,"final deadline")
 				check(g.hits==g.hit_tally.reduce(func(x,y):return x+y,0),"hit report")
@@ -207,6 +306,7 @@ func run():
 			elif now>ending:
 				check(not n.awaiting_result(),"final delivery")
 				break
+	if measured:print("METRICS ",JSON.stringify({"role":role,"rtt_ms":percentiles(n.rtts),"gap_ms":percentiles(n.snap_gaps),"link_ms":percentiles(n.link_ms),"rejoined":recovered,"wall_ms":Time.get_ticks_msec()-round_start}))
 	check(got_goal,"timeout")
 	n.close()
 	for name in [g.settings_file,g.checkpoint_file,n.prefs]:

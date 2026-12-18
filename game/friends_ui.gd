@@ -291,7 +291,13 @@ func _group(ui,net,x,y,team:int,allied:bool,battle:bool):
 		_text(ui,p.nick,x+97,top+36,223,19,ui.PAPER,names_font if names_font else ui.REG)
 		_text(ui,Fleet.CODE[p.profile],x+337,top+36,156,18,col,ui.BOLD)
 		var status="离线" if not p.online else "在线" if battle else "已准备" if p.ready else "未准备"
-		ui.text_at(status,x+HALF-27,top+36,17,ui.RUST if not p.online else ui.GOLD if p.ready or battle else ui.DULL,ui.REG,2)
+		var tone=ui.RUST if not p.online else ui.GOLD if p.ready or battle else ui.DULL
+		if battle and p.online and not own and (net.hosting or p.id==1):
+			var ms=net.latency_ms(p.id)
+			if ms>=0:
+				status="%d ms"%ms
+				tone=ui.CYAN if ms<120 else ui.GOLD if ms<240 else ui.RUST
+		ui.text_at(status,x+HALF-27,top+36,17,tone,ui.REG,2)
 
 func _lobby(ui,g,x,y):
 	var net=g.net
@@ -366,7 +372,7 @@ func roster(ui,g):
 	var y=ui.C.y-156.
 	ui.panel(x-19,y-84,W+38,456,Color(ui.DEEP,.91))
 	ui.text_at("玩家名册",x,y-31,29,ui.PAPER,ui.BOLD)
-	ui.text_at("车号    /    昵称    /    车型    /    连接状态",x+W,y-32,18,ui.CYAN,ui.REG,2)
+	ui.text_at("车号    /    昵称    /    车型    /    连接状态与往返延迟",x+W,y-32,18,ui.CYAN,ui.REG,2)
 	_group(ui,g.net,x,y,me.team,true,true)
 	_group(ui,g.net,x+HALF+26,y,1-me.team,false,true)
 	ui.text_at("松开 N 返回战斗",ui.C.x,y+349,18,ui.GOLD,ui.BOLD,1)

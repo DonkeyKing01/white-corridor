@@ -1,4 +1,4 @@
-# 在本地运行与导出 2.5.0-beta.1
+# 在本地运行与导出 2.5.0-beta.2
 
 ## 从源码运行
 
@@ -38,8 +38,8 @@ Windows 双显卡电脑可使用 Intel 核显启动器。将启动器编译到�
 
 | 文件 | 内容 |
 |---|---|
-| WhiteCorridor-2.5.0-beta.1.zip | Windows 程序、玩家手册、测试记录、授权状态与第三方声明 |
-| WhiteCorridor-2.5.0-beta.1-Source.zip | Godot 工程、资源生成代码、回归测试、文档、第三方声明与仓库配置 |
+| WhiteCorridor-2.5.0-beta.2.zip | Windows 程序、玩家手册、测试记录、授权状态与第三方声明 |
+| WhiteCorridor-2.5.0-beta.2-Source.zip | Godot 工程、资源生成代码、回归测试、文档、第三方声明与仓库配置 |
 | SHA256SUMS.txt | 本地导出程序及两个压缩包的 SHA-256 |
 
 仅制作源码包时执行 `python tools/package.py --source-only`。此模式生成独立的 `SHA256SUMS-source.txt`。打包脚本会按文件清单写入内容，并检查压缩包的 CRC。新增资产类型后请同步更新 `tools/package.py`。
@@ -53,14 +53,14 @@ Windows 双显卡电脑可使用 Intel 核显启动器。将启动器编译到�
 ```powershell
 & $engine --headless --path game --export-release "macOS" "../build/WhiteCorridor-macOS.zip"
 python tools/macos/package_mac.py --rcodesign ./rcodesign.exe
-python tools/macos/verify_bundle.py build/WhiteCorridor-2.5.0-beta.1-macOS-Universal.zip
+python tools/macos/verify_bundle.py build/WhiteCorridor-2.5.0-beta.2-macOS-Universal.zip
 ```
 
-省略 `--rcodesign` 和对应的路径会保留 Godot 的内置签名。打包脚本将应用、文档、第三方声明和启动说明写入 `build/WhiteCorridor-2.5.0-beta.1-macOS-Universal.zip`，同时输出同名 `.zip.sha256` 校验文件。
+省略 `--rcodesign` 和对应的路径会保留 Godot 的内置签名。打包脚本将应用、文档、第三方声明和启动说明写入 `build/WhiteCorridor-2.5.0-beta.2-macOS-Universal.zip`，同时输出同名 `.zip.sha256` 校验文件。
 
 验证脚本检查 ZIP 完整性、执行权限、资源清单、两个 Mach-O 架构和签名哈希。Mac 实机上的首次启动、图形渲染、输入和系统信任检查仍待验证。本次发行采用临时签名，尚未取得 Apple Developer ID 签名和公证。请参阅 [Apple 的应用安全说明](https://support.apple.com/guide/mac-help/mh40616/mac)。
 
-## 2.5.0-beta.1 自由作战计分
+## 2.5.0-beta.2 自由作战计分
 
 在「自由作战 → 胜负规则」切换计分方式。默认「战力积分＋据点控制」按击毁敌车的编队点数加分，误毁友车按友车价格扣分。每方首次夺取每处据点得 25 分，稳控每满 10 秒得 5 分。争夺或敌方单独压点会暂停计时，据点中立或易主后重新计时。首次奖励每方每点每局只发一次。「纯击毁数」仅统计击毁敌车的辆数，误杀和据点均不计分。时间到时总分高者胜，同分平局。阵营战役沿用章节目标。
 
@@ -135,7 +135,7 @@ open "/Applications/White Corridor Beta.app" --args -- --no-frame-log
 - [车辆美术](../tools/vehicle/README.md)使用 Python 的 NumPy、SciPy、embreex。村庄材质脚本另用 Pillow。游戏内建筑和植被也包含由 GDScript 生成的网格。
 - 音频生成脚本在 `tools/audio`，使用 NumPy 和 SciPy。中文字体子集需用 fontTools 与自行准备的 Noto Sans SC 可变字体原文件 `engine/noto.ttf` 重建。修改游戏中文文案后先运行 `python tools/fonts.py`，再运行 `& $engine --headless --path game --script "$PWD/tools/bake_fonts.gd"`。
 
-## 2.5.0-beta.1 回归与车型资源
+## 2.5.0-beta.2 回归与车型资源
 
 在仓库根目录运行下列测试。`migrate21` 使用独立配置检查 2.0 手动编队迁移、东线选车和阵营战役名单。`hud20` 覆盖 22 款车型、自由作战菜单和东线档案。
 
@@ -166,3 +166,21 @@ python tools/tests/friends25.py --engine (Get-Command godot).Source --count 4 --
 ```
 
 同版本的 Windows 导出包也可使用 `--exe build/WhiteCorridor.exe` 代替 `--engine`。联机只在自由作战按 L 后手动打开。游戏在本地保存昵称、上次加入的房主地址和重连凭据。请将 **friends.cfg** 留在自己的设备上。
+
+### 可控弱网测试
+
+在 Windows 上运行 Python 3.9+。每个 `--out` 目录须为新目录，房主使用回环 UDP 32445，中继使用 UDP 32446。测试只向本机回环端点发包。每位玩家运行一个独立进程，保存独立的测试配置和日志。以下命令从仓库根目录执行。
+
+```powershell
+$engine = (Get-Command godot).Source
+& $engine --headless --path game --script "$PWD/tools/tests/reconnect25.gd"
+python tools/tests/wan25.py --engine $engine --out checks/taps --count 2 --coop --pulse --duration 26 --delay 90 --jitter 35 --loss 4
+python tools/tests/wan25.py --engine $engine --out checks/four --duration 32 --delay 75 --jitter 25 --loss 3 --stall
+python tools/tests/wan25.py --engine $engine --out checks/link --duration 38 --delay 110 --jitter 40 --loss 5 --blackout 29:1.5
+python tools/tests/wan25.py --engine $engine --out checks/long --duration 180 --delay 70 --jitter 24 --loss 3 --stall --blackout 65:1 --blackout 128:2 --seed 222
+```
+
+- `--delay` 是单向延迟，`--jitter` 是单向均匀随机抖动的半幅，单位均为毫秒。`--loss` 是每个方向独立的丢包百分比。每个 `--blackout 开始秒数:持续秒数` 从中继启动时算起，按真实时间双向断流。开房、加载与游戏计时彼此独立。
+- `--pulse` 设定匀速移动的参照车和可控装填时间。客机间隔两秒点射，每次按住 140 毫秒，偶数次点射额外中断 170 毫秒实时上行输入。比较 `PULSE` 行里发射总数和匀速目标画面速度的绝对误差，单位为米/秒。`--stall` 在四人测试中暂停 2 号客机处理约 530 毫秒。
+- 可以用 `--exe build/WhiteCorridor.exe` 代替 `--engine $engine`。跨系统测试使用 WSL2 镜像网络、Ubuntu 24.04、原生 Linux Godot 4.5.1 与同版导出包的游戏资源。把 Linux 可执行文件与 PCK 放在 WSL 文件系统，追加 `--wsl-engine /path/to/godot --wsl-pack /path/to/game.pck --linux-roles 1 3`。角色 0 为房主。互换时指定 `--linux-roles 0 2`。先确认两侧能通过 IPv4 回环地址互发 UDP。
+- `summary.json` 记录各端结果和最后一次中继采样。客机 `gap_ms` 记录两次可见更新的间隔，`link_ms` 是 ENet 估算的往返时间，`rtt_ms` 是每 750 毫秒发送的可靠测试消息往返耗时，会受到重传及排队影响。数组顺序为 P50、P95、P99、最大值、样本数。主动重连期间的离线时间单独处理。角色 1、3 在对抗测试中从红方视角显示比分，验证时统一转换到蓝方视角。

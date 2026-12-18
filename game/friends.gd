@@ -3,6 +3,8 @@ extends RefCounted
 const PORT=32445
 const VERSION="WC25.1"
 const MAX_PLAYERS=4
+const RECLAIM_SILENCE_MS=1800
+const MATCH_OVER="本局已结束，请等待房主重新建房"
 const FLEET=preload("res://fleet.gd")
 const MatchRoom=preload("res://friends_match.gd")
 var g
@@ -27,6 +29,7 @@ var _last_beat:=0
 var _hello:=false
 var _revision:=0
 var _loaded:={}
+var enhanced:={}
 var _config:={}
 var _saved:={}
 var _kick_list:={}
@@ -142,12 +145,14 @@ func _connected(id:int):
 	_links[id]=Time.get_ticks_msec()
 
 func _lost(id:int):
+	var attached=state=="battle" and _loaded.has(id)
 	_links.erase(id)
 	_kick_list.erase(id)
 	_loaded.erase(id)
+	enhanced.erase(id)
 	_closing.erase(id)
 	var p=player(id)
-	if not p:return
+	if not p or not p.online:return
 	if state=="result":
 		p.online=false
 		return
@@ -156,7 +161,7 @@ func _lost(id:int):
 		_keys.erase(p.nick.to_lower())
 	else:
 		p.online=false
-		if match_room:match_room.release(p)
+		if attached and match_room:match_room.release(p)
 	_broadcast_room()
 
 func close():
@@ -183,6 +188,7 @@ func close():
 	_keys.clear()
 	_kick_list.clear()
 	_loaded.clear()
+	enhanced.clear()
 	_closing.clear()
 	_grace=0
 	_config.clear()
@@ -203,14 +209,27 @@ func _fail(why:String):
 func send(id:int,data:Array,fast:=false):
 	if peer==null or peer.get_connection_status()!=MultiplayerPeer.CONNECTION_CONNECTED:return
 	var bytes=JSON.stringify(data).to_utf8_buffer()
-	packet(id,bytes,fast)
+	if data[0]=="event" and enhanced.has(id):
+		# Effects stay ordered with respect to other effects. A lost effect
+		# must not hold up a room update, end score or rejoin.
+		_transmit(id,bytes,false,1)
+	else:packet(id,bytes,fast)
 
 func packet(id:int,bytes:PackedByteArray,fast:bool):
+	_transmit(id,bytes,fast,0)
+
+func _transmit(id:int,bytes:PackedByteArray,fast:bool,channel:int):
 	if hosting and not _links.has(id):return
 	peer.set_target_peer(id)
-	peer.transfer_channel=0
+	peer.transfer_channel=channel
 	peer.transfer_mode=MultiplayerPeer.TRANSFER_MODE_UNRELIABLE_ORDERED if fast else MultiplayerPeer.TRANSFER_MODE_RELIABLE
 	if peer.put_packet(bytes)==OK:tx+=bytes.size()
+
+func latency_ms(id:int)->int:
+	if not peer or not _links.has(id):return -1
+	var link=peer.get_peer(id)
+	if not link or link.get_state()!=ENetPacketPeer.STATE_CONNECTED:return -1
+	return int(link.get_statistic(ENetPacketPeer.PEER_ROUND_TRIP_TIME))
 
 func _broadcast_room():
 	for p in players:
@@ -231,7 +250,16 @@ func _accept(id:int,d:Array):
 	var key=d[2].to_lower()
 	for p in players:
 		if p.nick.to_lower()!=key:continue
-		if state=="battle" and not p.online and _keys.get(key)==d[3]:
+		if state in ["loading","battle"] and _keys.get(key)==d[3]:
+			# A crashed client may never send leave. Only replace a silent driver
+			# with the same ticket. A slow map load can legitimately stop polling.
+			if p.online:
+				var now=Time.get_ticks_msec()
+				var quiet_ms=now-_links.get(p.id,now)
+				if state!="battle" or not _loaded.has(p.id) or quiet_ms<RECLAIM_SILENCE_MS:
+					_deny(id,"原车组仍在线或正在载入，请稍后重试")
+					return
+				_drop(p.id)
 			p.id=id
 			p.revision=0
 			p.online=true
@@ -317,7 +345,11 @@ func _load():
 	g.mode="friends"
 	g.cursor=0
 	g.aim_camera(.1)
-	if not hosting:send(1,["loaded"])
+	if not hosting:
+		# Beta 1 ignores this optional offer. Keep the original wire format
+		# unless the other peer explicitly opts in before the loading barrier.
+		send(1,["link",1])
+		send(1,["loaded"])
 
 func draft():
 	g.roster_own.assign(_config.teams[0])
@@ -341,6 +373,10 @@ func _host_packet(id:int,d:Array):
 	var p=player(id)
 	if not p:return
 	match d[0]:
+		"link":
+			if d.size()==2 and d[1]==1 and state in ["loading","battle"] and not _loaded.has(id):
+				enhanced[id]=true
+				send(id,["link",1])
 		"leave":
 			_lost(id)
 			_kick_list[id]=Time.get_ticks_msec()+100
@@ -360,6 +396,8 @@ func _host_packet(id:int,d:Array):
 
 func _guest_packet(d:Array):
 	match d[0]:
+		"link":
+			if state=="loading" and d.size()==2 and d[1]==1:enhanced[1]=true
 		"bye":_fail(str(d[1]))
 		"room":
 			if d.size()!=4 or not d[3] is Array:return
@@ -385,6 +423,10 @@ func _guest_packet(d:Array):
 		"event":
 			if state=="battle":match_room.effect(d)
 		"final":
+			if state=="loading":
+				# Older hosts can finish while this client is still reloading.
+				_fail(MATCH_OVER)
+				return
 			if state=="battle":
 				if g.mode=="pause":g.mode="play"
 				match_room.end_stats(d)
@@ -429,6 +471,8 @@ func poll():
 			var id=peer.get_packet_peer()
 			var b=peer.get_packet()
 			if hosting and b==ready_ack():_closing.erase(id)
+			elif hosting and _links.has(id) and not player(id) and not _kick_list.has(id):
+				_deny(id,MATCH_OVER)
 		return
 	peer.poll()
 	var now=Time.get_ticks_msec()
@@ -465,8 +509,8 @@ func poll():
 				if _kick_list.has(id):continue
 				if now-_links[id]>(40000 if state=="loading" or (state=="battle" and not _loaded.has(id)) else 8000):
 					_drop(id)
-				elif player(id):send(id,["ping"])
-		elif _hello:send(1,["ping"])
+				elif player(id) and (state!="battle" or not _loaded.has(id)):send(id,["ping"])
+		elif _hello and state!="battle":send(1,["ping"])
 	if hosting:
 		for id in _kick_list.keys():
 			if now>=_kick_list[id]:_drop(id)
@@ -481,7 +525,13 @@ func advance(dt:float,gas:float,steer:float,brake:bool,trigger:bool,repair:bool,
 		match_room.after_step(dt)
 		if g.mode in ["win","draw","loss"]:
 			for p in players:
-				if p.id!=1 and p.online:_closing[p.id]=true
+				if p.id==1 or not p.online:continue
+				_closing[p.id]=true
+				if not _loaded.has(p.id):
+					# load, go, the last full world and final share a reliable
+					# channel. A late returner can finish without taking over AI.
+					_loaded[p.id]=true
+					send(p.id,["go"])
 			_grace=Time.get_ticks_msec()+2700
 			match_room.finish()
 			peer.host.flush()

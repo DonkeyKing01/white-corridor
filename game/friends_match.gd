@@ -8,6 +8,8 @@ const STRIDE=12
 const HEADER=34
 const LOCAL=27
 const SIZE=HEADER+8*STRIDE+LOCAL
+const TAP_COPIES=10
+const TAP_MAX_AGE=13 # host ticks at 20 Hz, including the last snapshot's return trip
 var n
 var g
 var op
@@ -19,7 +21,13 @@ var sequence:=0
 var last_seq:=-1
 var interval:=0.
 var pending_fire:=false
+var trigger_down:=false
+var tap_sequence:=-100
+var tap_world:=-1
+var tap_aim:=Vector3.ZERO
 var since_snap:=0.
+var last_snap_ms:=-1
+var pose_clock:=0.
 var last_world:=PackedFloat32Array()
 var seen:={}
 var spot_time:=0.
@@ -32,6 +40,9 @@ class Driver:
 	var tank
 	var order:=PackedFloat32Array()
 	var seq:=-1
+	var tap_seen:=-1
+	var tap_pending:=false
+	var tap_aim:=Vector3.ZERO
 	var last:=0
 	var ammo:=30
 	var supply:=2
@@ -69,6 +80,7 @@ class Driver:
 		if support>0.:drops+=1
 		support=0.
 		order.clear()
+		tap_pending=false
 		reload_time=tank.Fleet.CYCLE[tank.profile]
 
 func setup(session):
@@ -118,6 +130,8 @@ func attach(p):
 	u.remote_control=true
 	pilot.order.clear()
 	pilot.seq=-1
+	pilot.tap_seen=-1
+	pilot.tap_pending=false
 	pilot.last=Time.get_ticks_msec()
 	remotes[u]=pilot
 	u.distance=u.position.distance_to(g.hero.position)
@@ -144,7 +158,8 @@ func release(p):
 	g.message(p.nick+" 掉线，友车由电脑接管" if not u.enemy else p.nick+" 掉线，对手由电脑接管")
 
 func receive_input(p,bytes:PackedByteArray):
-	if bytes.size()!=36 or bytes[1]!=0x43 or not seats.has(p.code):return
+	var extra=bytes.size()==56 and n.enhanced.has(p.id)
+	if (bytes.size()!=36 and not extra) or bytes[1]!=0x43 or not seats.has(p.code):return
 	var pilot=seats[p.code]
 	var data=bytes.to_float32_array()
 	for v in data:
@@ -156,6 +171,20 @@ func receive_input(p,bytes:PackedByteArray):
 	pilot.last=Time.get_ticks_msec()
 	pilot.order=data
 	pilot.aiming=aim
+	# A brief press can be followed by a release in the very same poll.
+	# Preserve the edge for one physics step, even if its first copies were lost.
+	if extra:
+		var edge=int(data[9])
+		var age=sequence-int(data[10])
+		if edge>pilot.tap_seen and edge<=pilot.seq and edge>pilot.seq-TAP_COPIES:
+			pilot.tap_seen=edge
+			var target=Vector3(data[11],data[12],data[13])
+			if age>=0 and age<=TAP_MAX_AGE and pilot.tank.alive and target.distance_squared_to(pilot.tank.position)<=500.*500.:
+				pilot.tap_pending=true
+				pilot.tap_aim=target
+	elif int(data[4])&2 and pilot.tank.alive:
+		pilot.tap_pending=true
+		pilot.tap_aim=aim
 	count_in+=1
 
 func _held(pilot,flag:int)->bool:
@@ -206,7 +235,9 @@ func drive(u,dt):
 	u.distance=u.position.distance_to(g.hero.position)
 	u.spotted=maxf(0.,u.spotted-dt)
 	u.tick(dt,throttle,steer,not active or _held(pilot,1),g)
-	if active:u.aim(pilot.aiming,dt)
+	var tapped=active and pilot.tap_pending
+	pilot.tap_pending=false
+	if active:u.aim(pilot.tap_aim if tapped else pilot.aiming,dt)
 	pilot.smoke_cd=maxf(0.,pilot.smoke_cd-dt)
 	pilot.hit=maxf(0.,pilot.hit-dt)
 	if pilot.support>0.:
@@ -221,7 +252,7 @@ func drive(u,dt):
 			pilot.reload_time/=u.cycle_scale()
 			u.ready_gear()
 	else:pilot.fixing=0.
-	if _held(pilot,2) and u.cooldown<=0. and u.wear[0]<3 and pilot.ammo>0 and u.suppress<=0. and pilot.fixing<=0. and not u.outside_arc:
+	if (tapped or _held(pilot,2)) and u.cooldown<=0. and u.wear[0]<3 and pilot.ammo>0 and u.suppress<=0. and pilot.fixing<=0. and not u.outside_arc:
 		var a=u.aim_spread()
 		var dir=(-u.model.gun.global_basis.z+Vector3(randfn(0,a),randfn(0,a),randfn(0,a))).normalized()
 		pilot.ammo-=1
@@ -318,6 +349,12 @@ func push(reliable:bool):
 		var bytes=a.to_byte_array()
 		bytes[0]=0x57
 		bytes[1]=0x43
+		if not reliable and n.enhanced.has(p.id):
+			# Independent lossless frames. No dependency on a previous delta.
+			var packed=bytes.compress(FileAccess.COMPRESSION_FASTLZ)
+			if not packed.is_empty() and packed.size()+2<bytes.size():
+				bytes=PackedByteArray([0x57,0x5a])
+				bytes.append_array(packed)
 		n.packet(p.id,bytes,not reliable)
 		count_out+=1
 		max_packet=maxi(bytes.size(),max_packet)
@@ -337,6 +374,8 @@ func end_stats(d:Array):
 	g.alarms_saved=int(d[6])
 
 func receive_world(bytes:PackedByteArray):
+	if bytes.size()>=4 and bytes.size()<SIZE*4 and bytes[1]==0x5a and n.enhanced.has(1):
+		bytes=bytes.slice(2).decompress(SIZE*4,FileAccess.COMPRESSION_FASTLZ)
 	if bytes.size()!=SIZE*4 or bytes[1]!=0x43:return
 	var a=bytes.to_float32_array()
 	for v in a:
@@ -344,7 +383,13 @@ func receive_world(bytes:PackedByteArray):
 	if a[1]<=last_seq:return
 	var initial=last_seq<0
 	last_seq=int(a[1])
-	max_gap=maxf(max_gap,since_snap)
+	var now=Time.get_ticks_msec()
+	if last_snap_ms>=0:max_gap=maxf(max_gap,(now-last_snap_ms)*.001)
+	last_snap_ms=now
+	# A filtered presentation clock keeps a late/early datagram from changing
+	# the rendered speed of every tank. Reset on prolonged gaps and rejoins.
+	if initial or absf(pose_clock-a[2])>.32:pose_clock=a[2]
+	else:pose_clock+=clampf((a[2]-pose_clock)*.075,-.004,.004)
 	count_in+=1
 	since_snap=0.
 	last_world=a
@@ -381,6 +426,9 @@ func receive_world(bytes:PackedByteArray):
 			u.model.gun.rotation=Vector3(a[j+6],a[j+7],0.)
 			if not alive and u.alive:u.die()
 			if u==g.hero and new_life:
+				tap_sequence=-100
+				trigger_down=false
+				pending_fire=false
 				u.model.visible=true
 				g.zoom=0
 				g.scanning=false
@@ -429,11 +477,12 @@ func receive_world(bytes:PackedByteArray):
 func _pose(dt):
 	if last_world.is_empty():return
 	var a=last_world
+	pose_clock+=dt
+	var lead=clampf(pose_clock-a[2]+.035,0.,.175)
 	var j=HEADER
 	for u in g.units:
 		if u.alive:
 			var blend=1.-exp(-dt*(31. if u==g.hero else 19.))
-			var lead=minf(.115,since_snap+.04)
 			var pos=Vector3(a[j],u.position.y,a[j+1])+Vector3.FORWARD.rotated(Vector3.UP,a[j+2])*u.speed*lead
 			u.position=u.position.lerp(pos,blend)
 			u.yaw=lerp_angle(u.yaw,a[j+2]+u.turn*lead,blend)
@@ -452,8 +501,11 @@ func _pose(dt):
 
 func present(dt,gas,steer,brake,trigger,repair,save):
 	interval+=dt
-	since_snap+=dt
-	pending_fire=pending_fire or (trigger and not g.scanning and g.hero.alive)
+	since_snap=(Time.get_ticks_msec()-last_snap_ms)*.001 if last_snap_ms>=0 else since_snap+dt
+	var firing=trigger and not g.scanning and g.hero.alive
+	var pressed=firing and not trigger_down
+	trigger_down=firing
+	pending_fire=pending_fire or firing
 	g.kick_timer+=dt
 	g.hit_timer+=dt
 	g.hero.blink=maxf(0.,g.hero.blink-dt)
@@ -469,16 +521,24 @@ func present(dt,gas,steer,brake,trigger,repair,save):
 		g.camera.look_at(g.hero.position+Vector3.UP*1.2)
 		g.camera.fov=51.
 	if since_snap>1.:g.message("同步中，等待房主信号",1.)
-	if interval>=1./INPUT_HZ:
-		interval=fmod(interval,1./INPUT_HZ)
+	if pressed or interval>=1./INPUT_HZ:
+		interval=0. if pressed else fmod(interval,1./INPUT_HZ)
 		sequence+=1
 		var flags=int(brake)+int(pending_fire)*2+int(repair)*4+int(save)*8
 		var target=g.held_aim if g.scanning else g.reticle
 		if not g.hero.alive:target=g.hero.position
-		var packet=PackedFloat32Array([0.,sequence,gas,steer,flags,target.x,target.y,target.z,op.spawn_choice]).to_byte_array()
+		var controls=PackedFloat32Array([0.,sequence,gas,steer,flags,target.x,target.y,target.z,op.spawn_choice])
+		if pressed and n.enhanced.has(1) and last_seq>=0:
+			tap_sequence=sequence
+			tap_world=last_seq
+			tap_aim=target
+		if sequence-tap_sequence<TAP_COPIES:
+			controls.append_array(PackedFloat32Array([tap_sequence,tap_world,tap_aim.x,tap_aim.y,tap_aim.z]))
+		var packet=controls.to_byte_array()
 		packet[0]=0x57
 		packet[1]=0x43
 		n.packet(1,packet,true)
+		if pressed:n.peer.host.flush()
 		count_out+=1
 		pending_fire=false
 
@@ -506,6 +566,12 @@ func effect(d:Array):
 				g.flight.pressure=maxf(g.flight.pressure,.51*impulse)
 		"impact":
 			var shooter=units[int(d[3])]
+			# A delayed burst can deliver fired and impact together.
+			for i in g.missiles.size():
+				if g.missiles[i].owner==shooter:
+					g.flight.store_tracer(g.missiles[i].node)
+					g.missiles.remove_at(i)
+					break
 			var pos=_v(d[4])
 			var normal=_v(d[5])
 			var vel=_v(d[6])

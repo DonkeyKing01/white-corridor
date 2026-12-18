@@ -13,10 +13,10 @@
 
 <table align="center">
   <tr>
-    <td><a href="https://github.com/DonkeyKing01/white-corridor/releases/tag/v2.5.0-beta.2"><b>2.5.0 Beta 2</b></a></td>
-    <td>Multiplayer · 2–4 players · 好友联机</td>
-    <td><a href="https://github.com/DonkeyKing01/white-corridor/releases/download/v2.5.0-beta.2/WhiteCorridor-2.5.0-beta.2.zip">Windows x64</a></td>
-    <td><a href="https://github.com/DonkeyKing01/white-corridor/releases/download/v2.5.0-beta.2/WhiteCorridor-2.5.0-beta.2-macOS-Universal.zip">macOS Universal</a></td>
+    <td><a href="https://github.com/DonkeyKing01/white-corridor/releases/tag/v2.5.0-beta.3"><b>2.5.0 Beta 3</b></a></td>
+    <td>Private PvP · 2–4 players · 好友联机</td>
+    <td><a href="https://github.com/DonkeyKing01/white-corridor/releases/download/v2.5.0-beta.3/WhiteCorridor-2.5.0-beta.3.zip">Windows x64</a></td>
+    <td><a href="https://github.com/DonkeyKing01/white-corridor/releases/download/v2.5.0-beta.3/WhiteCorridor-2.5.0-beta.3-macOS-Universal.zip">macOS Universal</a></td>
   </tr>
   <tr>
     <td><a href="https://github.com/DonkeyKing01/white-corridor/releases/tag/v2.3.0"><b>2.3.0 Stable</b></a></td>
@@ -41,15 +41,16 @@
 ---
 
 <a name="multiplayer"></a>
-## 2.5.0 Beta 2 · Play with friends
+## 2.5.0 Beta 3 · Private PvP
 
-The host and guests should all download **[2.5.0-beta.2](https://github.com/DonkeyKing01/white-corridor/releases/tag/v2.5.0-beta.2)**. Beta 1 and Beta 2 can join each other using protocol `WC25.1`. Use Beta 2 on both ends for compressed snapshots and more reliable short fire inputs. Hold **N** to see round-trip time. Stable 2.3.0 is single-player only. The beta saves progress separately.
+Everyone needs **[2.5.0-beta.3](https://github.com/DonkeyKing01/white-corridor/releases/tag/v2.5.0-beta.3)**. The new `WC25.3` protocol requires players on Beta 1 or 2 to upgrade together. Beta saves are separate.
 
-1. Connect to the same trusted LAN or Tailscale network. Open **自由作战** (Skirmish) and press **L** for **好友联机** (Multiplayer).
-2. The host selects a reachable LAN or Tailscale IPv4 address, creates a room and shares the address privately.
-3. Guests enter distinct nicknames, paste the address and join. Pick the same team for co-op or split up for PvP. AI fills each side to four tanks. Once all guests are ready, the host starts the match.
+1. Open **自由作战** (Skirmish), choose the map, time and budget, then press **L**. The host picks a LAN or Tailscale IPv4 address and shares it with guests. Use a distinct nickname on each device.
+2. The host and first guest captain opposing teams. Each picks a nation, a personal tank and a roster with a cap of **600, 900 or 1,200 points per side**. Players three and four can switch teams and claim open seats. AI drives the remaining vehicles. Once all guests are ready, each player picks a starting position in friendly territory.
+3. Press **5** to cycle objectives. Captains use **1 / 2 / 3 / 7** to call AI escorts, hold ground, advance or resume independent action. While waiting to respawn or parked at a safe friendly objective, press **B**, use the arrow keys and confirm with **Enter** to change tanks. This also works in solo Skirmish.
+4. Hold **N** for the roster and latency. AI takes over a disconnected vehicle. Rejoin with the same nickname and address. To alternate hosts across separate tailnets, [share both computers with each other](https://tailscale.com/docs/features/sharing) and check inbound UDP 32445 on the host.
 
-[Room and reconnect guide (中文)](https://github.com/DonkeyKing01/white-corridor/blob/v2.5.0-beta.2/docs/说明与史料.md) · [Network tests (中文)](https://github.com/DonkeyKing01/white-corridor/blob/v2.5.0-beta.2/docs/优化与实测.md) · [Beta source](https://github.com/DonkeyKing01/white-corridor/tree/beta)
+[Room and reconnect guide (中文)](https://github.com/DonkeyKing01/white-corridor/blob/v2.5.0-beta.3/docs/说明与史料.md) · [Network tests (中文)](https://github.com/DonkeyKing01/white-corridor/blob/v2.5.0-beta.3/docs/优化与实测.md) · [Beta source](https://github.com/DonkeyKing01/white-corridor/tree/beta)
 
 <a name="play"></a>
 ## 2.3.0 Stable · Single-player quick start

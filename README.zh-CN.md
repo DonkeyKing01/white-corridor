@@ -10,10 +10,10 @@
 </p>
 
 <p align="center">
-  <a href="docs/BUILD.zh-CN.md"><img alt="2.5.0 Beta 1" src="https://img.shields.io/badge/Beta-2.5.0--beta.1-d19736"></a>
+  <a href="https://github.com/DonkeyKing01/white-corridor/releases/tag/v2.5.0-beta.1"><img alt="2.5.0 Beta 1" src="https://img.shields.io/badge/Beta-2.5.0--beta.1-d19736"></a>
   <a href="https://godotengine.org/download/archive/4.5.1-stable/"><img alt="Godot 4.5.1" src="https://img.shields.io/badge/Godot-4.5.1-478CBF?logo=godotengine&logoColor=white"></a>
-  <a href="#build"><img alt="Windows x64" src="https://img.shields.io/badge/Windows-x64-1667AB"></a>
-  <a href="#build"><img alt="macOS Universal 2" src="https://img.shields.io/badge/macOS-Universal%202-333333"></a>
+  <a href="https://github.com/DonkeyKing01/white-corridor/releases/download/v2.5.0-beta.1/WhiteCorridor-2.5.0-beta.1.zip"><img alt="Windows x64" src="https://img.shields.io/badge/Windows-x64-1667AB"></a>
+  <a href="https://github.com/DonkeyKing01/white-corridor/releases/download/v2.5.0-beta.1/WhiteCorridor-2.5.0-beta.1-macOS-Universal.zip"><img alt="macOS Universal 2" src="https://img.shields.io/badge/macOS-Universal%202-333333"></a>
   <a href="#modes"><img alt="2–4 players" src="https://img.shields.io/badge/Co--op-2%E2%80%934-527450"></a>
   <a href="docs/说明与史料.md"><img alt="Simplified Chinese interface" src="https://img.shields.io/badge/Interface-zh--CN-525962"></a>
 </p>
@@ -33,7 +33,11 @@
 ---
 
 <a name="play"></a>
-## 2.5.0 Beta 1 · 仅本地测试
+## 2.5.0 Beta 1 · 好友联机预览版
+
+[下载 Windows x64 版](https://github.com/DonkeyKing01/white-corridor/releases/download/v2.5.0-beta.1/WhiteCorridor-2.5.0-beta.1.zip) · [下载 macOS 通用版](https://github.com/DonkeyKing01/white-corridor/releases/download/v2.5.0-beta.1/WhiteCorridor-2.5.0-beta.1-macOS-Universal.zip) · [更新说明与校验文件](https://github.com/DonkeyKing01/white-corridor/releases/tag/v2.5.0-beta.1)
+
+所有玩家请使用同一版。Beta 使用独立存档。Windows 同机多进程联机已验证，跨设备联机和 Mac 实机运行仍待测试。
 
 选择 **自由作战 → 好友联机**，或按 **L**。房主先在编队页选好战区、时长和规则。所有人使用同版游戏并连接可信局域网或 Tailscale，房主选择可达 IPv4 地址建房，好友用地址加入。每队四辆，AI 补齐空位，按 **N** 查看车组。请保留本机配置以便断线后接回原车。详见[联机及战役说明](docs/说明与史料.md)。
 
@@ -43,11 +47,11 @@
 
 ## 快速开始
 
-**[Windows x64](docs/BUILD.zh-CN.md)**　完整解压 ZIP，双击 `WhiteCorridor.exe`，由 Godot 默认选择显卡。首次加载场景和着色器可能需要几秒钟。
+**[Windows x64](https://github.com/DonkeyKing01/white-corridor/releases/download/v2.5.0-beta.1/WhiteCorridor-2.5.0-beta.1.zip)**　完整解压 ZIP，双击 `WhiteCorridor.exe`，由 Godot 默认选择显卡。首次加载场景和着色器可能需要几秒钟。
 
 **Windows 核显模式**　双显卡笔记本配有 Intel UHD、HD Graphics 或 Iris 核显及 64 位 Vulkan 驱动时，以普通用户身份双击同目录的 `WhiteCorridor-Stable.exe`。主菜单右下角会显示 **ECO**，默认以 1280 × 720 窗口、流畅画质、45 FPS 上限运行。两个入口共用存档，显示设置分开保存。
 
-**[macOS 通用版](docs/BUILD.zh-CN.md)**　适用于 Apple 芯片和 Intel Mac。解压后将 `White Corridor Beta.app` 拖入「应用程序」。部分键盘需按 Fn + F1 查看操作手册。
+**[macOS 通用版](https://github.com/DonkeyKing01/white-corridor/releases/download/v2.5.0-beta.1/WhiteCorridor-2.5.0-beta.1-macOS-Universal.zip)**　适用于 Apple 芯片和 Intel Mac。解压后将 `White Corridor Beta.app` 拖入「应用程序」。部分键盘需按 Fn + F1 查看操作手册。
 
 Mac 版使用临时签名，尚未取得 Apple Developer ID 签名和公证。[macOS 可能拦截首次启动](https://support.apple.com/guide/mac-help/mh40616/mac)。Mac 实机运行待验证。
 

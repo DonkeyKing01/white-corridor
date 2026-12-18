@@ -7,33 +7,52 @@
 <p align="center">
   <a href="README.md"><img alt="English" src="https://img.shields.io/badge/English-1f6feb?style=flat-square"></a>
   <a href="README.zh-CN.md"><img alt="简体中文" src="https://img.shields.io/badge/%E7%AE%80%E4%BD%93%E4%B8%AD%E6%96%87-dbeafe?style=flat-square"></a>
-</p>
-
-<p align="center">
-  <a href="https://github.com/DonkeyKing01/white-corridor/releases/tag/v2.3.0"><img alt="Version 2.3.0" src="https://img.shields.io/badge/Version-2.3.0-d19736"></a>
   <a href="https://godotengine.org/download/archive/4.5.1-stable/"><img alt="Godot 4.5.1" src="https://img.shields.io/badge/Godot-4.5.1-478CBF?logo=godotengine&logoColor=white"></a>
-  <a href="https://github.com/DonkeyKing01/white-corridor/releases/download/v2.3.0/WhiteCorridor-2.3.0.zip"><img alt="Windows x64" src="https://img.shields.io/badge/Windows-x64-1667AB"></a>
-  <a href="https://github.com/DonkeyKing01/white-corridor/releases/download/v2.3.0/WhiteCorridor-2.3.0-macOS-Universal.zip"><img alt="macOS Universal 2" src="https://img.shields.io/badge/macOS-Universal%202-333333"></a>
-  <a href="#modes"><img alt="Single-player PvE" src="https://img.shields.io/badge/PvE-Single%20player-527450"></a>
   <a href="docs/说明与史料.md"><img alt="Simplified Chinese interface" src="https://img.shields.io/badge/Interface-zh--CN-525962"></a>
 </p>
 
+<table align="center">
+  <tr>
+    <td><a href="https://github.com/DonkeyKing01/white-corridor/releases/tag/v2.5.0-beta.1"><b>2.5.0 Beta 1</b></a></td>
+    <td>Multiplayer · 2–4 players · 好友联机</td>
+    <td><a href="https://github.com/DonkeyKing01/white-corridor/releases/download/v2.5.0-beta.1/WhiteCorridor-2.5.0-beta.1.zip">Windows x64</a></td>
+    <td><a href="https://github.com/DonkeyKing01/white-corridor/releases/download/v2.5.0-beta.1/WhiteCorridor-2.5.0-beta.1-macOS-Universal.zip">macOS Universal</a></td>
+  </tr>
+  <tr>
+    <td><a href="https://github.com/DonkeyKing01/white-corridor/releases/tag/v2.3.0"><b>2.3.0 Stable</b></a></td>
+    <td>Single-player PvE</td>
+    <td><a href="https://github.com/DonkeyKing01/white-corridor/releases/download/v2.3.0/WhiteCorridor-2.3.0.zip">Windows x64</a></td>
+    <td><a href="https://github.com/DonkeyKing01/white-corridor/releases/download/v2.3.0/WhiteCorridor-2.3.0-macOS-Universal.zip">macOS Universal</a></td>
+  </tr>
+</table>
+
 <p align="center">
   <b>Seven factions · 16 campaign chapters · 22 vehicles · Seven maps</b><br>
-  <a href="#play">Play</a> · <a href="#scoring">New in 2.3.0</a> · <a href="#deployment">Starting positions</a> · <a href="#performance">Performance</a> · <a href="#skirmish">Skirmish</a> · <a href="#footage">Watch gameplay</a> · <a href="#maps">Explore the maps</a> · <a href="#build">Build from source</a> · <a href="docs/说明与史料.md">Field manual (中文)</a>
+  <a href="#multiplayer">Play with friends</a> · <a href="#play">Play</a> · <a href="#scoring">New in 2.3.0</a> · <a href="#deployment">Starting positions</a> · <a href="#performance">Performance</a> · <a href="#skirmish">Skirmish</a> · <a href="#footage">Watch gameplay</a> · <a href="#maps">Explore the maps</a> · <a href="#build">Build from source</a> · <a href="docs/说明与史料.md">Field manual (中文)</a>
 </p>
 
 <a href="#footage"><img src="docs/media/hero.jpg" width="880" alt="White Corridor 1.9 • No. 32 crossing a snowy road at dusk"></a><br>
 <sub>White Corridor 1.9 · Winter convoy</sub>
 
-*A single-player WWII tank game for Windows and macOS. Play offline with a mouse and keyboard. The in-game interface is in Simplified Chinese.*
+*WWII tank combat for Windows and macOS. Both builds support offline play. The beta adds private rooms. Simplified Chinese interface, mouse and keyboard controls.*
 
 </div>
 
 ---
 
+<a name="multiplayer"></a>
+## 2.5.0 Beta 1 · Play with friends
+
+The host and guests should all download **[2.5.0-beta.1](https://github.com/DonkeyKing01/white-corridor/releases/tag/v2.5.0-beta.1)**. Joining requires a matching network protocol (`WC25.1`). Stable 2.3.0 is single-player only. The beta saves progress separately.
+
+1. Connect to the same trusted LAN or Tailscale network. Open **自由作战** (Skirmish) and press **L** for **好友联机** (Multiplayer).
+2. The host selects a reachable LAN or Tailscale IPv4 address, creates a room and shares the address privately.
+3. Guests enter distinct nicknames, paste the address and join. Pick the same team for co-op or split up for PvP. AI fills each side to four tanks. Once all guests are ready, the host starts the match.
+
+[Room and reconnect guide (中文)](https://github.com/DonkeyKing01/white-corridor/blob/v2.5.0-beta.1/docs/说明与史料.md) · [Beta source](https://github.com/DonkeyKing01/white-corridor/tree/beta)
+
 <a name="play"></a>
-## Quick start
+## 2.3.0 Stable · Single-player quick start
 
 **[Windows x64](https://github.com/DonkeyKing01/white-corridor/releases/download/v2.3.0/WhiteCorridor-2.3.0.zip)** · Extract the entire ZIP and run `WhiteCorridor.exe` for Godot’s default GPU selection. The first scene can take a few seconds to load.
 
@@ -167,7 +186,7 @@ Veteran mode keeps your vehicle’s status visible. For detailed hit reports cho
 </p>
 
 <a name="modes"></a>
-## Three ways to play
+## 2.3.0 Stable · Three ways to play
 
 | Menu | What you do | What decides the outcome |
 |---|---|---|

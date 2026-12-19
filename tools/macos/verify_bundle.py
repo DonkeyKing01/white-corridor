@@ -1,4 +1,4 @@
-"""Read-only static White Corridor 2.3.0 checks. Does not evaluate Apple trust or launch the game."""
+"""Read-only static White Corridor 2.6.0 checks. Does not evaluate Apple trust or launch the game."""
 import hashlib
 import plistlib
 import stat
@@ -29,7 +29,14 @@ def pck(data):
         names.add(name)
         need(hashlib.md5(view[base + start:base + start + size]).digest() == expected, "PCK MD5: " + name)
     required = {"project.binary", "fonts/FieldBold.res", "fonts/FieldBook.res",
-                "vehicle/patina.res", "audio/theme.wav.import"}
+                "vehicle/patina.res", "audio/theme.wav.import",
+                "catalog.gdc", "hangar.gdc", "convoy.gdc", "scouting.gdc", "condition.gdc",
+                "unit.gdc", "instruments.gdc", "hud/medical.svg.import", "hud/repair.svg.import",
+                "hud/fire.svg.import", "bespoke.gdc", "atelier.gdc", "vehicle/patina.gdshader",
+                "crew.gdc", "structures.gdc", "collapse.gdc", "audio/crew/breach.wav.import", "audio/crew/ram.wav.import", "crew_lines.gdc", "audio/crew/go.wav.import", "audio/crew/left.wav.import",
+                "audio/machine/ap.wav.import", "audio/machine/he.wav.import"}
+    need(sum(n.startswith("audio/crew/") and n.endswith(".wav.import") for n in names) == 63, "Incomplete crew")
+    need(sum(n.startswith("audio/machine/") and n.endswith(".wav.import") for n in names) == 16, "Incomplete foley")
     required.update(a + "/terrain.scn" for a in "valley eastern pass timber desert pacific bocage".split())
     need(required <= names, f"Missing assets: {required - names}")
     need({"main.gd", "main.gdc"} & names and any(n.endswith("main.scn") or n == "main.tscn" for n in names),
@@ -125,10 +132,13 @@ def verify(path):
         raw_info = z.read(info)
         meta = plistlib.loads(raw_info)
         need(meta["CFBundlePackageType"] == "APPL" and meta["CFBundleIdentifier"], "Invalid Info.plist")
-        need(meta["CFBundleShortVersionString"] == "2.3.0", "Check bundle version")
+        need(meta["CFBundleShortVersionString"] == meta["CFBundleVersion"] == "2.6.0", "Check bundle version")
+        need(meta["CFBundleIdentifier"] == "local.whitecorridor.tailpreview", "Wrong preview ID")
+        need(meta.get("NSLocalNetworkUsageDescription"), "Missing network usage description")
+        need(meta["CFBundleExecutable"] == "White Corridor Preview", "Executable name mismatch")
         exe = prefix + "MacOS/" + meta["CFBundleExecutable"]
         mode = z.getinfo(exe).external_attr >> 16
-        need(mode & stat.S_IXUSR and mode & stat.S_IRUSR, f"Bad executable mode: {mode:o}")
+        need(z.getinfo(exe).create_system == 3 and stat.S_ISREG(mode) and mode & stat.S_IXUSR and mode & stat.S_IRUSR, f"Bad executable mode: {mode:o}")
         print(f"ZIP CRC OK, {len(names)} entries, {exe} mode {mode:o}")
         print(meta["CFBundleIdentifier"], meta["CFBundleShortVersionString"], "minimum",
               meta.get("LSMinimumSystemVersionByArchitecture", meta.get("LSMinimumSystemVersion")))

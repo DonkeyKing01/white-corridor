@@ -114,7 +114,7 @@ static func draw(ui,g):
 			if count>0:ui.panel(x,top,684,72,Color(tint,.085))
 			ui.line(x+20,top,x+664,top,ui.hair)
 			ui.text_at(F.CODE[id],x+22,top+31,22,ui.PAPER if count>0 else ui.DULL,ui.BOLD)
-			ui.text_at("%d 点     %d HP     %d km/h     单发 %d"%[F.COST[id],F.HP[id],F.SPEED[id],roundi(F.BASE_DAMAGE*F.HIT[id])],x+22,top+57,16,ui.DULL)
+			ui.text_at("%d 点     %d HP     %.1f km/h     单发 %d"%[F.COST[id],F.HP[id],F.drive_config(id).top,roundi(F.BASE_DAMAGE*F.HIT[id])],x+22,top+57,16,ui.DULL)
 			if side==0:button(ui,g,x+350,top+13,126,46,"我的座车" if seat else "设为座车",ui.GOLD,seat,17)
 			button(ui,g,x+498,top+12,48,48,"−",tint,false,25)
 			ui.text_at(str(count),x+581,top+44,23,tint if count else ui.DULL,ui.BOLD,1)

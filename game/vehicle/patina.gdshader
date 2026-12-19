@@ -5,6 +5,8 @@ uniform sampler2D patina : repeat_enable, filter_linear_mipmap;
 uniform bool winter_coat;
 uniform int region=0;
 uniform int style;
+uniform int section=0;
+uniform vec2 insignia;
 uniform int paint_id = 0;
 uniform float base_tone = .402;
 uniform bool field_wash;
@@ -14,6 +16,10 @@ uniform vec2 unit_digits;
 uniform vec2 travel;
 uniform vec2 lean;
 uniform vec3 offset;
+// Scope overlay is mixed into the opaque, depth-tested material. This keeps
+// the original grain and silhouettes and cannot draw through other objects.
+uniform vec4 scope_scores = vec4(0.0);
+uniform vec3 scope_local = vec3(0.0);
 uniform int scar_count = 0;
 uniform vec4 scar_centers[4]; // local point and inverse radius
 uniform vec4 scar_axes[4]; // local outward axis and visual grade
@@ -69,6 +75,17 @@ vec4 grunge(vec3 p, vec3 n) {
     return texture(patina,p.zy)*n.x + texture(patina,p.xz)*n.y + texture(patina,p.xy)*n.z;
 }
 
+float painted_digit(vec2 q,int k) {
+    const int digits[10] = int[10](63,6,91,79,102,109,125,7,127,111);
+    float d=2.0;
+    for(int i=0;i<7;i++){
+        vec2 anchor=vec2(i==1||i==2?.29:(i==4||i==5?-.29:0.),
+                         i==0?.5:(i==3?-.5:(i==6?0.:(i==1||i==5?.25:-.25))));
+        vec2 size0=(i==0||i==3||i==6)?vec2(.29,.001):vec2(.001,.23);
+        if((digits[k] & (1<<i))!=0)d=min(d,length(max(vec2(0.),abs(q-anchor)-size0)));
+    }
+    return 1.-smoothstep(.045,.075,d);
+}
 void fragment() {
     // Size of a screen pixel on this surface. A change in FOV restores texture
     // detail at the same time the engine restores the finer mesh.
@@ -98,7 +115,7 @@ void fragment() {
 
     // Pigments follow local surface grain, retaining the baked occlusion and
     // allowing all presets to share the normal wear and wreck passes below.
-    if (paint_id > 0 || style >= 9) {
+    if (paint_id > 0 || (style >= 9 && style < 22)) {
         float value = dot(COLOR.rgb, vec3(.3,.58,.12)) / base_tone;
         float islands = .65*broad.r + .32*broad.g + .03*fine.g;
         float field = smoothstep(.444, .488, islands);
@@ -176,6 +193,28 @@ void fragment() {
         vec3 wash = style == 2 ? vec3(1.43,1.72,2.41) : vec3(1.18,1.25,1.36);
         paint *= mix(vec3(1.0),wash,whitewash*enamel*(1.0-.68*distant));
     }
+    if(style>=22) {
+        if(paint_id==0 && (style==36 || style==35 || style==50 || style==52)){
+            vec2 coord=metal_position.zy+metal_position.x*vec2(.52,-.23);
+            float cloud=sin(coord.x*4.2-coord.y*5.7+sin(3.*coord.y))+1.25*sin(5.*coord.y+1.9*coord.x);
+            cloud+=3.5*(broad.b-.5)+1.25*(fine.b-.5);
+            paint*=mix(vec3(1.14,1.08,1.),vec3(.52,.70,.53),enamel*smoothstep(.12,.42,cloud));
+            paint*=mix(vec3(1.),vec3(.71,.49,.47),enamel*smoothstep(.61,1.05,-cloud));
+        }
+        if(section==1 && abs(n.x)>.44 && abs(panel_position.x)>.61*insignia.y && (style!=43 || n.x*panel_position.x>.45)) {
+            vec2 st=vec2(-panel_position.z*sign(panel_position.x),panel_position.y-insignia.x*.54);
+            if (style==36) st.x-=.48*sign(panel_position.x);
+            if (style==43) st.x+=.13*sign(panel_position.x);
+            st/=clamp(.34*insignia.x,.23,.39);
+            float stencil=max(painted_digit(st+vec2(.42,0.),int(unit_digits.x)),painted_digit(st-vec2(.42,0.),int(unit_digits.y)));
+            paint = mix(paint,vec3(.92,.906,.793),stencil*(.87-.24*noise)*enamel);
+        }
+        if(section==0) {
+            float ao=smoothstep(.40,1.20,length(panel_position.xz)*.70);
+            paint*=mix(.73,1.,ao);
+            paint*=1.-.26*smoothstep(.30,.94,metal_position.y)*(1.-smoothstep(.98,1.38,metal_position.y));
+        }
+    }
     paint *= .595 + .43*broad.g + .19*fine.g + .25*micro.g;
     paint = mix(paint, vec3(.446,.396,.324), chips * (.9*enamel+lettering));
     paint = mix(paint, vec3(.32,.214,.147), corrosion * (enamel+.6*bare));
@@ -189,6 +228,14 @@ void fragment() {
         float grime=clamp((1.-smoothstep(.35,1.64,p.y))*(.05+.59*dust)+.21*frost,0.,.62);
         paint=mix(paint,soil*(.58+.69*fine.g),grime);
         frost=0.;
+    }
+    if (style==29 || style==36 || style==43) {
+        frost *= (style==43 && section==1 && (abs(panel_position.x)<.94 || n.x*panel_position.x<-.56))?.095:.67;
+        // Darker running gear recesses, keep a sliver of polished edge.
+        if (section==0 && abs(panel_position.x)>1.1 && panel_position.y<1.1) {
+            float cavity=1.-smoothstep(1.17,style==36?1.81:1.61,abs(panel_position.x));
+            paint *= 1.-.33*cavity;
+        }
     }
     paint = mix(paint, vec3(.836,.87,.885)*(.74+micro.g*.41),frost*.87);
     float ash = smoothstep(.05,.75,broad.r*.51+fine.r*.27+dust*.22);
@@ -254,7 +301,26 @@ void fragment() {
         EMISSION = vec3(.52,.021,.004);
         ROUGHNESS = .19;
     }
+    if (scope_scores.w > 0.0 && !charred && section < 2) {
+        // Screen-space derivatives recover the actual triangle, independent
+        // of smoothing and paint. Use this part's own axes, including yaw.
+        vec3 lx = dFdx(panel_position);
+        vec3 ly = dFdy(panel_position);
+        vec3 rel = panel_position - scope_local;
+        vec3 face = normalize(cross(lx,ly));
+        if(dot(face,rel)>0.0) face = -face;
+        vec2 planar = abs(face.xz);
+        bool diagonal = abs(planar.x-planar.y) < 0.00001;
+        bool flank = diagonal ? abs(rel.x)>abs(rel.z)+0.00001*max(abs(rel.x),abs(rel.z)) : planar.x>planar.y;
+        float base = (flank || max(planar.x, planar.y)<0.00001) ? scope_scores.y : (face.z<0.0 ? scope_scores.x : scope_scores.z);
+        mat3 frame = mat3(MODEL_MATRIX);
+        vec3 surface_n = normalize(cross(frame*lx, frame*ly));
+        float tilt = acos(clamp(abs(dot(normalize(frame*rel),surface_n)),0.0,1.0)) / (PI*.5);
+        float chance = clamp(round(base*(1.0-scope_scores.w*tilt*tilt)),2.0,98.0)*.01;
+        float opacity = .82 * pow(smoothstep(.10,.93,1.0-chance),1.38);
+        float value = dot(ALBEDO,vec3(.3,.59,.11));
+        vec3 red = vec3(.27+value*.79, .0025, .006);
+        ALBEDO = mix(ALBEDO,red,opacity);
+        EMISSION += vec3(.33,.001,.0025)*opacity;
+    }
 }
-
-
-

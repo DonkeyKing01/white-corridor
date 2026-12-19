@@ -2,6 +2,7 @@ extends Node
 ## Original WAVs synthesized by tools/audio/score.py and ambience19.py.
 
 const MIX_BUS := &"CorridorMix"
+var crew=preload("res://crew.gd").new()
 const LOOP_IDS := ["theme", "wind", "idle", "motor", "links", "pulse"]
 const CLIMATE_BEDS := {4: "desert19", 5: "jungle19", 6: "bocage19"}
 const GAIN := {
@@ -132,6 +133,7 @@ func setup() -> void:
 			p.play()
 	for _n in VOICES:
 		_voices.append(_new_voice())
+	crew.setup(self)
 
 
 func _mix(id: String, amp: float, pitch: float, smoothing: float) -> void:
@@ -169,20 +171,21 @@ func update(dt: float, speed_ratio: float, menu: bool, danger: float) -> void:
 	_engine = lerpf(_engine, speed, 1.0 - exp(-dt * 4.1))
 	_duck = move_toward(_duck, 0.0, dt * 1.15)
 	_cue_left = maxf(0.0, _cue_left - dt)
-	var underlay := (1.0 - 0.67 * _duck) * (0.4 if _cue_left > 0.0 else 1.0)
-	var run := 0.0 if menu or _ending != null else underlay
+	var underlay:float=(1.0 - 0.67 * _duck) * (0.4 if _cue_left > 0.0 else 1.0)*(1.-.56*crew.talk_mix)
+	var run := 0.0 if menu or _ending != null or crew.frozen or (is_instance_valid(crew.seat) and not crew.seat.alive) else underlay
 	var fade := 1.0 - exp(-dt * 4.0)
 	var fast := 1.0 - exp(-dt * 10.0)
 	var motion := smoothstep(0.0, 0.32, _engine)
 	_mix("theme", 0.29 * underlay if menu else 0.0, 1.0, 1.0 - exp(-dt * 1.65))
 	_mix("wind", 0.075 * underlay, 1.0, fade)
-	_mix("idle", run * (0.087 - motion * 0.063), 0.97 + _engine * 0.64, fast)
-	_mix("motor", run * motion * (0.074 + _engine * 0.056), 0.81 + _engine * 0.83, fast)
+	_mix("idle", run * (0.087 - motion * 0.063), (.97 + _engine * .54)*crew.motor_pitch, fast)
+	_mix("motor", run * motion * (0.074 + _engine * 0.056), (.79 + _engine * .41 + crew.rev * .46)*crew.motor_pitch, fast)
 	_mix("links", run * sqrt(_engine) * 0.124, 0.45 + _engine * 1.09, fast)
 	_mix("pulse", run * threat * 0.146, 0.88 + threat * 0.27, fade)
 
 
 func clear_pending() -> void:
+	crew.reset()
 	_pending.clear()
 	_dry_left = 0.
 	_duck = 0.0
@@ -241,23 +244,26 @@ func _priority(cue: Arrival) -> float:
 	return GAIN[cue.id] + cue.gain_db
 
 
-func cannon(profile: int, distance_m: float, side: float, own: bool) -> void:
+func cannon(profile: int, distance_m: float, side: float, own: bool, kind:int=0) -> void:
+	var mass_pitch=clampf(pow(38./preload("res://fleet.gd").MASS[profile],.087),.89,1.14)
+	if own:crew.shot(profile,kind)
 	profile=preload("res://fleet.gd").SOUND[profile]
 	if own:
 		# Alternation is per vehicle. This RNG never affects battle outcomes.
 		var bit := 1 << profile
 		var take := "_b" if _alternate & bit else ""
 		_alternate ^= bit
-		play("close_%d%s" % [profile, take], _rng.randf_range(-.48, .48), 1., 0., true)
+		play("close_%d%s" % [profile, take], _rng.randf_range(-.48, .48), mass_pitch*(.975 if kind==1 else 1.), 0., true)
 		return
 	var key := "near_" if distance_m < 88.0 else "away_"
 	key += "deep" if profile in DEEP else "mid"
-	spatial(key, distance_m, side, TIMBRE[profile])
+	spatial(key, distance_m, side, TIMBRE[profile]*mass_pitch)
 
 
 func contact(grade: int, distance_m: float, side: float, own: bool) -> void:
 	if own:
 		play("inside_%d" % grade, 0., 1., side * .48, true)
+		crew.struck(grade,side)
 	else:
 		spatial("strike_%d" % grade, distance_m, side, 1. - minf(.16, distance_m * .00066))
 

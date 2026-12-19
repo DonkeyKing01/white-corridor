@@ -1,6 +1,7 @@
 extends Node3D
 
 var blocks:Array[AABB]=[]
+var structures=preload("res://structures.gd").new()
 var houses=[]
 var tree_points=[]
 var rng=RandomNumberGenerator.new()
@@ -187,6 +188,7 @@ func architecture():
 			add_child(obj)
 			obj.position=pos(x,z)-Vector3.UP*.085
 			obj.rotation.y=-row[3]*PI*.5+rng.randf_range(-.08,.08)
+			structures.register(blocks.back(),["house","barn","church","ruin"][kind],obj)
 		if kind==3:ashes.append(pos(x,z)+Vector3.UP*1.45)
 
 func tree(x,z,faraway=false,forced=-1):

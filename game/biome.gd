@@ -391,6 +391,9 @@ func compile():
 		var inst=MultiMeshInstance3D.new()
 		inst.multimesh=mm
 		for i in mm.instance_count:mm.set_instance_transform(i,batches[k][i])
+		if k.x>=11 and k.x not in [15,23,26,34,37,38]:
+			field.structures.bind_batch(mm,batches[k])
+			inst.layers|=1<<19
 		if k.x in [2,5,9]:
 			inst.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		if k.x in [5,8]:

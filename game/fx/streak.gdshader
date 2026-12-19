@@ -3,6 +3,7 @@ render_mode unshaded, blend_add, skip_vertex_transform, cull_disabled, depth_dra
 
 // World-space displacement during the last short exposure, ending at the head.
 instance uniform vec3 trail_delta = vec3(0.);
+instance uniform float burst_tint = 0.;
 uniform int tracer_mode = 0;
 varying vec2 coord;
 varying float streak;
@@ -43,5 +44,6 @@ void fragment() {
 	float taper = smoothstep(0.,.74,coord.x) * (1.-smoothstep(0.,1.,t));
 	float line = exp(-pow(abs(coord.y)/width,2.)) * taper;
 	ALBEDO = vec3(2.35,1.61,.73) * tip + vec3(1.55,.53,.11) * (halo + .68*line);
+	ALBEDO = mix(ALBEDO, vec3(2.63,.64,.15)*tip + vec3(1.95,.27,.038)*(halo+.94*line), burst_tint);
 	ALPHA = gain;
 }

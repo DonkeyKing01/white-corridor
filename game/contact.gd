@@ -4,7 +4,7 @@ extends RefCounted
 const Fleet=preload("res://fleet.gd")
 const LABEL=["车体","炮塔","行走机构"]
 const OUTCOME=["跳弹","未贯穿","部分贯穿","贯穿"]
-# All profiles share this abstract game bonus, independently of mesh scale.
+# Faces are local to the contact node, not the camera or chassis.
 enum Face { FRONT, LEFT, RIGHT, REAR, FLAT }
 const FACE_LABEL=["正面","左侧","右侧","背面","顶底面"]
 const SHIELD=[1.38,1.,1.,.70,1.]
@@ -12,6 +12,8 @@ const LOSS=[.82,1.,1.,1.22,1.]
 var body:Array[Plane]=[]
 var top:Array[Plane]=[]
 var tread:Array[Plane]=[]
+var fine=[]
+var width_scale=1.
 var top_center:Vector3
 var body_center:=Vector3(0,.985,0)
 
@@ -32,6 +34,15 @@ static func _shell(planes:Array[Plane],w:float,h:float,d:float,cut:float,bevel:f
 			_add(planes,Vector3(side,0,sign_z),d+w-cut)
 
 func _init(id:int):
+	if id>=Fleet.GUEST:
+		var art=preload("res://atelier.gd")
+		var pieces=art.build(id)
+		width_scale=art.SHAPES[id-Fleet.GUEST][2]
+		for i in 2:
+			var tree=TriangleMesh.new()
+			tree.create_from_faces(pieces[i].get_faces())
+			fine.append(tree)
+		return
 	_shell(tread,.268,.506,2.98,.15,.38)
 	# The special silhouettes use independently scaled running gear and upper bodies.
 	if id==Fleet.KV2:
@@ -81,7 +92,30 @@ static func _sweep(planes:Array[Plane],a:Vector3,v:Vector3,limit:float):
 	if normal==Vector3.ZERO:normal=-v.normalized()
 	return [enter,normal]
 
+# Use the very same authored hull and upper geometry as the garage, with
+# one cached triangle index per model part. The local axes turn with the turret.
+# The separate animated barrel is decorative, not an extra armour pool.
+func _mesh_cast(model,a:Vector3,b:Vector3):
+	var end=b
+	var hit=null
+	for i in 2:
+		var node=model._parts[i]
+		var inv:Transform3D=node.global_transform.affine_inverse()
+		var q=fine[i].intersect_segment(inv*a,inv*end)
+		if q.is_empty():continue
+		var n:Vector3=q.normal
+		var step=inv.basis*(b-a)
+		if n.dot(step)>0.:n=-n
+		var region=i
+		if i==0 and absf(q.position.x)>width_scale*1.08 and q.position.y<1.07:
+			region=2
+		end=node.global_transform*q.position
+		var normal=(inv.basis.transposed()*n).normalized()
+		hit=[end,normal,region,surface_side(n,step)]
+	return hit
+
 func cast(model,a:Vector3,b:Vector3):
+	if not fine.is_empty():return _mesh_cast(model,a,b)
 	var hull:Transform3D=model.get_node("RunningGear").global_transform
 	var inv:=hull.affine_inverse()
 	var from:=inv*a

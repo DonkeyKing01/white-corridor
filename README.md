@@ -10,16 +10,16 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/DonkeyKing01/white-corridor/releases/tag/v2.5.0-beta.3"><img alt="2.5.0 Beta 3" src="https://img.shields.io/badge/Beta-2.5.0--beta.3-d19736"></a>
+  <a href="https://github.com/DonkeyKing01/white-corridor/releases/tag/v2.6.0-preview.1"><img alt="2.6.0 Preview 1" src="https://img.shields.io/badge/Preview-2.6.0--preview.1-d19736"></a>
   <a href="https://godotengine.org/download/archive/4.5.1-stable/"><img alt="Godot 4.5.1" src="https://img.shields.io/badge/Godot-4.5.1-478CBF?logo=godotengine&logoColor=white"></a>
-  <a href="https://github.com/DonkeyKing01/white-corridor/releases/download/v2.5.0-beta.3/WhiteCorridor-2.5.0-beta.3.zip"><img alt="Windows x64" src="https://img.shields.io/badge/Windows-x64-1667AB"></a>
-  <a href="https://github.com/DonkeyKing01/white-corridor/releases/download/v2.5.0-beta.3/WhiteCorridor-2.5.0-beta.3-macOS-Universal.zip"><img alt="macOS Universal 2" src="https://img.shields.io/badge/macOS-Universal%202-333333"></a>
+  <a href="https://github.com/DonkeyKing01/white-corridor/releases/download/v2.6.0-preview.1/WhiteCorridor-2.6.0-preview.1.zip"><img alt="Windows x64" src="https://img.shields.io/badge/Windows-x64-1667AB"></a>
+  <a href="https://github.com/DonkeyKing01/white-corridor/releases/download/v2.6.0-preview.1/WhiteCorridor-2.6.0-preview.1-macOS-Universal.zip"><img alt="macOS Universal 2" src="https://img.shields.io/badge/macOS-Universal%202-333333"></a>
   <a href="#modes"><img alt="2–4 players" src="https://img.shields.io/badge/PvP-2%E2%80%934-527450"></a>
   <a href="docs/说明与史料.md"><img alt="Simplified Chinese interface" src="https://img.shields.io/badge/Interface-zh--CN-525962"></a>
 </p>
 
 <p align="center">
-  <b>Seven factions · 16 campaign chapters · 22 vehicles · Seven maps</b><br>
+  <b>Nine factions · 16 campaign chapters · 57 vehicle profiles · Seven maps</b><br>
   <a href="#play">Play</a> · <a href="#scoring">Scoring</a> · <a href="#deployment">Starting positions</a> · <a href="#performance">Performance</a> · <a href="#skirmish">Skirmish</a> · <a href="#footage">Watch gameplay</a> · <a href="#maps">Explore the maps</a> · <a href="#build">Build from source</a> · <a href="docs/说明与史料.md">Field manual (中文)</a>
 </p>
 
@@ -33,30 +33,32 @@
 ---
 
 <a name="play"></a>
-## 2.5.0 Beta 3 · Multiplayer preview
+## 2.6.0 Preview 1 · Multiplayer preview
 
-[Download for Windows x64](https://github.com/DonkeyKing01/white-corridor/releases/download/v2.5.0-beta.3/WhiteCorridor-2.5.0-beta.3.zip) · [Download for macOS](https://github.com/DonkeyKing01/white-corridor/releases/download/v2.5.0-beta.3/WhiteCorridor-2.5.0-beta.3-macOS-Universal.zip) · [Release notes and checksums](https://github.com/DonkeyKing01/white-corridor/releases/tag/v2.5.0-beta.3)
+[Download for Windows x64](https://github.com/DonkeyKing01/white-corridor/releases/download/v2.6.0-preview.1/WhiteCorridor-2.6.0-preview.1.zip) · [Download for macOS](https://github.com/DonkeyKing01/white-corridor/releases/download/v2.6.0-preview.1/WhiteCorridor-2.6.0-preview.1-macOS-Universal.zip) · [Release notes and checksums](https://github.com/DonkeyKing01/white-corridor/releases/tag/v2.6.0-preview.1)
 
-Everyone needs **[2.5.0-beta.3](https://github.com/DonkeyKing01/white-corridor/releases/tag/v2.5.0-beta.3)**. The new `WC25.3` protocol requires players on Beta 1 or 2 to upgrade together. Beta saves are separate.
+Everyone needs **2.6.0-preview.1** and its `WC26.P1` protocol. This build saves progress separately. [Preview guide and vehicle list (中文)](docs/PREVIEW.zh-CN.md)
+
+This branch integrates [PR #1 by LeslieChung156](https://github.com/DonkeyKing01/white-corridor/pull/1) with the Beta 3 two-captain rules. Skirmish and private PvP gain 35 additional vehicle profiles, destructible buildings, ramming and Mandarin crew calls. The extended roster includes postwar vehicles and prototypes. Campaigns retain their original 22 profiles. Use PgUp / PgDn to browse, or hold Shift to page through the opposing roster.
 
 1. Open **自由作战** (Skirmish), choose the map, time and budget, then press **L**. The host picks a LAN or Tailscale IPv4 address and shares it with guests. Use a distinct nickname on each device.
 2. The host and first guest captain opposing teams. Each picks a nation, a personal tank and a roster with a cap of **600, 900 or 1,200 points per side**. Players three and four can switch teams and claim open seats. AI drives the remaining vehicles. Once all guests are ready, each player picks a starting position in friendly territory.
 3. Press **5** to cycle objectives. Captains use **1 / 2 / 3 / 7** to call AI escorts, hold ground, advance or resume independent action. While waiting to respawn or parked at a safe friendly objective, press **B**, use the arrow keys and confirm with **Enter** to change tanks. This also works in solo Skirmish.
 4. Hold **N** for the roster and latency. AI takes over a disconnected vehicle. Rejoin with the same nickname and address. To alternate hosts across separate tailnets, [share both computers with each other](https://tailscale.com/docs/features/sharing) and check inbound UDP 32445 on the host.
 
-[Field manual in Chinese](docs/说明与史料.md) · [Network tests](docs/优化与实测.md) · [Results by client](docs/net-beta-3.csv) · [Build instructions](docs/BUILD.zh-CN.md)
+[Field manual in Chinese](docs/说明与史料.md) · [Network tests](docs/优化与实测.md) · [Results by client](docs/net-preview-1.csv) · [Build instructions](docs/BUILD.zh-CN.md)
 
 All 16 campaign chapters now include optional medals. In the British water tower mission, defend against four waves for 220 seconds, score six team kills and clear the attackers near the tower.
 
-<p align="center"><img width="49%" alt="Private room" src="docs/media/beta-guest.png"> <img width="49%" alt="Defense map" src="docs/media/beta-tactics.png"></p>
+<p align="center"><img width="49%" alt="Private room" src="docs/media/preview-roster.png"> <img width="49%" alt="Tiger II in North Africa" src="docs/media/preview-tiger.png"></p>
 
 ## Quick start
 
-**[Windows x64](https://github.com/DonkeyKing01/white-corridor/releases/download/v2.5.0-beta.3/WhiteCorridor-2.5.0-beta.3.zip)** · Extract the entire ZIP and run `WhiteCorridor.exe` for Godot’s default GPU selection. The first scene can take a few seconds to load.
+**[Windows x64](https://github.com/DonkeyKing01/white-corridor/releases/download/v2.6.0-preview.1/WhiteCorridor-2.6.0-preview.1.zip)** · Extract the entire ZIP and run `WhiteCorridor.exe` for Godot’s default GPU selection. The first scene can take a few seconds to load.
 
 **Windows ECO** · On a dual-GPU laptop with an Intel UHD, HD Graphics or Iris GPU and a 64-bit Vulkan driver, keep both executables together and run `WhiteCorridor-Stable.exe` as a standard user. Look for **ECO** in the main menu. It starts in a 1280 × 720 window at the low preset with a 45 FPS cap. Both launchers share your saves and store graphics settings separately.
 
-**[macOS Universal 2](https://github.com/DonkeyKing01/white-corridor/releases/download/v2.5.0-beta.3/WhiteCorridor-2.5.0-beta.3-macOS-Universal.zip)** · For Apple silicon and Intel Macs. Extract the ZIP and move `White Corridor Beta.app` to Applications. Some keyboards use Fn + F1 for the controls guide.
+**[macOS Universal 2](https://github.com/DonkeyKing01/white-corridor/releases/download/v2.6.0-preview.1/WhiteCorridor-2.6.0-preview.1-macOS-Universal.zip)** · For Apple silicon and Intel Macs. Extract the ZIP and move `White Corridor Preview.app` to Applications. Some keyboards use Fn + F1 for the controls guide.
 
 The Mac build uses an ad hoc signature and has no Apple Developer ID signature or notarization. [macOS may block the first launch](https://support.apple.com/guide/mac-help/mh40616/mac). Testing on a Mac is pending.
 
@@ -129,7 +131,7 @@ In a **12 vs. 12** test, the median CPU time to prepare the standard gunsight fe
 
 The Windows and macOS builds keep two files, `frame-watch-a.log` and `frame-watch-b.log`, up to 512 KiB each. They include the renderer, GPU, map, vehicle and effect counts, and gaps between game updates. **All diagnostics stay on your device.** To report a stall, look for the last `slow`, `stall` or `resume` entry around the time it happened.
 
-Find the logs in `%APPDATA%\WhiteCorridor44_Beta` on Windows or `~/Library/Application Support/WhiteCorridor44_Beta` on macOS. Append `-- --no-frame-log` to the game command to disable these logs for one session. Both Windows launchers accept the option. See [launch examples](docs/BUILD.zh-CN.md#frame-log).
+Find the logs in `%APPDATA%\WhiteCorridor44_Preview` on Windows or `~/Library/Application Support/WhiteCorridor44_Preview` on macOS. Append `-- --no-frame-log` to the game command to disable these logs for one session. Both Windows launchers accept the option. See [launch examples](docs/BUILD.zh-CN.md#frame-log).
 
 </details>
 
@@ -162,7 +164,7 @@ Each side takes **1–12 vehicles**, including yours. Set a shared cap of 600, 9
 
 **Upgrading from 2.0?** Skirmish keeps eligible vehicles in their original order. If a saved lineup ends up empty, the game adds the first vehicle on that faction’s roster.
 
-The deployment preview shows HP, base damage, top speed, reload time and front, side and rear protection scores. [Compare all 22 vehicles’ game stats](docs/vehicles.csv).
+The deployment preview shows HP, base damage, top speed, reload time and front, side and rear protection scores. [Compare all 57 vehicles’ game stats](docs/vehicles.csv).
 
 ### During the match
 
@@ -267,7 +269,7 @@ For macOS, replace the last three Windows commands with the following. Set the p
 ```powershell
 & $engine --headless --path game --export-release "macOS" "../build/WhiteCorridor-macOS.zip"
 python tools/macos/package_mac.py --rcodesign ./rcodesign.exe
-python tools/macos/verify_bundle.py build/WhiteCorridor-2.5.0-beta.3-macOS-Universal.zip
+python tools/macos/verify_bundle.py build/WhiteCorridor-2.6.0-preview.1-macOS-Universal.zip
 ```
 
 Python 3.9+ packages the export. Run `python tools/package.py --source-only` for a source archive. [Extended build and asset notes in Chinese](docs/BUILD.zh-CN.md) cover rebuilding fonts, terrain and vehicles.

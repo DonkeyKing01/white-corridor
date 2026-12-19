@@ -20,6 +20,7 @@ p.add_argument("--delay", type=float, default=75)
 p.add_argument("--jitter", type=float, default=20)
 p.add_argument("--loss", type=float, default=3)
 p.add_argument("--blackout", action="append", default=[])
+p.add_argument("--breach",action="store_true")
 p.add_argument("--full", action="store_true")
 p.add_argument("--stall", action="store_true")
 p.add_argument("--pulse", action="store_true")
@@ -45,7 +46,7 @@ relaycmd = [sys.executable, "-u", str(here/"wan_relay.py"), "--listen", a.listen
 for window in a.blackout:
     relaycmd += ["--blackout", window]
 runner = [str(a.exe.resolve())] if a.exe else [str(a.engine.resolve()), "--path", str(root/"game")]
-opts = ["measure"] + [x for x in ["full","pulse"] if getattr(a,x)] + (["jitter"] if a.stall else [])
+opts = ["measure"] + [x for x in ["full","pulse","breach"] if getattr(a,x)] + (["jitter"] if a.stall else [])
 processes = []
 logs = []
 summary = dict(params=vars(a), results=[], metrics=[], failures=[])

@@ -45,11 +45,11 @@ func rosters():
 	print("SPECIAL21 draft | ",cases," combinations across 7 nations and all budgets")
 
 func verify_teams():
-	for id in game.roster_own:check(id in Fleet.pool(game.own_side),"Foreign own vehicle")
-	for id in game.roster_enemy:check(id in Fleet.pool(game.enemy_side),"Foreign opponent")
+	for id in game.roster_own:check(id in Fleet.pool(game.own_side,game.mode!="chapter" and not game.campaign),"Foreign own vehicle")
+	for id in game.roster_enemy:check(id in Fleet.pool(game.enemy_side,game.mode!="chapter" and not game.campaign),"Foreign opponent")
 
 func pick(id:int):
-	for i in Fleet.pool(game.own_side).size()+1:
+	for i in Fleet.pool(game.own_side,game.mode!="chapter" and not game.campaign).size()+1:
 		if game.free_profile==id:break
 		choose("我的座车")
 	check(game.free_profile==id and game.hero.profile==id and game.roster_own[0]==id,"Preview %d"%id)
@@ -68,7 +68,7 @@ func verify_launch(id:int):
 	check(own==game.roster_own and rival==game.roster_enemy and game.hero.profile==id,"Preview changed")
 	verify_teams()
 	for u in game.units:
-		check(u.profile in Fleet.pool(game.enemy_side if u.enemy else game.own_side),"Foreign model in game")
+		check(u.profile in Fleet.pool(game.enemy_side if u.enemy else game.own_side,free_mode),"Foreign model in game")
 		check(u.model._profile==u.profile and u.hp==Fleet.HP[u.profile],"Model or health mismatch")
 		check(u.position.is_finite() and u.alive,"Bad initial unit")
 
@@ -120,8 +120,8 @@ func deploy(friendly:bool):
 	check(game.friendly_fire==friendly,"Friendly-fire toggle")
 	# Use a legal seeded draw with two distinct profiles per side.
 	for j in 512:
-		var home=Fleet.roster(1,2,j,19)
-		var away=Fleet.roster(2,2,j^0x6dbcd72a)
+		var home=Fleet.roster(1,2,j,19,true)
+		var away=Fleet.roster(2,2,j^0x6dbcd72a,-1,true)
 		if 17 in home and 21 in away and 4 in away:
 			game.roster_seed=j
 			break

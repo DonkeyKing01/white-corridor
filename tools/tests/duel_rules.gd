@@ -43,9 +43,9 @@ func budgets():
 		full[0]=12 # Same count, 25 points over budget.
 		check(Fleet.spent(full)==limit+25 and captain.roster[0]==9,"roster isolation")
 		reject_edit(n,captain,JAPAN,full,"over cap %d"%limit)
-		for nation in Fleet.GROUPS.size():
-			for lead in Fleet.pool(nation):
-				var roster=Fleet.roster(nation,level,42,lead)
+		for nation in Fleet.EXTENDED_GROUPS.size():
+			for lead in Fleet.pool(nation,true):
+				var roster=Fleet.roster(nation,level,42,lead,true)
 				check(roster[0]==lead and Draft.valid(n,nation,roster),"autofill %d/%d"%[lead,limit])
 				check(Fleet.spent(roster)<=limit,"cost %d/%d"%[lead,limit])
 
@@ -59,7 +59,7 @@ func invalid_picks():
 		reject_edit(n,host,GERMANY,[2],"invalid budget")
 		check(not Draft.recruit(n,{"id":2},1,GERMANY,2),"recruit with invalid budget")
 	n.budget=2
-	for nation in [-1,Fleet.GROUPS.size()]:
+	for nation in [-1,Fleet.EXTENDED_GROUPS.size()]:
 		reject_edit(n,host,nation,[2],"invalid nation %d"%nation)
 		var newcomer={"id":2,"online":true}
 		check(not Draft.recruit(n,newcomer,1,nation,2),"invalid nation on empty side")
@@ -175,5 +175,5 @@ func _initialize():
 	invalid_picks()
 	seat_race()
 	succession()
-	print("DUEL_RULES caps=600/900/1200 nations=7 checks=",checks," failures=",failures)
+	print("DUEL_RULES caps=600/900/1200 nations=9 checks=",checks," failures=",failures)
 	quit(1 if failures else 0)

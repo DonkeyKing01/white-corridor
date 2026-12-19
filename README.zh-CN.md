@@ -10,16 +10,16 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/DonkeyKing01/white-corridor/releases/tag/v2.5.0-beta.3"><img alt="2.5.0 Beta 3" src="https://img.shields.io/badge/Beta-2.5.0--beta.3-d19736"></a>
+  <a href="https://github.com/DonkeyKing01/white-corridor/releases/tag/v2.6.0-preview.1"><img alt="2.6.0 Preview 1" src="https://img.shields.io/badge/Preview-2.6.0--preview.1-d19736"></a>
   <a href="https://godotengine.org/download/archive/4.5.1-stable/"><img alt="Godot 4.5.1" src="https://img.shields.io/badge/Godot-4.5.1-478CBF?logo=godotengine&logoColor=white"></a>
-  <a href="https://github.com/DonkeyKing01/white-corridor/releases/download/v2.5.0-beta.3/WhiteCorridor-2.5.0-beta.3.zip"><img alt="Windows x64" src="https://img.shields.io/badge/Windows-x64-1667AB"></a>
-  <a href="https://github.com/DonkeyKing01/white-corridor/releases/download/v2.5.0-beta.3/WhiteCorridor-2.5.0-beta.3-macOS-Universal.zip"><img alt="macOS Universal 2" src="https://img.shields.io/badge/macOS-Universal%202-333333"></a>
+  <a href="https://github.com/DonkeyKing01/white-corridor/releases/download/v2.6.0-preview.1/WhiteCorridor-2.6.0-preview.1.zip"><img alt="Windows x64" src="https://img.shields.io/badge/Windows-x64-1667AB"></a>
+  <a href="https://github.com/DonkeyKing01/white-corridor/releases/download/v2.6.0-preview.1/WhiteCorridor-2.6.0-preview.1-macOS-Universal.zip"><img alt="macOS Universal 2" src="https://img.shields.io/badge/macOS-Universal%202-333333"></a>
   <a href="#modes"><img alt="2–4 players" src="https://img.shields.io/badge/PvP-2%E2%80%934-527450"></a>
   <a href="docs/说明与史料.md"><img alt="Simplified Chinese interface" src="https://img.shields.io/badge/Interface-zh--CN-525962"></a>
 </p>
 
 <p align="center">
-  <b>七个阵营 · 十六章战役 · 22 款车型 · 七张地图</b><br>
+  <b>九个阵营 · 十六章战役 · 57 种配置 · 七张地图</b><br>
   <a href="#play">开始游戏</a> · <a href="#scoring">胜负规则</a> · <a href="#deployment">开局选点</a> · <a href="#performance">性能优化</a> · <a href="#skirmish">自由作战</a> · <a href="#footage">实机片段</a> · <a href="#maps">战场一览</a> · <a href="#build">源码编译</a> · <a href="docs/说明与史料.md">玩家手册与史料</a>
 </p>
 
@@ -33,30 +33,32 @@
 ---
 
 <a name="play"></a>
-## 2.5.0 Beta 3 · 好友联机预览版
+## 2.6.0 Preview 1 · 好友联机预览版
 
-[下载 Windows x64 版](https://github.com/DonkeyKing01/white-corridor/releases/download/v2.5.0-beta.3/WhiteCorridor-2.5.0-beta.3.zip) · [下载 macOS 通用版](https://github.com/DonkeyKing01/white-corridor/releases/download/v2.5.0-beta.3/WhiteCorridor-2.5.0-beta.3-macOS-Universal.zip) · [更新说明与校验文件](https://github.com/DonkeyKing01/white-corridor/releases/tag/v2.5.0-beta.3)
+[下载 Windows x64 版](https://github.com/DonkeyKing01/white-corridor/releases/download/v2.6.0-preview.1/WhiteCorridor-2.6.0-preview.1.zip) · [下载 macOS 通用版](https://github.com/DonkeyKing01/white-corridor/releases/download/v2.6.0-preview.1/WhiteCorridor-2.6.0-preview.1-macOS-Universal.zip) · [更新说明与校验文件](https://github.com/DonkeyKing01/white-corridor/releases/tag/v2.6.0-preview.1)
 
-全员使用 **[2.5.0-beta.3](https://github.com/DonkeyKing01/white-corridor/releases/tag/v2.5.0-beta.3)**。本版使用 `WC25.3` 协议，Beta 1、2 的玩家需要一起升级。Beta 单独保存进度。
+全员使用 **2.6.0-preview.1**，协议为 `WC26.P1`，进度单独保存。[预览版指南与车型表](docs/PREVIEW.zh-CN.md)
+
+本版在 Beta 3 双队长对战的基础上整合了 [LeslieChung156 的 PR #1](https://github.com/DonkeyKing01/white-corridor/pull/1)。自由作战和联机新增 35 种车辆配置、建筑破坏、车体撞击及中文乘员语音。战后和试验车型归入扩展车库，战役保留原有 22 款。队长按 PgUp / PgDn 翻页，按住 Shift 翻看对手。
 
 1. 在 **自由作战** 设定地图、时间和双方预算，按 **L**。房主选择局域网或 Tailscale 的 IPv4 地址建房，好友用各自昵称和房主地址加入。
 2. 房主与首位加入者各带一队，独立选择国家、座车和编队。双方各有 **600、900 或 1200 点**。第三、第四名玩家可换队并选空车，AI 驾驶其余车辆。客人准备后，房主点击「前往部署」。每人可在己方区域自选出发点。
 3. **5** 选择据点。队长按 **1 / 2 / 3 / 7** 指挥 AI 跟随、驻守、推进或自主行动。阵亡后或在安全己方据点停车时按 **B** 换车，左右选择，**Enter** 确认。单人自由作战也支持换车。
 4. 按住 **N** 查看车组与延迟。客机掉线后由 AI 接手，使用原昵称和地址重连。跨独立的 Tailscale 网络轮流开房时，请[互相共享各自的电脑](https://tailscale.com/docs/features/sharing)，确认房主允许游戏接收 UDP 32445。
 
-[玩家手册](docs/说明与史料.md) · [弱网测试](docs/优化与实测.md) · [各端数据](docs/net-beta-3.csv) · [本地编译与回归](docs/BUILD.zh-CN.md)
+[玩家手册](docs/说明与史料.md) · [弱网测试](docs/优化与实测.md) · [各端数据](docs/net-preview-1.csv) · [本地编译与回归](docs/BUILD.zh-CN.md)
 
 七国 16 章加入分路反攻、护送、压制与换防。英国「沙海值守」标准难度需要守住 4 波共 220 秒，团队击毁至少 6 辆，并清除近距离火力。
 
-<p align="center"><img width="49%" alt="Private room" src="docs/media/beta-guest.png"> <img width="49%" alt="Defense map" src="docs/media/beta-tactics.png"></p>
+<p align="center"><img width="49%" alt="Private room" src="docs/media/preview-roster.png"> <img width="49%" alt="Tiger II in North Africa" src="docs/media/preview-tiger.png"></p>
 
 ## 快速开始
 
-**[Windows x64](https://github.com/DonkeyKing01/white-corridor/releases/download/v2.5.0-beta.3/WhiteCorridor-2.5.0-beta.3.zip)**　完整解压 ZIP，双击 `WhiteCorridor.exe`，由 Godot 默认选择显卡。首次加载场景和着色器可能需要几秒钟。
+**[Windows x64](https://github.com/DonkeyKing01/white-corridor/releases/download/v2.6.0-preview.1/WhiteCorridor-2.6.0-preview.1.zip)**　完整解压 ZIP，双击 `WhiteCorridor.exe`，由 Godot 默认选择显卡。首次加载场景和着色器可能需要几秒钟。
 
 **Windows 核显模式**　双显卡笔记本配有 Intel UHD、HD Graphics 或 Iris 核显及 64 位 Vulkan 驱动时，以普通用户身份双击同目录的 `WhiteCorridor-Stable.exe`。主菜单右下角会显示 **ECO**，默认以 1280 × 720 窗口、流畅画质、45 FPS 上限运行。两个入口共用存档，显示设置分开保存。
 
-**[macOS 通用版](https://github.com/DonkeyKing01/white-corridor/releases/download/v2.5.0-beta.3/WhiteCorridor-2.5.0-beta.3-macOS-Universal.zip)**　适用于 Apple 芯片和 Intel Mac。解压后将 `White Corridor Beta.app` 拖入「应用程序」。部分键盘需按 Fn + F1 查看操作手册。
+**[macOS 通用版](https://github.com/DonkeyKing01/white-corridor/releases/download/v2.6.0-preview.1/WhiteCorridor-2.6.0-preview.1-macOS-Universal.zip)**　适用于 Apple 芯片和 Intel Mac。解压后将 `White Corridor Preview.app` 拖入「应用程序」。部分键盘需按 Fn + F1 查看操作手册。
 
 Mac 版使用临时签名，尚未取得 Apple Developer ID 签名和公证。[macOS 可能拦截首次启动](https://support.apple.com/guide/mac-help/mh40616/mac)。Mac 实机运行待验证。
 
@@ -129,7 +131,7 @@ Mac 版使用临时签名，尚未取得 Apple Developer ID 签名和公证。[m
 
 Windows 和 macOS 发行版轮换保存 `frame-watch-a.log` 与 `frame-watch-b.log`，每份最多 512 KiB。日志包含渲染方式、显卡、地图、车辆和特效数量，以及游戏更新之间的时间间隔。**诊断数据只保留在本机，游戏不会向外发送。** 反馈卡顿时，可查找事发前后标有 `slow`、`stall` 或 `resume` 的几行。
 
-Windows 在资源管理器地址栏输入 `%APPDATA%\WhiteCorridor44_Beta`。macOS 在访达中按 **⌘⇧G**，输入 `~/Library/Application Support/WhiteCorridor44_Beta`。启动命令末尾加 `-- --no-frame-log` 可关闭当次记录，两个 Windows 入口都支持。详见[启动示例](docs/BUILD.zh-CN.md#frame-log)。
+Windows 在资源管理器地址栏输入 `%APPDATA%\WhiteCorridor44_Preview`。macOS 在访达中按 **⌘⇧G**，输入 `~/Library/Application Support/WhiteCorridor44_Preview`。启动命令末尾加 `-- --no-frame-log` 可关闭当次记录，两个 Windows 入口都支持。详见[启动示例](docs/BUILD.zh-CN.md#frame-log)。
 
 </details>
 
@@ -162,7 +164,7 @@ Windows 在资源管理器地址栏输入 `%APPDATA%\WhiteCorridor44_Beta`。mac
 
 **从 2.0 升级时**，自由作战会按原顺序保留属于各自阵营的车辆。若某一方的旧编队因此清空，游戏会自动补入该阵营名单上的第一款车。
 
-部署页可预览整车耐久、单发参考伤害、极速、装填时间及正面、侧面、背面的游戏防护分。[对比 22 款车型的游戏数值](docs/vehicles.csv)。
+部署页可预览整车耐久、单发参考伤害、极速、装填时间及正面、侧面、背面的游戏防护分。[对比 57 种配置的游戏数值](docs/vehicles.csv)。
 
 ### 对局里看这几处
 
@@ -267,7 +269,7 @@ python tools/package.py
 ```powershell
 & $engine --headless --path game --export-release "macOS" "../build/WhiteCorridor-macOS.zip"
 python tools/macos/package_mac.py --rcodesign ./rcodesign.exe
-python tools/macos/verify_bundle.py build/WhiteCorridor-2.5.0-beta.3-macOS-Universal.zip
+python tools/macos/verify_bundle.py build/WhiteCorridor-2.6.0-preview.1-macOS-Universal.zip
 ```
 
 最后一步用 Python 3.9 以上版本打包。单独生成源码包可执行 `python tools/package.py --source-only`。字体、地形和车辆资源的制作方法见[编译与资源重建](docs/BUILD.zh-CN.md)。

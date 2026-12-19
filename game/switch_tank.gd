@@ -49,7 +49,7 @@ func _reserved(code:int,except:int)->bool:
 	return false
 
 func _plan(g,u,id:int)->Dictionary:
-	if id not in F.pool(_nation(g,u)):return {}
+	if id not in F.pool(_nation(g,u),true):return {}
 	var donor=null
 	if id!=u.profile:
 		for v in g.units:
@@ -150,7 +150,7 @@ func sync_profile(g,u,id:int):
 				pilot.tap_pending=false
 
 func _step(g,step:int):
-	var pool:=F.pool(g.own_side)
+	var pool:=F.pool(g.own_side,true)
 	var start:int=pool.find(_choice if _choice>=0 else g.hero.profile)
 	for k in range(1,pool.size()+1):
 		var id:int=pool[posmod(start+k*step,pool.size())]

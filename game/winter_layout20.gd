@@ -40,6 +40,7 @@ func _place(id:int,x:float,z:float,w:float,d:float,top:float,turn:int=0):
 	var p=Vector2(x,z)
 	var footprint=Vector2(d,w) if turn%2 else Vector2(w,d)
 	if not field._reserve(p,footprint,top):return
+	field.structures.register(field.blocks.back(),{30:"mill",32:"watertower",33:"depot",35:"factory",36:"stack",39:"shed",40:"shed",42:"lookout"}.get(id,"house"))
 	mesh.place(id,field.pos(x,z),turn*PI*.5)
 	field.houses.append(Vector4(x,z,footprint.x,footprint.y))
 

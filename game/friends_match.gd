@@ -150,6 +150,7 @@ func attach(p):
 	u.signal_time=0.
 	u.active=true
 	if u.alive:pilot.reload_time=maxf(pilot.reload_time,u.cooldown)
+	sync_sites(p.id)
 
 func release(p):
 	if not seats.has(p.code) or not remotes.has(units.get(p.code)):return
@@ -254,6 +255,7 @@ func drive(u,dt):
 	u.distance=u.position.distance_to(g.hero.position)
 	u.spotted=maxf(0.,u.spotted-dt)
 	u.tick(dt,throttle,steer,not active or _held(pilot,1),g)
+	if not u.alive:return
 	var tapped=active and pilot.tap_pending
 	pilot.tap_pending=false
 	if active:u.aim(pilot.tap_aim if tapped else pilot.aiming,dt)
@@ -286,6 +288,34 @@ func _v(a:Array)->Vector3:return Vector3(a[0],a[1],a[2])
 func emit(a:Array):
 	for p in n.players:
 		if p.online and p.id!=1 and n._loaded.has(p.id):n.send(p.id,["event"]+a)
+
+# Structural state travels reliably on the room channel. A reconnect only
+# needs the changed sites, including those that are still standing.
+func sync_sites(id:int):
+	var world=g.field.structures
+	for key in world.changed:
+		var s=world.sites[key]
+		n.send(id,["site",key,s.hp,_vec(s.last),_vec(s.normal),0,-1,0,true])
+
+func structure_fx(id,hp,p,normal,cause,source,recoil):
+	var message=["site",id,hp,_vec(p),_vec(normal),cause,source.code if source else -1,recoil,false]
+	for member in n.players:
+		if member.online and member.id!=1 and n._loaded.has(member.id):n.send(member.id,message)
+
+func _finite_vec(v)->bool:
+	if not v is Array or v.size()!=3:return false
+	for x in v:
+		if typeof(x) not in [TYPE_FLOAT,TYPE_INT] or not is_finite(x):return false
+	return true
+
+func receive_site(d:Array):
+	if d.size()!=9 or not _finite_vec(d[3]) or not _finite_vec(d[4]) or not d[8] is bool:return
+	for key in [1,2,5,6,7]:
+		if typeof(d[key]) not in [TYPE_FLOAT,TYPE_INT] or not is_finite(d[key]):return
+	g.field.structures.apply_state(g,int(d[1]),int(d[2]),_v(d[3]),_v(d[4]),int(d[5]),units.get(int(d[6])),int(d[7]),d[8])
+
+func ram_fx(a,b,p,normal,left,right):
+	emit(["ram",g.units[a].code,g.units[b].code,_vec(p),_vec(normal),left,right])
 
 func contact(v,u,pos,normal,vel,result,region,zone,face,dmg,travel,effect):
 	if u and u.enemy!=v.enemy:seen[v]=[g.time+4.,v.position]
@@ -610,9 +640,14 @@ func present(dt,gas,steer,brake,trigger,repair,save):
 		pending_fire=false
 
 func effect(d:Array):
+	if d.size()<3:return
 	var u=units.get(int(d[2]))
 	if not u:return
 	match d[1]:
+		"ram":
+			if d.size()!=8 or not _finite_vec(d[4]) or not _finite_vec(d[5]):return
+			var other=units.get(int(d[3]))
+			if other and other!=u:g.field.structures.present_ram(g,u,other,_v(d[4]),_v(d[5]),int(d[6]),int(d[7]))
 		"fired":
 			var pos=_v(d[3])
 			var dir=_v(d[4])
@@ -659,6 +694,7 @@ func effect(d:Array):
 				u.blink=.36 if grade>=2 else 0.
 				g.event(g.Contact.OUTCOME[grade]+"   /   "+g.zone_label(zone,face,u.profile)+("   −%d"%int(d[11]) if d[11]>0 else ""),1 if grade<2 else 2)
 			elif shooter==g.hero and u.enemy:
+				g.sound.crew.confirmation(grade,bool(d[14]))
 				g.report={"id":u.code,"grade":grade,"part":region,"zone":zone,"type":u.profile,"facing":face,"loss":int(d[11]),"distance":int(d[12]),"effect":d[13],"down":d[14]}
 				g.report_timer=2.9
 				g.flight.grade_timer=.32

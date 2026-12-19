@@ -92,9 +92,10 @@ func check(ok:bool,label:String):
 		errors+=1
 		push_error("FRIENDS UI "+label)
 
-func key(code:int):
+func key(code:int,shift=false):
 	var e=InputEventKey.new()
 	e.keycode=code
+	e.shift_pressed=shift
 	e.pressed=true
 	g._input(e)
 
@@ -177,16 +178,46 @@ func run():
 	g.choose(form.FILL)
 	check(me.roster.size()>1 and me.profile==2,"automatic roster keeps seat")
 	var profiles={}
-	for nation in 7:
-		for id in g.FleetData.pool(me.nation):
+	for nation in g.FleetData.EXTENDED_SIDES.size():
+		for id in g.FleetData.pool(me.nation,true):
 			await snap()
 			click(g.ui.rects[form.SEAT].get_center(),MOUSE_BUTTON_WHEEL_DOWN)
 			profiles[me.profile]=true
-			check(me.roster[0]==me.profile and me.profile in g.FleetData.pool(me.nation),"own nation only")
+			check(me.roster[0]==me.profile and me.profile in g.FleetData.pool(me.nation,true),"own nation only")
 			check(g.FleetData.spent(me.roster)<=g.FleetData.FUNDS[g.net.budget],"budget respected")
 		g.choose(form.COMPOSE)
-	check(profiles.size()==22 and me.nation==1,"all seven countries and vehicles")
+	check(profiles.size()==57 and me.nation==1,"all nine countries and vehicles")
+	# Check the partial final page and both directions on each independent pager.
 	g.net.add_player(5,"West_5",1,2,[4,5,21]).ready=true
+	await snap()
+	var before=me.roster.duplicate()
+	key(KEY_PAGEUP)
+	await snap("last_page")
+	check(form.pages==[3,0] and me.roster==before,"page to final German vehicle without edit")
+	check(g.choices()[form.ROW]=="驾驶"+g.FleetData.CODE[52],"last page model label")
+	click(g.ui.rects[form.ROW].get_center())
+	await snap()
+	check(me.profile==52,"last page mouse pick")
+	g.choose(form.KEEP)
+	g.choose(form.ROW+2)
+	check(me.roster==[52,52],"last page plus")
+	g.choose(form.ROW+1)
+	check(me.roster==[52],"last page minus")
+	key(KEY_PAGEUP,true)
+	await snap()
+	check(form.pages==[3,2],"opponent keyboard page")
+	click(form.page_boxes[1].get_center(),MOUSE_BUTTON_WHEEL_DOWN)
+	await snap()
+	check(form.pages==[3,0],"opponent scroll")
+	var pager=g.choices().find(form.OWN_PAGE)
+	click(g.ui.rects[pager].get_center()+Vector2(65,0))
+	await snap()
+	check(form.pages==[0,0],"own mouse page wrap")
+	key(KEY_LEFT)
+	await snap()
+	check(form.pages==[3,0],"keyboard page wrap")
+	g.choose(form.ROW)
+	g.net.player(5).ready=true
 	await snap("ready")
 	click(g.ui.rects[form.READY].get_center())
 	await snap()
@@ -234,6 +265,23 @@ func run():
 	g.choose(form.COMPOSE)
 	check(member.team==1,"member can return")
 	g.net.my_id=4
+	g.net.choose_team(2,[21,4,4,55],false)
+	g.net.my_id=9
+	await snap()
+	key(KEY_PAGEUP)
+	await snap("member_last")
+	check(form.pages[1]==2,"member page")
+	click(g.ui.rects[form.COPY+1].get_center())
+	await snap()
+	check(member.profile==55 and member.slot==3,"member chooses last-page free seat")
+	g.choose(form.READY)
+	key(KEY_PAGEDOWN)
+	await snap()
+	check(form.pages[1]==0 and member.ready and member.profile==55,"read-only paging preserves ready state")
+	key(KEY_PAGEDOWN,true)
+	await snap()
+	check(form.pages[0]==1 and member.ready,"read-only opponent page")
+	g.net.my_id=4
 	for p in g.net.players:p.code=(32 if p.team==0 else 61)+p.slot
 	g.net.players[3].online=false
 	var panel=Roster.new()
@@ -258,6 +306,6 @@ func run():
 		await snap()
 		key(KEY_ESCAPE)
 	check(g.mode=="deploy" and g.ui.get_child_count()==child_count and g.net.closed>=6,"reuse controls and close")
-	print("FRIENDS UI 7 nations, 22 vehicles, 4 seats, budget, readiness, reconnect, errors=",errors)
+	print("FRIENDS UI 9 nations, 57 vehicles, paged rosters, 4 seats, budget, readiness, reconnect, errors=",errors)
 	g.shutdown()
 	if errors:quit(1)

@@ -86,6 +86,18 @@ var respawned=false
 var saw_dead=false
 var jitter=false
 var packed_army=false
+var breach=false
+var struck=false
+var ram_seen=false
+var half_seen=false
+var ruin_seen=false
+var offline_damage=false
+var restored_sites=false
+var breached=false
+# Two outlying houses in the winter forest. Use the map key rather than
+# assuming that a particular building always has the same insertion index.
+const WALL=Vector2(278.,305.)
+const RESERVE=Vector2(292.,301.)
 var ordered=false
 var swapped=false
 var deployed=false
@@ -146,7 +158,14 @@ func _initialize():
 	measured=args.has("measure")
 	pulse=args.has("pulse")
 	packed_army=args.has("full")
-	if packed_army:
+	breach=args.has("breach") or args.has("--breach")
+	if breach:
+		if packed_army or pulse:
+			printerr("breach uses its own formation and firing schedule")
+			quit(2)
+			return
+		formations=[[38,31,56,23,23,23],[37,32,55,26,45]]
+	elif packed_army:
 		formations=[[9,20,9,9,9,9,9,9,9,9,9,9],[9,20,9,9,9,9,9,9,9,9,9,9]]
 	run.call_deferred()
 
@@ -154,6 +173,59 @@ func check(ok,what):
 	if not ok:
 		errors+=1
 		print("FAIL ",role," ",what)
+
+func deploy_at(index:int)->Vector2:
+	return Vector2(-336. if index<2 else 336.,495. if index%2==0 else -495.)
+
+func verify_formation(m,after_swap:bool):
+	for team in 2:
+		var expected=formations[team].duplicate()
+		if team==1 and after_swap:
+			expected[0]=55
+			expected[2]=37
+		var value=0
+		for i in expected.size():
+			var code=(32 if team==0 else 61)+i
+			var u=m.units.get(code)
+			check(u!=null and u.profile==expected[i],"vehicle at seat "+str(code))
+			if u:value+=g.FleetData.COST[u.profile]
+		check(value==1200,"live formation budget")
+
+func damage_to(world,s,hp:int):
+	world.damage(g,s.id,s.hp-hp,s.box.get_center(),Vector3.UP,world.Cause.AP,g.hero)
+
+func observe_breach(m):
+	var world=g.field.structures
+	var first=world.sites[world.by_center[world.key(WALL.x,WALL.y)]]
+	var second=world.sites[world.by_center[world.key(RESERVE.x,RESERVE.y)]]
+	var half=roundi(first.cap*.5)
+	var quarter=roundi(second.cap*.25)
+	var a=m.units[32]
+	var b=m.units[61]
+	if role==0:
+		if not struck and g.time>=.7:
+			struck=true
+			damage_to(world,first,half)
+			damage_to(world,second,roundi(second.cap*.5))
+			# Exercise the normal collision resolver once before any gunfire,
+			# then release both throttles so the firing fixture stays in place.
+			a.speed=5.
+			b.speed=5.
+			world.ram(g,a,b,Vector3.BACK,a.position.lerp(b.position,.5))
+			a.speed=0.
+			b.speed=0.
+		if not breached and g.time>=6.5:
+			breached=true
+			damage_to(world,first,0)
+		if took_over and not recovered and not offline_damage:
+			offline_damage=true
+			damage_to(world,second,quarter)
+	if g.time<2.05 and a.hp>0. and a.hp<a.max_hp and b.hp>0. and b.hp<b.max_hp:ram_seen=true
+	if first.hp==half and second.hp==roundi(second.cap*.5):half_seen=true
+	var clear=first.hp==0 and first.rubble!=null and first.box not in g.nearby_blocks(first.box.get_center())
+	if clear and not dropped:ruin_seen=true
+	if clear and second.hp==quarter and second.box in g.nearby_blocks(second.box.get_center()):
+		if role!=1 or recovered:restored_sites=true
 
 func run():
 	g=Fixture.new()
@@ -167,7 +239,7 @@ func run():
 	g.points_mode=true
 	g.friendly_fire=false
 	g.budget=2
-	g.own_side=4 if packed_army else 1
+	g.own_side=0 if breach else (4 if packed_army else 1)
 	g.enemy_side=4 if packed_army else 2
 	g.mode="friends"
 	var n=g.net
@@ -221,9 +293,11 @@ func run():
 					var nation=4 if packed_army else 2
 					var same=me.nation==nation and me.roster==formations[1]
 					n.choose_team(nation,formations[1],same)
-				else:n.choose_seat(me.slot,true)
+				else:n.choose_seat(1 if breach else me.slot,true)
 		elif n.state=="deploying":
 			if not n.spawn_locked:
+				if breach:
+					check(g.insertion.custom(g,deploy_at(role)),"individual starting position")
 				check(g.insertion.position.is_finite(),"spawn picker")
 				check(g.time<.01,"deployment does not advance game")
 				n.confirm_start()
@@ -243,10 +317,19 @@ func run():
 					for who_start in n.players:
 						var chosen=n.starts[who_start.code].position.z
 						check(chosen>0 if who_start.team==0 else chosen<0,"team territory")
+						if breach:
+							var assigned=n.starts[who_start.code].position
+							var wanted=deploy_at(int(who_start.nick.right(1)))
+							check(Vector2(assigned.x,assigned.z).distance_to(wanted)<=48.,"committed individual position")
 				var mine=n.player(n.my_id)
 				check(g.hero.profile==mine.profile and g.hero.code==mine.code,"profile")
 				check(mine.team==(role%2),"team")
 				expected_swap=9 if packed_army and mine.profile==20 else (20 if packed_army else 21)
+				if breach:
+					expected_swap=55
+					check(g.FleetData.CODE.size()==57,"full catalog")
+					check(mine.slot==floori(role/2.) and mine.captain==(role<2),"assigned captain and crew seats")
+					verify_formation(m,false)
 				check(not g.hero.enemy and not g.hero.ally,"perspective")
 				if role==0:
 					for i in n.players:
@@ -257,6 +340,7 @@ func run():
 						vehicle.cooldown=.25
 					start=g.hero.position
 					g.aim_yaw=0.
+			if breach:observe_breach(m)
 			if pulse:
 				probe(n,m,now,dt,round_start)
 				continue
@@ -289,6 +373,7 @@ func run():
 				respawned=true
 				if g.hero.profile==expected_swap:swapped=true
 			if role==1 and g.time>14.5 and not dropped:
+				if breach:check(ruin_seen,"watched the breach before disconnect")
 				dropped=true
 				n.close()
 				g.deployment(false)
@@ -316,7 +401,9 @@ func run():
 				pause_ok=true
 			if role==1 and g.time>length-.7 and g.mode=="play":g.pause_game()
 			if g.mode=="pause":g._process(dt)
-			else:n.advance(dt,gas,0.,gas==0.,g.time>1.25 and g.time<3.,false,true)
+			else:
+				var open_fire=2.05 if breach else 1.25
+				n.advance(dt,gas,0.,gas==0.,g.time>open_fire and g.time<3.,false,true)
 			if g.fired>0:fired_once=true
 			if g.hits>0:hits_seen=true
 			if absf(g.hero.speed)>.5:moved=true
@@ -338,6 +425,13 @@ func run():
 					if role==0:
 						check(not g.ops.team_orders[0].is_empty() and not g.ops.team_orders[1].is_empty(),"both captains gave orders")
 						check(n.match_room.max_packet<1100,"no fragmentation")
+				if breach:
+					check(half_seen and ruin_seen,"site damage and breach replicated")
+					check(ram_seen,"both sides received collision damage before gunfire")
+					check(restored_sites,"lost wall and offline damage survived reconnect")
+					check(role!=0 or offline_damage,"host damaged reserve house while guest was away")
+					verify_formation(m,true)
+					print("BREACH ",JSON.stringify({"role":role,"ram":ram_seen,"partial":half_seen,"rubble":ruin_seen,"restored":restored_sites,"seat_61":m.units[61].profile,"seat_63":m.units[63].profile,"seat_34":m.units[34].profile}))
 				check(g.mode in ["win","loss","draw"],"result while paused")
 				check(g.time>=length-.02 and g.ops.remaining<=.01,"final deadline")
 				check(g.hits==g.hit_tally.reduce(func(x,y):return x+y,0),"hit report")

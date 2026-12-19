@@ -1,6 +1,7 @@
 extends RefCounted
 ## Independent frames, one common block per tick. Even with 24 vehicles,
 ## no packet needs transport fragmentation. Keep positions and HP as floats.
+const Fleet=preload("res://fleet.gd")
 const HEADER=34
 const STRIDE=13
 const LOCAL=28
@@ -49,6 +50,6 @@ static func decode(data:PackedByteArray,count:int)->PackedFloat32Array:
 		a[j+10]=data.decode_s16(k+26)/32.
 		a[j+11]=data.decode_s16(k+28)/32.
 		a[j+12]=data[k+30]
-		if data[k+30]>=22:return PackedFloat32Array()
+		if data[k+30]>=Fleet.CODE.size():return PackedFloat32Array()
 	a.append_array(data.slice(data.size()-LOCAL*4).to_float32_array())
 	return a

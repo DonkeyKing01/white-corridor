@@ -1,7 +1,7 @@
 extends RefCounted
 ## Private games use their own ENet peer. No scene RPC or remote object decoding.
 const PORT=32445
-const VERSION="WC25.3"
+const VERSION="WC26.P1"
 const Draft=preload("res://room_rosters.gd")
 var budget:=1
 var spawn_locked:=false
@@ -300,8 +300,8 @@ func _accept(id:int,d:Array):
 	var recruit=_seat(id,d[2],int(d[4]))
 	var side=1 if Draft.members(self,1).size()<Draft.members(self,0).size() else 0
 	var nation=g.enemy_side
-	for i in FLEET.GROUPS.size():
-		if recruit.profile in FLEET.pool(i):nation=i
+	for i in FLEET.EXTENDED_GROUPS.size():
+		if recruit.profile in FLEET.pool(i,true):nation=i
 	if not Draft.recruit(self,recruit,side,nation,recruit.profile) and not Draft.recruit(self,recruit,1-side,nation,recruit.profile):
 		_deny(id,"队内没有空位，请队长先增加车辆")
 		return
@@ -310,12 +310,12 @@ func _accept(id:int,d:Array):
 	_broadcast_room()
 
 func autofill(nation:int,profile:int):
-	if nation<0 or nation>=FLEET.GROUPS.size():return
+	if nation<0 or nation>=FLEET.EXTENDED_GROUPS.size():return
 	var count=Draft.members(self,player(my_id).team).size()
-	var roster=FLEET.roster(nation,budget,randi(),profile)
+	var roster=FLEET.roster(nation,budget,randi(),profile,true)
 	for i in 12:
 		if roster.size()>=count:break
-		roster=FLEET.roster(nation,budget,randi(),profile)
+		roster=FLEET.roster(nation,budget,randi(),profile,true)
 	choose_team(nation,roster,false)
 
 func choose_team(nation:int,roster:Array,ready:bool):
@@ -531,6 +531,8 @@ func _guest_packet(d:Array):
 			_load()
 		"go":
 			if state in ["loading","deploying"]:_go()
+		"site":
+			if state in ["loading","deploying","battle"] and match_room:match_room.receive_site(d)
 		"event":
 			if state=="battle":match_room.effect(d)
 		"final":
@@ -617,7 +619,7 @@ func poll():
 	if not hosting:
 		var limit=40000 if state=="loading" else 10000
 		if now-_links.get(1,_started)>limit:
-			_fail("连接超时，核对双方共享权限、Beta 3 版本与房主 UDP 32445 入站")
+			_fail("连接超时，核对双方共享权限、Preview 1 版本与房主 UDP 32445 入站")
 			return
 	elif state=="loading":
 		var ready=true

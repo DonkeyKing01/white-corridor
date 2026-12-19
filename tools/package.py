@@ -1,4 +1,4 @@
-"""Assemble local 2.5.0-beta.3 distribution archives from a clean Godot export.
+"""Assemble local 2.6.0-preview.1 distribution archives from a clean Godot export.
 
 Run from the repository root with Python 3.9 or later. Uses only the standard
 library. The script performs no network operations and grants no license.
@@ -10,15 +10,15 @@ from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
 
 ROOT = Path(__file__).resolve().parents[1]
 BUILD = ROOT / "build"
-NAME = "WhiteCorridor-2.5.0-beta.3"
+NAME = "WhiteCorridor-2.6.0-preview.1"
 DOCS = (
-    "vehicles.csv", "性能对比-2.2.csv", "说明与史料.md", "优化与实测.md", "自由作战实测.csv", "战区实测.csv",
+    "PREVIEW.zh-CN.md", "net-preview-1.csv", "vehicles.csv", "性能对比-2.2.csv", "说明与史料.md", "优化与实测.md", "自由作战实测.csv", "战区实测.csv",
     "版本交替实测.csv", "战场性能采样.csv", "长局实测.csv",
 )
 LEGAL = ("Anton-OFL.txt", "NotoSansSC-OFL.txt", "Godot.txt", "Godot-ThirdParty.txt")
 ASSET_TYPES = {".gd", ".gdshader", ".uid", ".tscn", ".scn", ".tres", ".res",
                ".wav", ".ogg", ".png", ".svg", ".import"}
-TOOL_TYPES = {".py", ".gd", ".ps1", ".md"}
+TOOL_TYPES = {".json", ".py", ".gd", ".ps1", ".md"}
 EXCLUDE = {".godot", ".import", "__pycache__", "deps", "trailer", ".venv"}
 
 

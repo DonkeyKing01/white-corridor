@@ -217,7 +217,7 @@ func configure(id:int):
 	assisting=false
 	swing=0.
 	max_speed=Fleet.SPEED[id]/3.6
-	var size:Vector3=PROFILE_SIZES.get(id,Vector3.ONE)
+	var size:Vector3=Vehicle.Atelier.size_for(id) if id>=Fleet.GUEST else PROFILE_SIZES.get(id,Vector3.ONE)
 	hull_width=size.x
 	hull_length=size.y
 	framing=size.z
@@ -342,6 +342,7 @@ func tick(dt:float,throttle:float,steer:float,brake:bool,game):
 	yaw=wrapf(yaw+turn*dt,-PI,PI)
 	var move=forward()*speed*dt
 	var q=game.try_move(self,position+move)
+	if not alive:return
 	blocked=q.distance_squared_to(position)<move.length_squared()*.12 and absf(speed)>.29
 	if blocked:
 		stuck+=dt
@@ -382,7 +383,7 @@ func tick(dt:float,throttle:float,steer:float,brake:bool,game):
 
 func surface(a:Vector3,b:Vector3):
 	var center=position+global_basis.y*1.4
-	if Geometry3D.get_closest_point_to_segment(center,a,b).distance_squared_to(center)>(34. if profile==Fleet.MAUS else 23.04):return null
+	if Geometry3D.get_closest_point_to_segment(center,a,b).distance_squared_to(center)>(34. if profile==Fleet.MAUS or profile>=Fleet.GUEST else 23.04):return null
 	return shape.cast(model,a,b)
 
 func intersect(a:Vector3,b:Vector3):
@@ -441,6 +442,7 @@ func think(game,dt:float):
 		steer=.63 if code%2==0 else -.63
 		next_move=.1
 	tick(dt,run,steer,wait,game)
+	if not alive:return
 	if not line:
 		ready_time=maxf(0.,ready_time-dt*1.1)
 		watching=false

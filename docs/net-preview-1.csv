@@ -1,0 +1,11 @@
+scenario,seconds,role,os,blue_score,red_score,shots,hits,max_snapshot_bytes_host,gap_p50_ms,gap_p95_ms,gap_p99_ms,gap_max_ms,guest_rtt_p50_ms,guest_rtt_p95_ms,errors
+cross,95,0,Linux,405,65,1,1,589,,,,,,,0
+cross,95,1,Windows,405,65,1,1,,50,100,134,2116,183,650,0
+cross,95,2,Linux,405,65,1,1,,50,100,117,2100,183,500,0
+cross,95,3,Windows,405,65,1,1,,50,100,133,2166,183,417,0
+capacity,40,0,Windows,280,180,1,1,992,,,,,,,0
+capacity,40,1,Linux,280,180,1,1,,50,116,133,1666,233,900,0
+capacity,40,2,Windows,280,180,2,2,,50,102,134,1733,250,3200,0
+capacity,40,3,Linux,280,180,2,2,,50,117,150,1666,234,817,0
+taps,26,0,Windows,375,0,0,0,620,,,,,,,0
+taps,26,1,Windows,375,0,12,0,,50,100,133,250,200,250,0

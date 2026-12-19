@@ -11,7 +11,7 @@ func _initialize():
 	var samples:=0
 	var draws:=0
 	var all_seen={}
-	check(F.NAME.size()==22 and F.SIDES.size()==EXPECTED.size(),"Fleet or nation count")
+	check(F.GUEST==22 and F.NAME.size()==57 and F.SIDES.size()==EXPECTED.size(),"Fleet or nation count")
 	for i in EXPECTED.size():
 		var pool=F.pool(i)
 		var expected=EXPECTED[i]

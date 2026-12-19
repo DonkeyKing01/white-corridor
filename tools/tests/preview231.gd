@@ -145,7 +145,7 @@ func run():
 	game.set_process_input(false)
 	await process_frame
 	check(view.get_visible_rect().size==Vector2(screen_size),"unexpected logical viewport")
-	check(Fleet.NAME.size()==22,"expected 22 vehicles")
+	check(Fleet.GUEST==22 and Fleet.NAME.size()==57,"expected 22 originals and 35 additions")
 	for story in [false,true]:
 		game.deployment(story)
 		await process_frame
@@ -158,7 +158,7 @@ func run():
 		check(widths.size()==Fleet.NAME.size(),"missing silhouettes")
 		if widths.size()==Fleet.NAME.size():
 			check(widths[Fleet.MAUS]>widths[Fleet.KV2] and widths[Fleet.KV2]>widths[Fleet.MINI]*1.35,"relative vehicle scale")
-	check(samples==44*TIMES.size(),"incomplete model or phase coverage")
+	check(samples==2*Fleet.NAME.size()*TIMES.size(),"incomplete model or phase coverage")
 	print("PREVIEW231 samples=%d min_vertical=%.2f max_center_delta=%.2f %.2f failures=%d"%[
 		samples,worst_margin,worst_offset.x,worst_offset.y,failures])
 	for player in game.sound.get_children():

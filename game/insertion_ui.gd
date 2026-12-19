@@ -145,7 +145,7 @@ static func _draw_orders(ui,game,corner:Vector2,distance:float):
 		ui.text_at("红队   /   北侧" if state.north else "蓝队   /   南侧",end-100,y+76,23,side,ui.BOLD,2)
 		ui.text_at("%02d s"%seconds,end,y+76,23,ui.GOLD if seconds>10 else ui.RUST,ui.mono,2)
 	ui.text_at("座车",x,y+125,19,ui.DULL)
-	ui.text_at(Fleet.SIDES[game.own_side]+"    /    "+Fleet.NAME[game.hero.profile],x+68,y+126,22,ui.PAPER,ui.BOLD)
+	ui.text_at(Fleet.EXTENDED_SIDES[game.own_side]+"    /    "+Fleet.NAME[game.hero.profile],x+68,y+126,22,ui.PAPER,ui.BOLD)
 	ui.line(x,y+148,end,y+148)
 	ui.text_at("快捷部署",x,y+180,18,side,ui.BOLD)
 	ui.text_at("选点已锁定" if locked else "数字 1–4 或方向键切换",end,y+180,18,ui.DULL,ui.REG,2)

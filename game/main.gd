@@ -3,6 +3,7 @@ const PAINTS=["原厂旧化","松林绿","砂岩黄","冬季白","三色迷彩"]
 var cleared={}
 var medals={}
 var archive_side=0
+var archive_page=0
 var classic_map=0
 var free_setup={}
 var lineup=preload("res://lineup.gd").new()
@@ -24,6 +25,8 @@ var title_time=0.
 var ended=0.
 var sensitivity=1.
 var volume=70
+var crew_volume=80
+var crew_captions=true
 var detail=1
 # Preserve the original indices in existing profiles.
 const FRAME_LIMITS=[60,90,120,30,45]
@@ -187,7 +190,9 @@ func shutdown():
 	# Release shared resources while the graphics device is still available.
 	# Godot may finalize dynamically loaded scripts after the rendering server.
 	Unit.contact_cache.clear()
+	preload("res://atelier.gd").cache.clear()
 	preload("res://effects.gd")._grain=null
+	preload("res://collapse.gd").shard=null
 	preload("res://ground_marks.gd")._art.clear()
 	preload("res://village.gd").masonry=null
 	preload("res://climate.gd").art.clear()
@@ -209,11 +214,15 @@ func load_settings():
 		detail=0
 		fps_index=0
 	var source=settings_file
-	if source=="user://field.cfg" and not FileAccess.file_exists(source) and OS.get_user_data_dir().get_file()=="WhiteCorridor44_Beta":
-		source=OS.get_user_data_dir().get_base_dir().path_join("WhiteCorridor44/field.cfg")
+	if source=="user://field.cfg" and not FileAccess.file_exists(source) and OS.get_user_data_dir().get_file()=="WhiteCorridor44_Preview":
+		var parent=OS.get_user_data_dir().get_base_dir()
+		source=parent.path_join("WhiteCorridor44_Beta/field.cfg")
+		if not FileAccess.file_exists(source):source=parent.path_join("WhiteCorridor44/field.cfg")
 	if config.load(source)==OK:
 		sensitivity=clampf(config.get_value("controls","mouse",1.),.4,2.)
 		volume=clampi(config.get_value("audio","master",70),0,100)
+		crew_volume=clampi(config.get_value("audio","crew",80),0,100)
+		crew_captions=bool(config.get_value("audio","captions",true))
 		detail=clampi(config.get_value(video_section,"quality",detail),0,2)
 		motion_intensity=clampf(config.get_value("video","motion",1.),0.,1.)
 		fps_index=clampi(config.get_value(video_section,"fps_index",fps_index),0,fps_options.size()-1)
@@ -248,6 +257,8 @@ func _write_settings():
 		return
 	c.set_value("controls","mouse",sensitivity)
 	c.set_value("audio","master",volume)
+	c.set_value("audio","crew",crew_volume)
+	c.set_value("audio","captions",crew_captions)
 	c.set_value(video_section,"quality",detail)
 	c.set_value("video","motion",motion_intensity)
 	c.set_value(video_section,"fps_index",fps_index)
@@ -270,6 +281,7 @@ func fullscreen():
 var _shadow_size=2048
 
 func apply_settings():
+	sound.crew.configure(crew_volume,crew_captions)
 	# Keep the original atlas on standard and high settings. Re-allocate only
 	# when crossing the ECO/low boundary, never on camera or map changes.
 	var size=1024 if stable_video and detail==0 else 2048
@@ -378,7 +390,7 @@ func remember_team():
 
 # 2.0 allowed Maus and Type 94 in every army. Keep the valid seats in order.
 func migrate_team(team:Array[int],side:int):
-	var available=FleetData.pool(side)
+	var available=FleetData.pool(side,true)
 	for index in range(team.size()-1,-1,-1):
 		if team[index] not in available:team.remove_at(index)
 	if team.is_empty():team.append(available[0])
@@ -406,8 +418,8 @@ func deployment(story:bool,keep=false):
 			free_profile=tour_pick
 			paint=tour_paint
 		else:
-			own_side=clampi(free_setup.get("own",2),0,6)
-			enemy_side=clampi(free_setup.get("enemy",1),0,6)
+			own_side=clampi(free_setup.get("own",2),0,FleetData.EXTENDED_SIDES.size()-1)
+			enemy_side=clampi(free_setup.get("enemy",1),0,FleetData.EXTENDED_SIDES.size()-1)
 			arena=clampi(free_setup.get("map",0),0,MAPS.size()-1)
 			budget=clampi(free_setup.get("budget",1),0,2)
 			time_limit=free_setup.get("seconds",300)
@@ -432,11 +444,11 @@ func refresh_team():
 		roster_seed=194400+10*own_side+chapter
 		tour_side=own_side
 		tour_paint=paint
-	elif own_side==enemy_side:enemy_side=(own_side+1)%7
+	elif own_side==enemy_side:enemy_side=(own_side+1)%FleetData.EXTENDED_SIDES.size()
 	if manual_enabled:
 		manual_enabled=legal_team(manual_own,own_side) and legal_team(manual_enemy,enemy_side)
 		if manual_enabled:free_profile=manual_own[0]
-	if free_profile not in FleetData.pool(own_side):free_profile=-1
+	if free_profile not in FleetData.pool(own_side,mode!="chapter"):free_profile=-1
 	if mode=="chapter":tour_pick=free_profile
 	else:remember_team()
 	draft()
@@ -469,13 +481,14 @@ func adjust_team(item:String,step:int):
 		"战区":arena=posmod(arena+step,MAPS.size())
 		"我方阵营","参战阵营":
 			manual_enabled=false
-			own_side=posmod(own_side+step,7)
-			chapter=mini(completed(own_side),Chapters.count(own_side)-1)
+			var count=FleetData.SIDES.size() if mode=="chapter" else FleetData.EXTENDED_SIDES.size()
+			own_side=posmod(own_side+step,count)
+			if mode=="chapter":chapter=mini(completed(own_side),Chapters.count(own_side)-1)
 			free_profile=-1
 		"对手阵营":
 			manual_enabled=false
-			enemy_side=posmod(enemy_side+step,7)
-			if enemy_side==own_side:enemy_side=posmod(enemy_side+step,7)
+			enemy_side=posmod(enemy_side+step,FleetData.EXTENDED_SIDES.size())
+			if enemy_side==own_side:enemy_side=posmod(enemy_side+step,FleetData.EXTENDED_SIDES.size())
 		"行动章节":chapter=posmod(chapter+step,Chapters.count(own_side))
 		"手动编队":
 			lineup.open(self)
@@ -493,7 +506,7 @@ func adjust_team(item:String,step:int):
 				manual_own.push_front(pick)
 				refresh_team()
 				return
-			var ids=[-1]+FleetData.pool(own_side)
+			var ids=[-1]+FleetData.pool(own_side,mode!="chapter")
 			free_profile=ids[posmod(ids.find(free_profile)+step,ids.size())]
 		"我方涂装":paint=posmod(paint+step,PAINTS.size())
 		"对手涂装":rival_paint=posmod(rival_paint+step,PAINTS.size())
@@ -642,6 +655,7 @@ func reached_checkpoint():
 	checkpoint["saved"]=alarms_saved
 	checkpoint["bursts"]=bursts
 	checkpoint["seed"]=run_seed
+	checkpoint["structures"]=field.structures.snapshot()
 	write_checkpoint()
 	event("进度已保存    /    "+ORDER[stage],1,3.)
 
@@ -650,6 +664,7 @@ func restore_checkpoint():
 	chosen=clampi(checkpoint.get("profile",0),0,1)
 	begin()
 	var data=checkpoint
+	field.structures.restore(self,data.get("structures",[]))
 	stage=data.stage
 	time=data.time
 	ammo=data.ammo
@@ -749,8 +764,8 @@ func choices():
 		"lineup":return lineup.actions
 		"chapter":return ["部署出发","参战阵营","行动章节","我的座车","我方涂装","作战难度","返回标题"]
 		"pause":return ["继续行动","重新部署","操作手册","设置","返回标题"]
-		"settings":return ["主音量","鼠标灵敏度","画面质量","全屏显示","镜头震动","命中提示","曳光效果","帧率上限","返回"]
-		"history":return FleetData.SIDES+["返回"]
+		"settings":return ["主音量","鼠标灵敏度","画面质量","全屏显示","镜头震动","命中提示","曳光效果","帧率上限","乘员语音","语音字幕","返回"]
+		"history":return FleetData.EXTENDED_SIDES+["上一页","下一页","返回"]
 		"guide":return ["返回"]
 		"loss","win","draw":
 			if skirmish:
@@ -783,8 +798,12 @@ func choose(idx,direction=1):
 	if mode in ["deploy","chapter"]:
 		adjust_team(item,direction)
 		return
-	if mode=="history" and idx<FleetData.SIDES.size():
-		archive_side=idx
+	if mode=="history" and item!="返回":
+		if idx<FleetData.EXTENDED_SIDES.size():
+			archive_side=idx
+			archive_page=0
+		else:
+			archive_page=posmod(archive_page+(-1 if item=="上一页" else 1),ceili(FleetData.pool(archive_side,true).size()/6.))
 		cursor=idx
 		return
 	if net.state=="result" and item=="调整编队":
@@ -805,7 +824,9 @@ func choose(idx,direction=1):
 			parent_page=mode
 			parent_cursor=idx
 			mode={"操作手册":"guide","战地档案":"history","设置":"settings"}[item]
-			if mode=="history":archive_side=tour_side
+			if mode=="history":
+				archive_side=tour_side
+				archive_page=0
 			cursor=archive_side if mode=="history" else 0
 		"退出":shutdown()
 		"返回标题":open_menu()
@@ -817,6 +838,12 @@ func choose(idx,direction=1):
 		"画面质量":
 			detail=posmod(detail+direction,3)
 			apply_settings()
+		"乘员语音":
+			crew_volume=posmod(crew_volume+10*direction,110)
+			sound.crew.configure(crew_volume,crew_captions)
+		"语音字幕":
+			crew_captions=not crew_captions
+			sound.crew.configure(crew_volume,crew_captions)
 		"主音量":
 			volume=posmod(volume+10*direction,110)
 			apply_settings()
@@ -836,7 +863,8 @@ func toggle_display():
 
 func _navigate(step:int):
 	if mode=="history":
-		archive_side=posmod(archive_side+step,FleetData.SIDES.size())
+		archive_side=posmod(archive_side+step,FleetData.EXTENDED_SIDES.size())
+		archive_page=0
 		cursor=archive_side
 	else:
 		cursor=posmod(cursor+step,choices().size())
@@ -898,6 +926,8 @@ func _input(e):
 						var origin=cursor
 						choose(choices().find("操作手册"))
 						parent_cursor=origin
+				KEY_PAGEUP,KEY_PAGEDOWN:
+					if mode=="history":choose(FleetData.EXTENDED_SIDES.size()+int(e.keycode==KEY_PAGEDOWN))
 				KEY_UP,KEY_W:_navigate(-1)
 				KEY_DOWN,KEY_S:_navigate(1)
 				KEY_ENTER,KEY_KP_ENTER,KEY_SPACE:choose(cursor)
@@ -1020,6 +1050,7 @@ func _process(dt):
 		camera.look_at(hero.position+Vector3.UP*1.8+Vector3.LEFT.rotated(Vector3.UP,ang)*2.1)
 		camera.fov=48.
 	var speed=(absf(hero.speed)+absf(hero.turn)*4.)/hero.max_speed if mode=="play" else 0.
+	sound.crew.monitor(self,dt)
 	sound.update(dt,speed,menu,danger)
 	grade.set_shader_parameter("blackout",blackout)
 	grade.set_shader_parameter("damage",minf(1.,under_fire*.64)+(.23 if hero.hp<hero.max_hp*.35 else 0.))

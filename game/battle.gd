@@ -29,7 +29,7 @@ const LANDSCAPE=["雪谷与锯木场","冰河与铁路","林场与山路","山�
 const THEATERS=["阿登山地","维斯瓦河","暮色林场","双岭隘口","埃及西部沙漠","关岛西海岸","法国西北部"]
 func legal_team(team:Array,nation:int)->bool:
 	if team.is_empty() or team.size()>FleetData.MAX_TEAM:return false
-	var pool=FleetData.pool(nation)
+	var pool=FleetData.pool(nation,true)
 	for id in team:
 		if id not in pool:return false
 	return manual_unlimited or FleetData.spent(team)<=FleetData.FUNDS[budget]
@@ -43,8 +43,8 @@ func draft():
 		roster_own.assign(manual_own)
 		roster_enemy.assign(manual_enemy)
 		return
-	roster_own=FleetData.roster(own_side,budget,roster_seed,free_profile)
-	roster_enemy=FleetData.roster(enemy_side,budget,roster_seed^0x6dbcd72a)
+	roster_own=FleetData.roster(own_side,budget,roster_seed,free_profile,custom)
+	roster_enemy=FleetData.roster(enemy_side,budget,roster_seed^0x6dbcd72a,-1,custom)
 	if custom:return
 	var op=Chapters.get_mission(own_side,chapter)
 	if free_profile<0 and Chapters.STARTERS.has(op.kind):
@@ -151,6 +151,7 @@ var actual_hit=Vector3.ZERO
 var reticle=Vector3.ZERO
 var radio=""
 var radio_time=0.
+var impact_fraction=-2.
 var feedback=""
 var feedback_time=0.
 var severity=0
@@ -294,6 +295,38 @@ func open_cell(p,allow_pocket:=false):
 				if grid.is_in_boundsv(q) and not grid.is_point_solid(q) and (allow_pocket or not _nav_pockets.has(q)):return q
 	return cell
 
+func clear_footprint(boxes):
+	var cells={}
+	for box in boxes:
+		for group in sector_blocks:
+			if group.has(box):
+				group.erase(box)
+				break
+		var rect=Rect2(box.position.x,box.position.z,box.size.x,box.size.z).grow(2.36)
+		var extent=rect.grow(11.)
+		for x in range(floori(extent.position.x/18.),floori(extent.end.x/18.)+1):
+			for z in range(floori(extent.position.y/18.),floori(extent.end.y/18.)+1):
+				var key=Vector2i(x,z)
+				if nearby.has(key):nearby[key].erase(box)
+		for x in range(floori(rect.position.x/3.),ceili(rect.end.x/3.)+1):
+			for z in range(floori(rect.position.y/3.),ceili(rect.end.y/3.)+1):
+				if grid.is_in_bounds(x,z) and rect.has_point(Vector2(x,z)*3.):cells[Vector2i(x,z)]=true
+	for cell in cells:
+		var point=Vector3(cell.x*3.,0.,cell.y*3.)
+		if cell in wreck_cells or (arena_loaded==5 and point.x<field.shore(point.z)+6.):continue
+		var solid=false
+		for b in nearby_blocks(point):
+			if Rect2(b.position.x,b.position.z,b.size.x,b.size.z).grow(2.36).has_point(Vector2(point.x,point.z)):
+				solid=true
+				break
+		grid.set_point_solid(cell,solid)
+	_nav_pockets.clear()
+	if not wreck_cells.is_empty():_find_nav_pockets(0)
+	for unit in units:
+		if not unit.alive:continue
+		unit.next_move=minf(unit.next_move,.36)
+
+
 func path(a,b):
 	var result=PackedVector3Array()
 	# Keep units already inside a pocket on their own side of the obstacle.
@@ -399,6 +432,8 @@ func prepare(title=false):
 	var preview=title and mode in ["chapter","deploy"]
 	if preview:east=arena==1
 	select_field(preview or east or (large and not title),arena if preview else -1)
+	field.structures.reset(self)
+	impact_fraction=-2.
 	seen_vehicle=null
 	report={}
 	report_timer=0.
@@ -502,7 +537,12 @@ func message(line,duration=4.8):
 	radio_time=duration
 	sound.play("radio",-4)
 
+func impact_message(line,level=1,fraction=-1.):
+	event(line,level,1.95)
+	impact_fraction=fraction
+
 func event(line,level=0,duration=1.8):
+	impact_fraction=-2.
 	feedback=line
 	feedback_time=duration
 	severity=level
@@ -548,7 +588,10 @@ func try_move(u:Unit,p:Vector3)->Vector3:
 	var dir:Vector3=u.forward()
 	var radius:float=1.53*u.hull_width
 	var reach:float=1.42*u.hull_length
-	for box1:AABB in nearby_blocks(p):
+	# The last hit can remove several wall sections during this sweep.
+	var boxes=nearby_blocks(p)
+	if absf(u.speed)>3. and not boxes.is_empty():boxes=boxes.duplicate()
+	for box1:AABB in boxes:
 		if absf(p.x-box1.position.x)>box1.size.x+reach+radius+.32 or absf(p.z-box1.position.z)>box1.size.z+reach+radius+.32:continue
 		var x:=box1.position.x
 		var z:=box1.position.z
@@ -556,7 +599,12 @@ func try_move(u:Unit,p:Vector3)->Vector3:
 			var q:=p+dir*s*reach
 			var off:=Vector3(q.x-clampf(q.x,x,x+box1.size.x),0,q.z-clampf(q.z,z,z+box1.size.z))
 			if off.length_squared()<radius*radius:
-				p+=off.normalized()*(radius-off.length())
+				var n:=off.normalized()
+				if n==Vector3.ZERO:n=-dir*signf(u.speed)
+				if field.structures.hull_vs_wall(self,u,box1,q-off,n):break
+				p+=n*(radius-off.length())
+				if not u.alive:return u.position
+	if not u.alive:return u.position
 	# Keep ordered corrections, but compute each pair's axes and gap once.
 	var front:Vector3=dir*(1.26*u.hull_length)
 	for v:Unit in units:
@@ -571,7 +619,13 @@ func try_move(u:Unit,p:Vector3)->Vector3:
 				var d:=p+offset-center-back*b
 				d.y=0.
 				var distance:=d.length()
-				if distance<gap:p+=d.normalized()*(gap-distance)
+				if distance<gap:
+					var n:=d.normalized()
+					if n==Vector3.ZERO:n=(p-center).normalized()
+					var point:=p+offset-d*.5+Vector3.UP
+					if v.alive:field.structures.ram(self,u,v,n,point)
+					if not u.alive:return u.position
+					p+=n*(gap-distance)
 	if arena_loaded==5:p.x=maxf(p.x,field.shore(p.z)+5.2)
 	return p
 
@@ -727,6 +781,8 @@ func process_shells(dt):
 		if pair[1]!=null or pair[3]!=null or pair[4]:
 			if pair[1]!=null and pair[1].alive:
 				if net.state!="battle" or net.hosting:impact(pair[1],b.owner,at,pair[2],b.vel,b.origin.distance_to(at),b.credited,b.get("profile",-1))
+			elif pair[3]!=null and field.structures.by_box.has(pair[3]):
+				field.structures.shell(self,b,pair)
 			else:
 				flight.scenery(self,b,pair)
 			flight.store_tracer(b.node)
@@ -787,6 +843,7 @@ func advance_alarms(dt,held):
 			if u!=hero or zoom==0:fx.warning(u.position+Vector3.UP*2.25)
 
 func advance_feedback(dt):
+	field.structures.advance(self,dt)
 	sound.advance(dt)
 	flight.advance(dt)
 	for i in range(secondaries.size()-1,-1,-1):
@@ -865,6 +922,7 @@ func impact(victim,source,p,surface_hit,motion,travel,credited=null,shot_profile
 		if friendly and source==hero:
 			event("误中友军  ·  "+FleetData.CODE[victim.profile]+"   /   "+Contact.OUTCOME[result]+("  −%d"%roundi(dmg) if dmg>0. else ""),2,2.8)
 		if credited:
+			sound.crew.confirmation(result,victim.hp<=0.)
 			hits+=1
 			hit_tally[result]+=1
 			part_tally[zone]+=1
@@ -1099,7 +1157,11 @@ func simulation(dt,gas,steer,brake,trigger,repair,emergency=false):
 		if c.t<0:clouds.erase(c)
 	if hero.alive:
 		hero.recover_parts(dt)
+		var driver=hero
 		hero.tick(dt,gas,steer,brake,self)
+		if mode!="play":return
+		if hero!=driver:trigger=false
+	if hero.alive:
 		maintain(dt,repair)
 		aim_camera(dt)
 	else:
@@ -1118,5 +1180,6 @@ func simulation(dt,gas,steer,brake,trigger,repair,emergency=false):
 		if u.remote_control:net.match_room.drive(u,dt)
 		elif large:ops.ai.step(self,u,dt)
 		elif u.enemy:u.think(self,dt)
+		if mode!="play":return
 	process_shells(dt)
 	if mode=="play":objectives(dt)

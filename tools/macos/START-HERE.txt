@@ -1,6 +1,10 @@
-白色走廊 2.5.0-beta.3    /    WHITE CORRIDOR
+白色走廊 2.6.0-preview.1    /    WHITE CORRIDOR
 
-好友联机    /    2–4 人    /    同一版 2.5.0-beta.3
+预览版    /    9 个阵营 57 种车辆配置，含 35 种扩展配置。战役沿用原二战车表。
+手动编队可翻页，好友房按 PgUp/PgDn 切换车型页，按住 Shift 可查看对手。设置可调乘员语音与字幕。
+建筑可被炮火摧毁。冲撞时车重、接近速度及角度都会影响损伤。请留意友伤规则。
+
+好友联机    /    2–4 人    /    同一版 2.6.0-preview.1
 自由作战按 L。房主选择局域网或 Tailscale 的 IPv4 建房，复制地址给好友。
 房主与首位加入者各任一方队长。双方共用相同预算上限，队长各自选国家、座车和编队。
 其他玩家从队内选车。客人准备后，房主开局。每位玩家选点确认，60 秒倒计时结束后自动部署。
@@ -9,24 +13,24 @@
 两人用独立 Tailscale 网络轮流建房时，需要互相共享各自的设备并接受邀请。房主允许 UDP 32445 入站。
 127.0.0.1 只用于同机。仅与信任的朋友联机。按住 N 看名册和往返延迟，Esc 和地图保持实时。
 断线后 AI 接手。在原设备使用原昵称和地址可重新加入，房主退出会结束房间。
-单人和好友房共用本 Beta 的独立存档。正式版存档保留在原目录。
+单人和好友房共用本预览版 的独立存档。正式版存档保留在原目录。
 
 macOS · Universal 2 · Apple Silicon + Intel x86_64
 
-解压 ZIP，将 White Corridor Beta.app 拖入「应用程序」，双击运行。
+解压 ZIP，将 White Corridor Preview.app 拖入「应用程序」，双击运行。
 建议使用支持 Metal 的 Mac、键盘和带滚轮的鼠标。游戏界面及操作手册为简体中文。
 按 F1 查看按键。部分 Mac 键盘需要同时按住 Fn。按 Esc 暂停。
-存档与设置位于 ~/Library/Application Support/WhiteCorridor44_Beta/。
+存档与设置位于 ~/Library/Application Support/WhiteCorridor44_Preview/。
 
 本版采用临时签名，未经 Apple Developer ID 签名或苹果公证。macOS 可能阻止首次启动。
 已在 Windows 上完成跨平台导出、双架构静态检查和游戏资源测试，Mac 实机运行待验证。
 请先核对下载来源与校验值。系统的安全提示请参考下面的 Apple 官方说明。
 
-Extract the ZIP, move White Corridor Beta.app to Applications and open it.
+Extract the ZIP, move White Corridor Preview.app to Applications and open it.
 The game uses Godot Forward+ and requires a compatible graphics device.
 A mouse with a scroll wheel and a keyboard are recommended. Press F1 for the
 controls or Fn + F1 on some Mac keyboards. The interface is in Simplified Chinese.
-Settings and saves are stored under ~/Library/Application Support/WhiteCorridor44_Beta/.
+Settings and saves are stored under ~/Library/Application Support/WhiteCorridor44_Preview/.
 
 This build is ad hoc signed. It has no Apple Developer ID signature or Apple
 notarization. macOS may block the first launch. The Universal 2 binary and game

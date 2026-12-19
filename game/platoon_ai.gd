@@ -393,4 +393,4 @@ func step(game, u, dt: float) -> void:
 		dt = minf(u.brain,.19)
 	u.brain = 0.
 	_drive(game,u,dt)
-	_engage(game,u,dt)
+	if u.alive:_engage(game,u,dt)

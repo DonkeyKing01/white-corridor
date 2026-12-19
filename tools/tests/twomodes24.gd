@@ -107,16 +107,16 @@ func navigation():
 		await layout("menu",6)
 		if g.ui.rects.size()!=6:return
 		mouse(g.ui.rects[i+2].get_center())
-		await layout(pages[i],[1,8,9][i])
+		await layout(pages[i],[1,12,11][i])
 		if g.mode=="history":
-			check(g.choices()==F.SIDES+["返回"],"seven archive tabs")
-			for side in 7:
+			check(g.choices()==F.EXTENDED_SIDES+["上一页","下一页","返回"],"nine archive tabs")
+			for side in 9:
 				mouse(g.ui.rects[side].get_center())
 				check(g.archive_side==side,"archive selection "+str(side))
 			press(KEY_RIGHT)
 			check(g.archive_side==0,"archive wraps")
 			mouse(Vector2.ZERO,MOUSE_BUTTON_WHEEL_UP)
-			check(g.archive_side==6,"archive wheel")
+			check(g.archive_side==8,"archive wheel")
 		press(KEY_ESCAPE)
 		check(g.mode=="menu" and g.cursor==i+2,"return from "+pages[i])
 

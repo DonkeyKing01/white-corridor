@@ -6,23 +6,42 @@ var pools=[]
 var limit=1
 var actions=[]
 var warning=""
+const ROWS=5
+var pages:=[0,0]
 
 func open(g):
 	teams=[g.roster_own.duplicate(),g.roster_enemy.duplicate()]
-	pools=[F.pool(g.own_side),F.pool(g.enemy_side)]
+	pools=[F.pool(g.own_side,true),F.pool(g.enemy_side,true)]
 	limit=3 if g.manual_enabled and g.manual_unlimited else g.budget
 	warning=""
+	pages=[0,0]
+	for side in 2:
+		if g.manual_enabled and not teams[side].is_empty():
+			pages[side]=floori(maxi(0,pools[side].find(teams[side][0]))/float(ROWS))
+	rebuild()
+	g.cursor=0
+	g.mode="lineup"
+
+func visible_ids(side:int)->Array:
+	var start=pages[side]*ROWS
+	return pools[side].slice(start,start+ROWS)
+
+func page_count(side:int)->int:
+	return ceili(pools[side].size()/float(ROWS))
+
+func rebuild():
 	actions=[["limit"]]
 	for side in 2:
 		actions.append(["clear",side])
-		for id in pools[side]:
+		for id in visible_ids(side):
 			if side==0:actions.append(["seat",side,id])
 			actions.append(["minus",side,id])
 			actions.append(["plus",side,id])
+		if page_count(side)>1:
+			actions.append(["page",side,-1])
+			actions.append(["page",side,1])
 	actions.append(["apply"])
 	actions.append(["back"])
-	g.cursor=0
-	g.mode="lineup"
 
 func problem()->String:
 	for side in 2:
@@ -35,6 +54,7 @@ func problem()->String:
 func horizontal(g,step):
 	var action=actions[g.cursor]
 	if action[0]=="limit":act(g,g.cursor,step)
+	elif action[0]=="page":act(g,actions.find(["page",action[1],step]),step)
 	elif action[0] in ["plus","minus","seat"]:
 		var op="plus" if step>0 else "minus"
 		g.cursor=actions.find([op,action[1],action[2]])
@@ -47,6 +67,10 @@ func act(g,index:int,step:int):
 	match a[0]:
 		"limit":limit=posmod(limit+step,4)
 		"clear":teams[a[1]].clear()
+		"page":
+			pages[a[1]]=posmod(pages[a[1]]+a[2],page_count(a[1]))
+			rebuild()
+			g.cursor=actions.find(a)
 		"plus","minus","seat":
 			var roster=teams[a[1]]
 			var id=a[2]
@@ -103,11 +127,11 @@ static func draw(ui,g):
 		var over=editor.limit<3 and cost>F.FUNDS[editor.limit]
 		ui.panel(x,y,684,540,Color(ui.DEEP,.86))
 		ui.panel(x,y,684,3,tint)
-		ui.text_at(("我方    /    " if side==0 else "对手    /    ")+F.SIDES[g.own_side if side==0 else g.enemy_side],x+22,y+51,25,tint,ui.BOLD)
+		ui.text_at(("我方    /    " if side==0 else "对手    /    ")+F.EXTENDED_SIDES[g.own_side if side==0 else g.enemy_side],x+22,y+51,25,tint,ui.BOLD)
 		ui.text_at("%d 辆     ·     %d 点"%[team.size(),cost],x+549,y+50,23,ui.RUST if over else ui.PAPER,ui.BOLD,2)
 		button(ui,g,x+576,y+17,88,45,"清空",ui.DULL)
 		var i=0
-		for id in editor.pools[side]:
+		for id in editor.visible_ids(side):
 			var top=y+80.+i*75.
 			var count=team.count(id)
 			var seat=side==0 and team.size()>0 and team[0]==id
@@ -120,8 +144,12 @@ static func draw(ui,g):
 			ui.text_at(str(count),x+581,top+44,23,tint if count else ui.DULL,ui.BOLD,1)
 			button(ui,g,x+616,top+12,48,48,"+",tint,false,25)
 			i+=1
+		if editor.page_count(side)>1:
+			button(ui,g,x+20,y+470,114,48,"‹  上页",tint)
+			ui.text_at("第 %d / %d 页     ·     共 %d 款"%[editor.pages[side]+1,editor.page_count(side),editor.pools[side].size()],x+342,y+503,18,ui.PAPER,ui.BOLD,1)
+			button(ui,g,x+550,y+470,114,48,"下页  ›",tint)
 	ui.text_at("选中车型后，按左右键可连续增减。按 Esc 放弃本次调整。",x0,y0+724,19,ui.DULL)
 	var msg=editor.warning if editor.warning!="" else editor.problem()
-	ui.text_at(msg if msg!="" else "车型随阵营开放    /    德国鼠式 · 日本九四式 · 苏联 KV-2",x0,y0+776,21,ui.RUST if msg!="" else ui.CYAN,ui.BOLD)
+	ui.text_at(msg if msg!="" else "扩展车库含战后与试验车型。战役沿用二战车表。",x0,y0+776,21,ui.RUST if msg!="" else ui.CYAN,ui.BOLD)
 	button(ui,g,x0+1134,y0+701,262,79,"应用编队",ui.GOLD,editor.problem()=="",24)
 	button(ui,g,x0+914,y0+701,198,79,"取消",ui.PAPER,false,22)

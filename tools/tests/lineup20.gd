@@ -53,15 +53,23 @@ func click(item:Array):
 
 func check_editor():
 	for side in 2:
-		var pool=F.pool(g.own_side if side==0 else g.enemy_side)
+		var pool=F.pool(g.own_side if side==0 else g.enemy_side,true)
 		check(g.lineup.pools[side]==pool,"editor pool")
-		for id in [19,20,21]:
-			check(g.lineup.actions.has(["plus",side,id])==(id in pool),"invalid addition action")
-			if side==0:check(g.lineup.actions.has(["seat",side,id])==(id in pool),"invalid driver action")
+		var seen=[]
+		var pages=g.lineup.page_count(side)
+		for page in pages:
+			var rows=g.lineup.visible_ids(side)
+			for id in F.CODE.size():
+				check(g.lineup.actions.has(["plus",side,id])==(id in rows),"invalid addition action")
+				if side==0:check(g.lineup.actions.has(["seat",side,id])==(id in rows),"invalid driver action")
+			seen.append_array(rows)
+			if pages>1:action(["page",side,1])
+		check(seen.size()==pool.size() and pool.all(func(id):return seen.count(id)==1),"all vehicles reachable")
+		while g.lineup.pages[side]!=0:action(["page",side,1])
 
 func check_rosters():
-	for id in g.roster_own:check(id in F.pool(g.own_side),"foreign vehicle in player team")
-	for id in g.roster_enemy:check(id in F.pool(g.enemy_side),"foreign vehicle in opponent team")
+	for id in g.roster_own:check(id in F.pool(g.own_side,true),"foreign vehicle in player team")
+	for id in g.roster_enemy:check(id in F.pool(g.enemy_side,true),"foreign vehicle in opponent team")
 
 func unlimited():
 	for i in 3:

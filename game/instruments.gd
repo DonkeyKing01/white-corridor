@@ -102,6 +102,7 @@ func paint_map(brush):
 		for p in game.field.tree_points:
 			if absf(p.x)<493 and absf(p.y)<644:brush.draw_circle(map_to(p.x,p.y),4.,Color(.19,.35,.23,.25))
 		for b in game.field.houses:
+			if game.field.structures.fallen_at(b.x,b.y):continue
 			var span=Vector2(b.z,b.w)*map_scale
 			brush.draw_rect(Rect2(map_to(b.x,b.y)-span*.5,span),Color("#655c4b"))
 		for lane in game.field.lanes():
@@ -121,6 +122,7 @@ func paint_map(brush):
 		if absf(p.x)<151. and absf(p.y)<199.:
 			brush.draw_circle(map_to(p.x,p.y),7.,Color(.22,.32,.21,.22))
 	for b in game.field.houses:
+		if game.field.structures.fallen_at(b.x,b.y):continue
 		if absf(b.y)<199.:
 			var size1=Vector2(b.z,b.w)*map_scale
 			brush.draw_rect(Rect2(map_to(b.x,b.y)-size1*.5,size1),Color("#776c5a"))
@@ -187,7 +189,16 @@ func battle():
 	if hero.danger_left>0. and not game.show_map:alarm(hero)
 	if game.feedback_time>0.:
 		var clr=[PAPER,GOLD,RUST][game.severity]
-		text_at(game.feedback,C.x,(H-29 if game.campaign else H-62) if quiet else C.y+105,19 if quiet else 22,clr,BOLD,1,6)
+		if game.impact_fraction>=-1.:
+			var y=C.y-142.
+			var w=maxf(262.,BOLD.get_string_size(game.feedback,HORIZONTAL_ALIGNMENT_LEFT,-1,20).x+48.)
+			panel(C.x-w*.5,y,w,43,Color(DEEP,.86))
+			panel(C.x-w*.5,y,3,43,clr)
+			if game.impact_fraction>0.:
+				panel(C.x-w*.5,y+43,w,3,Color(DEEP,.65))
+				panel(C.x-w*.5,y+43,w*game.impact_fraction,3,GOLD)
+			text_at(game.feedback,C.x,y+29,20,clr,BOLD,1)
+		else:text_at(game.feedback,C.x,(H-29 if game.campaign else H-62) if quiet else C.y+105,19 if quiet else 22,clr,BOLD,1,6)
 	if game.service>0:
 		text_at("抢修中   %.1f s"%(6.-game.service),C.x,H-197,19,GOLD,BOLD,1,5)
 		panel(C.x-94,H-181,188,5,shield)
@@ -773,9 +784,9 @@ func arena_order():
 	var x=W-38
 	panel(x-326,31,326,110,Color(DEEP,.66))
 	if game.campaign:
-		text_at(Fleet.SIDES[game.own_side],x-307,64,20,CYAN,BOLD)
+		text_at(Fleet.EXTENDED_SIDES[game.own_side],x-307,64,20,CYAN,BOLD)
 		text_at("%02d   /   %02d"%op.score,x-163,65,24,PAPER,mono,1)
-		text_at(Fleet.SIDES[game.enemy_side],x-17,64,20,RUST,BOLD,2)
+		text_at(Fleet.EXTENDED_SIDES[game.enemy_side],x-17,64,20,RUST,BOLD,2)
 		text_at("击毁",x-180,114,16,CYAN,BOLD,1)
 	else:
 		# Two fixed number columns leave the center mark and nation names in
@@ -784,11 +795,11 @@ func arena_order():
 		var theirs=str(op.score[1])
 		var digits=maxi(ours.length(),theirs.length())
 		var fs=25 if digits<=4 else 21 if digits==5 else 18 if digits==6 else 16
-		text_at(Fleet.SIDES[game.own_side],x-307,63,17,CYAN,BOLD)
+		text_at(Fleet.EXTENDED_SIDES[game.own_side],x-307,63,17,CYAN,BOLD)
 		text_at(ours,x-177,64,fs,PAPER,mono,2)
 		text_at("/",x-163,64,20,DULL,mono,1)
 		text_at(theirs,x-149,64,fs,PAPER,mono)
-		text_at(Fleet.SIDES[game.enemy_side],x-17,63,17,RUST,BOLD,2)
+		text_at(Fleet.EXTENDED_SIDES[game.enemy_side],x-17,63,17,RUST,BOLD,2)
 		text_at("积分" if op.points_mode else "击毁",x-180,114,16,CYAN,BOLD,1)
 	line(x-307,78,x-18,78)
 	text_at(timer_label(ceili(op.remaining)),x-307,119,30,GOLD,mono)
@@ -967,9 +978,9 @@ func _mission_map_panel():
 	_mission_text(op.mission.title,x,y+59.,width-145.,34,PAPER)
 	text_at(op.stage_text(),right,y+57,20,CYAN,BOLD,2)
 	text_at("击毁",x,y+101,17,DULL,BOLD)
-	text_at(Fleet.SIDES[game.own_side],x+62,y+101,18,CYAN,BOLD)
+	text_at(Fleet.EXTENDED_SIDES[game.own_side],x+62,y+101,18,CYAN,BOLD)
 	text_at("%02d  /  %02d"%op.score,x+198,y+102,22,PAPER,mono,1)
-	text_at(Fleet.SIDES[game.enemy_side],x+342,y+101,18,RUST,BOLD,2)
+	text_at(Fleet.EXTENDED_SIDES[game.enemy_side],x+342,y+101,18,RUST,BOLD,2)
 	text_at(timer_label(ceili(op.remaining)),right,y+102,24,GOLD,mono,2)
 
 	panel(x,y+123,width,151,Color(PAPER,.065))
@@ -1063,11 +1074,11 @@ func big_map():
 		text_at("出发地",start.x+15,start.y+5,16,MAP_BLUE,BOLD)
 		var dy=C.y-450.
 		text_at(game.MAPS[game.arena],x,138+dy,43,PAPER,BOLD)
-		text_at(Fleet.SIDES[game.own_side],x,183+dy,19,CYAN,BOLD)
+		text_at(Fleet.EXTENDED_SIDES[game.own_side],x,183+dy,19,CYAN,BOLD)
 		text_at(str(op.score[0]),x+160,184+dy,22,PAPER,mono,2)
 		text_at("/",x+176,184+dy,20,DULL,mono,1)
 		text_at(str(op.score[1]),x+192,184+dy,22,PAPER,mono)
-		text_at(Fleet.SIDES[game.enemy_side],x+350,183+dy,19,RUST,BOLD,2)
+		text_at(Fleet.EXTENDED_SIDES[game.enemy_side],x+350,183+dy,19,RUST,BOLD,2)
 		text_at(timer_label(ceili(op.remaining)),x+475,184+dy,24,GOLD,mono,2)
 		line(x,209+dy,x+475,209+dy)
 		for j in 4:

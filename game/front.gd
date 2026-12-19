@@ -20,6 +20,7 @@ var mono=SystemFont.new()
 var game
 var rects=[]
 var friends_button=Rect2()
+var garage_button=Rect2()
 var W:float
 var H:float
 var C:Vector2
@@ -132,7 +133,7 @@ func vehicle_stats(id,x,y,w,columns):
 		if columns==4:line(pos+43,row-6,pos+width-43,row-6,hair)
 		text_at(str(score),pos+(width if columns==4 else 84.),row,18,PAPER,mono,2)
 	text_at(note,x,row+28,16,DULL)
-	if columns==4:text_at("车体失效后   %.1f s   恢复至重伤"%d[3],x+w,row+28,16,DULL,REG,2)
+	if columns==4:text_at("失效需抢修包    /    停车长按 R 6 秒",x+w,row+28,16,DULL,REG,2)
 
 func header(label,code,offset=0.):
 	panel(left,68+offset,33,4,GOLD)
@@ -191,6 +192,14 @@ func _mode_entry(index,x,y,w,label,tag,detail,selection):
 	text_at(detail,x+25,y+81,18,ink,REG)
 	text_at(selection,x+25,y+110,17,Color(INK,.89) if active else CYAN,REG)
 
+func garage_link(x,y):
+	garage_button=Rect2(x,y,154,51)
+	var hover_link=garage_button.has_point(get_local_mouse_position())
+	draw_rect(garage_button,PAPER if hover_link else GOLD)
+	panel(x+12,y+11,29,29,INK)
+	text_at("G",x+27,y+33,20,PAPER,mono,1)
+	text_at("车辆库",x+62,y+33,20,INK,BOLD)
+
 func title():
 	fade("left",0,0,W*.70,H)
 	fade("up",0,H-240,W,240,.85)
@@ -223,6 +232,7 @@ func title():
 		entry(i+2,x,y+626+i*46,w,45,names[i+2],"F1" if i==0 else "")
 	text_at("方向键或滚轮选择    /    Enter 确认",x+1,H-39,17,DULL)
 	var end=W-left
+	garage_link(end-154,y+48)
 	text_at(Fleet.NAME[game.hero.profile],end,H-94,25,PAPER,BOLD,2,3)
 	text_at("%.1f 吨     /     %d 人"%[Fleet.MASS[game.hero.profile],Fleet.CREW[game.hero.profile]],end,H-65,17,CYAN,REG,2,3)
 	text_at(("ECO     /     " if game.stable_video else "")+"版本 "+game_version,end,H-37,16,DULL,REG,2)
@@ -294,6 +304,7 @@ func deployment():
 	fade("down",0,0,W,216,.84)
 	header("战役模式" if story else "自由作战","CAMPAIGN     /     16" if story else "SKIRMISH     /     PVE + LAN")
 	if not story:
+		garage_link(x+w+14,111)
 		friends_button=Rect2(x+w-156,111,156,51)
 		var over_link=friends_button.has_point(get_local_mouse_position())
 		draw_rect(friends_button,PAPER if over_link else CYAN)
@@ -435,8 +446,8 @@ func book():
 	header("操作手册","FIELD  MANUAL     /     F1")
 	var rows=[
 		["W  S","前进 / 倒车"],["A  D","车体左转 / 右转"],["SPACE","制动"],["鼠标 / 按中键","瞄准 / 自由观察"],
-		["左键","开火，按住可连续射击"],["右键 / 滚轮","切换视野 / 调整倍率"],["C","视角转回车头"],
-		["Q","释放烟幕"],["长按 R","停车 6 秒，恢复耐久上限的 43%"],["按住 TAB","战术地图"],["H","隐藏或恢复界面"],["ESC","暂停 / 继续"]]
+		["左键 / E","开火，按住连射 / 切换 AP 与 HE"],["右键 / 滚轮","切换视野 / 调整倍率"],["C","视角转回车头"],
+		["Q","释放烟幕"],["长按 R / X","停车抢修 6 秒 / 弃车 3 秒"],["按住 TAB","战术地图"],["H","隐藏或恢复界面"],["ESC","暂停 / 继续"]]
 	for i in rows.size():
 		var x=left+(i%2)*544
 		var y=214+floori(i/2.)*51
@@ -448,10 +459,11 @@ func book():
 		var x=left+477+i*126
 		panel(x,515,34,6,PART_TINT[i])
 		text_at(PART_STATE[i],x+45,526,19,PART_TINT[i],BOLD)
-	text_at("车体受损会拖慢装填，炮塔或战斗室受损会拖慢瞄准，履带受损会减速、跑偏。",left,561,19,PAPER)
-	text_at("部件耐久降至一半转为重伤，归零后暂时失效，倒计时结束恢复至重伤。抢修可修复全部部件。",left,595,19,PAPER)
-	text_at("殉爆警报响起时长按 F 处置 1.25 秒。老兵模式可在设置中开启详细命中提示。",left,629,19,CYAN)
-	text_at("在安全的己方据点补给 4 秒可修复全部部件、恢复耐久上限的 22%。阵亡后按 0–5 选择复活点。",left,663,19,CYAN)
+	text_at("车体受损会拖慢装填，炮塔或战斗室受损会拖慢瞄准，履带受损会减速、跑偏。",left,557,18,PAPER)
+	text_at("部件耐久减半转为重伤，归零后失效。停车长按 R 修理，松键、移动或中弹会中断。",left,586,18,GOLD,BOLD)
+	text_at("抢修消耗 1 个抢修包，6 秒修好全部部件并回复整车耐久上限的 43%。无包时按 6 呼叫机动补给。",left,615,18,PAPER)
+	text_at("己方安全据点补给 4 秒可补充抢修包、修复轻重伤并回复 22% 耐久。失效部件仍需手动修理。",left,644,18,CYAN)
+	text_at("履带失效且抢修包用尽，可原地作战或长按 X 3 秒弃车。弃车计作阵亡，战役中可能导致任务失败。",left,673,18,CYAN)
 	var dx=left+1072
 	text_at("装甲排命令",dx,216,24,GOLD,BOLD)
 	for j in 7:
@@ -459,6 +471,8 @@ func book():
 	text_at("地图左键选点，右键派驻",dx,531,19,GOLD)
 	text_at("标准难度打开地图暂停战斗",dx,570,18,DULL)
 	text_at("老兵难度打开地图战斗继续",dx,605,18,DULL)
+	text_at("殉爆时按住 F 处置 1.25 秒",dx,640,18,GOLD)
+	text_at("阵亡后按 0–5 选择复活点",dx,675,18,DULL)
 	line(left,H-206,W-left,H-206)
 	for i in 2:
 		var x=left+305+i*551
@@ -609,7 +623,7 @@ func battle_result():
 			var value:String
 			match j:
 				0:
-					label=game.Contact.OUTCOME[3-i]
+					label="部分贯穿 / 破片" if i==1 else game.Contact.OUTCOME[3-i]
 					value=str(game.hit_tally[3-i])
 				1:
 					label="炮塔 / 战斗室" if i==1 else game.ZONE_NAMES[i]
@@ -650,7 +664,7 @@ func result():
 	for j in 4:
 		var i=3-j
 		var y=400+j*43
-		text_at(game.Contact.OUTCOME[i],left+513,y,19,DULL)
+		text_at("部分贯穿 / 破片" if i==2 else game.Contact.OUTCOME[i],left+513,y,19,DULL)
 		text_at(str(game.hit_tally[i]),left+794,y,21,PAPER,mono,2)
 		line(left+513,y+12,left+795,y+12)
 	text_at("命中部位",left+891,353,23,GOLD,BOLD)
@@ -682,10 +696,12 @@ func _draw():
 	left=roundf(W*.065)
 	rects.clear()
 	friends_button=Rect2()
+	garage_button=Rect2()
 	if game.mode!="friends":game.friends_ui.hide_inputs()
 	option_centers.clear()
 	match game.mode:
 		"menu":title()
+		"garage":game.hangar.draw(self)
 		"chapter","deploy":deployment()
 		"friends":game.friends_ui.draw(self,game)
 		"insertion":preload("res://insertion_ui.gd").draw(self,game)

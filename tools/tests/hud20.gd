@@ -3,7 +3,7 @@ extends SceneTree
 # With an explicitly selected display adapter, keep the script and set --log-file
 # "$PWD/checks/v24/hud/render.log" --windowed --resolution 1280x720 -- --stable-video.
 # The graphical run also saves review frames without touching the player's profile.
-const OUT="res://../checks/v24/hud"
+var output="res://../checks/v24/hud"
 const Fleet=preload("res://fleet.gd")
 
 class Fixture extends "res://main.gd":
@@ -21,10 +21,12 @@ class Probe extends "res://instruments.gd":
 	var captions=[]
 	var bars=[]
 	var frame=0
+	var progress=[]
 	func _draw():
 		frame+=1
 		captions.clear()
 		bars.clear()
+		progress.clear()
 		super._draw()
 	func text_at(s,x,y,fs=20,color=PAPER,font=REG,align=0,outline=0):
 		var span=font.get_string_size(s,HORIZONTAL_ALIGNMENT_LEFT,-1,fs).x
@@ -33,6 +35,7 @@ class Probe extends "res://instruments.gd":
 		super.text_at(s,x,y,fs,color,font,align,outline)
 	func panel(x,y,w,h,col):
 		if h==7:bars.append([x,y,w,col])
+		if h==4 and y==H-181 and x==C.x-239:progress.append(w)
 		super.panel(x,y,w,h,col)
 	func shown(s):
 		return captions.any(func(a):return a[0]==s)
@@ -41,7 +44,10 @@ var g
 var ui
 var failed=false
 var headless=DisplayServer.get_name()=="headless"
-func _initialize():run.call_deferred()
+func _initialize():
+	for arg in OS.get_cmdline_user_args():
+		if arg.begins_with("--frames="):output=arg.trim_prefix("--frames=")
+	run.call_deferred()
 
 func check(condition,msg):
 	if condition:return
@@ -60,14 +66,14 @@ func snap(label=""):
 	print("HUD24 ",label," ",ui.size," ",ui.captions.size()," labels")
 	if not headless:
 		await RenderingServer.frame_post_draw
-		check(root.get_texture().get_image().save_png(OUT.path_join(label+".png"))==OK,label)
+		check(root.get_texture().get_image().save_png(output.path_join(label+".png"))==OK,label)
 
 func check_preview(id):
 	check(ui.shown(Fleet.NAME[id]),"profile name "+Fleet.CODE[id])
 	check(ui.captions.any(func(a):return a[0].contains(Fleet.NOTE[id])),"profile note "+Fleet.CODE[id])
 	check(g.mode in ["deploy","chapter"],"preview outside a deployment page")
 	var nation=g.enemy_side if g.preview_enemy else g.own_side
-	check(id in Fleet.pool(nation) and ui.captions.any(func(a):return a[0].begins_with(Fleet.SIDES[nation]+"  ·  ") and a[2]==73),"national preview "+Fleet.CODE[id])
+	check(id in Fleet.pool(nation,g.mode=="deploy") and ui.captions.any(func(a):return a[0].begins_with(Fleet.EXTENDED_SIDES[nation]+"  ·  ") and a[2]==73),"national preview "+Fleet.CODE[id])
 	check(ui.shown("%d HP"%Fleet.HP[id]) and ui.shown("%d km/h"%Fleet.SPEED[id]),"preview HP and speed")
 	check(ui.shown("单发参考") and ui.shown(str(roundi(Fleet.BASE_DAMAGE*Fleet.HIT[id]))),"reference points")
 	check(ui.shown("游戏防护分") and ui.shown("侧面"),"profile guard labels")
@@ -79,7 +85,7 @@ func check_preview(id):
 
 func check_archive(side):
 	check(g.mode=="history" and g.archive_side==side,"archive page "+str(side))
-	var ids=Fleet.pool(side)
+	var ids=Fleet.pool(side,true).slice(6*g.archive_page,6*g.archive_page+6)
 	for id in Fleet.NAME.size():
 		check(ui.shown(Fleet.NAME[id])==(id in ids),"archive roster "+Fleet.CODE[id])
 	var last_y=0.
@@ -99,7 +105,7 @@ func check_archive(side):
 			check(a[1]>=edge and a[3]<=ui.W-ui.left+1.,"archive overlap or clipping "+str(a))
 			edge=a[3]
 	if side==1:
-		check(ui.captions.any(func(a):return a[0].contains("原型")) and ui.captions.any(func(a):return a[0].contains("架空")),"prototype disclaimer")
+		check(ui.captions.any(func(a):return a[0].contains("试验") and a[0].contains("设想")),"prototype disclaimer")
 
 func check_report():
 	var row=ui.captions.filter(func(a):return a[2]==ui.C.y+109 and a[1]>ui.C.x+400.)
@@ -139,12 +145,20 @@ func check_table():
 			check(is_equal_approx(row[1][2],maxf(1.,70.*points/cap)),"bar fraction "+str(row))
 			check(row[1][3]==ui.PART_TINT[stage],"stage color")
 			check(ui.shown("%d/%d"%[ceili(points),cap]),"part points "+str(i))
-		if stage==3:check(ui.shown("%.1f s"%maxf(.1,u.recover_left[i])),"recovery "+str(i))
+		if stage==3:check(points==0. and ui.shown("0/%d"%cap),"failed part stays at zero "+str(i))
 	check(not (u.wear[0]==3 and ui.shown("就绪")),"premature ready")
+	if u.wear[0]==3:check(ui.shown("装填失效"),"failed loader")
+	if (g.service>0. or g.abandon_time>0.) and u.danger_left<=0.:
+		var seconds=g.ABANDON_SECONDS if g.abandon_time>0. else u.KIT_SECONDS
+		var elapsed=maxf(g.service,g.abandon_time)
+		check(ui.shown("%.1f s"%(seconds-elapsed)),"work seconds")
+		check(ui.progress.size()==2 and is_equal_approx(ui.progress[1],478.*elapsed/seconds),"work bar length ")
+	else:check(ui.progress.is_empty(),"no passive recovery")
+
 
 func run():
 	if not headless:
-		DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(OUT))
+		DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(output))
 		DisplayServer.window_set_flag(DisplayServer.WINDOW_FLAG_NO_FOCUS,true)
 		DisplayServer.window_set_position(Vector2i(30000,30000))
 	g=Fixture.new()
@@ -172,15 +186,19 @@ func run():
 	g.choose(g.choices().find("操作手册"))
 	await snap("manual")
 	for s in ui.PART_STATE:check(ui.shown(s),s)
+	for phrase in ["停车抢修 6 秒 / 弃车 3 秒","松键、移动或中弹","长按 X 3 秒弃车","仍需手动修理"]:
+		check(ui.captions.any(func(a):return a[0].contains(phrase) and a[3]<ui.left+1072),"repair manual "+phrase)
 	for page in ["自由作战","战役模式"]:
 		check(ui.captions.any(func(a):return a[0].contains(page) and a[3]<=ui.W-ui.left+1.),"manual "+page)
 	g.choose(g.choices().find("返回"))
 	g.choose(g.choices().find("战地档案"))
-	check(g.choices()==Fleet.SIDES+["返回"],"national archives")
-	for side in Fleet.SIDES.size():
+	check(g.choices()==Fleet.EXTENDED_SIDES+["上一页","下一页","返回"],"national archives")
+	for side in Fleet.EXTENDED_SIDES.size():
 		g.choose(side)
-		await snap("archive-"+str(side))
-		check_archive(side)
+		for page in ceili(Fleet.pool(side,true).size()/6.):
+			if page>0:g.choose(g.choices().find("下一页"))
+			await snap("archive-%d-%d"%[side,page])
+			check_archive(side)
 	g.choose(g.choices().find("返回"))
 	for id in [Fleet.MAUS,Fleet.KV2]:
 		g.tour_side=1 if id==Fleet.MAUS else 2
@@ -203,7 +221,7 @@ func run():
 	for nation in Fleet.SIDES.size():
 		var pool=Fleet.pool(nation)
 		check(pool.has(Fleet.MAUS)==(nation==1) and pool.has(Fleet.MINI)==(nation==4) and pool.has(Fleet.KV2)==(nation==2),"national roster "+Fleet.SIDES[nation])
-	check(ui.shown("原型车") and ui.shown("豆坦"),"roster annotations")
+	check(ui.shown("失效需抢修包    /    停车长按 R 6 秒"),"repair hints")
 	for i in ui.rects.size():
 		var row=ui.rects[i]
 		check(ui.hover(row.get_center())==i and row.end.y<ui.H,"deployment choice "+str(i))
@@ -212,7 +230,7 @@ func run():
 	g.refresh_team()
 	await snap("opponent")
 	check_preview(g.roster_enemy[0])
-	check(ui.captions.any(func(a):return a[0].contains("德国 · 鼠式") and a[3]<=ui.rects[3].end.x),"deployment hint width")
+	check(ui.captions.any(func(a):return a[0].contains("扩展车库含战后") and a[3]<=ui.rects[3].end.x),"deployment hint width")
 	g.cursor=11
 	g.choose(11)
 	check(g.friendly_fire,"friendly fire toggle")
@@ -287,12 +305,73 @@ func run():
 	check_table()
 	check_report()
 	check(ui.shown(g.report.effect),"detailed override")
-	u.recover_parts(8.)
-	check(u.wear==[2,2,1,2],"functional recovery")
+	g.feedback_mode=0
+	g.under_fire=0.
+	g.supply=0
+	g.feedback_time=0.
+	g.report_timer=0.
+	u.speed=0.
+	u.turn=0.
+	var original_hp=u.hp
+	g.maintain(15.,true)
+	await snap("failed-optic")
+	check_table()
+	check(g.service==0. and u.wear==[3,3,1,2] and ui.shown("抢修包用尽   6 补给"),"no kit, no recovery")
+	check(not ui.captions.any(func(a):return a[0].contains("弃车")),"abandon requires a failed track")
+	g.supply=1
+	g.maintain(2.25,true)
+	await snap("repair-optic")
+	check_table()
+	check(ui.shown("按住 R   抢修中"),"in scope repair")
+	g.maintain(.02,false)
+	g.change_zoom(0)
+	await snap("failed")
+	check_table()
+	check(g.service==0. and u.wear==[3,3,1,2] and ui.shown("停车长按 R   抢修 6 s"),"release cancels repair")
+	g.supply=0
+	u.wear=[1,2,3,0]
+	g.ops.supply_site=0
+	g.ops.supply_time=2.
+	await snap("supply")
+	check(ui.captions.any(func(a):return a[0].contains("失效部件需长按 R 修理")),"failed part requires manual repair at depot")
+	g.ops.supply_time=0.
+	g.ops.supply_site=-1
+	await snap("immobile")
+	check_table()
+	check(ui.captions.any(func(a):return a[0].contains("长按 X 3 秒弃车")),"abandon hint")
+	g.abandon_step(u,0,true,1.8)
+	await snap("abandon")
+	check_table()
+	check(ui.captions.any(func(a):return a[0].contains("松开 X 取消")),"abandon prompt")
+	g.abandon_step(u,0,false,.01)
+	check(g.abandon_time==0. and u.alive,"X release")
+	g.abandon_step(u,0,true,.5)
+	u.danger_left=2.
 	await snap()
 	check_table()
-	g.change_zoom(0)
-	g.report_timer=0.
+	check(ui.shown("殉爆警报") and not ui.captions.any(func(a):return a[0].contains("弃车")),"alarm takes priority")
+	g.abandon_step(u,0,true,.1)
+	check(g.abandon_time==0. and u.alive,"alarm interrupts X")
+	u.danger_left=0.
+	u.wear=[1,3,3,0]
+	g.feedback_time=0.
+	g.supply=1
+	g.maintain(2.,true)
+	g.under_fire=1.
+	g.maintain(.01,true)
+	await snap()
+	check_table()
+	check(g.service==0. and ui.shown("受击后等待   1.0 s"),"hit interrupts")
+	g.under_fire=0.
+	g.maintain(4.2,true)
+	await snap("repair")
+	check_table()
+	check(ui.shown("按住 R   抢修中") and ui.shown("修理中"),"field kit in progress")
+	g.maintain(1.8,true)
+	check(u.wear==[0,0,0,0] and u.hp>original_hp and g.supply==0,"field kit completion")
+	g.feedback_time=0.
+	g.supply=1
+
 	g.hide_ui=true
 	await snap()
 	check(ui.captions.is_empty() and ui.bars.is_empty(),"clean capture")
@@ -348,5 +427,5 @@ func run():
 	if failed:
 		quit(1)
 		return
-	print("PASS HUD24 ",Fleet.NAME.size()," profiles, national archives, prototype, controls, armor states, optical modes, respawn and debrief")
+	print("PASS HUD24 ",Fleet.NAME.size()," profiles, archives, field repair, abandonment, optical modes, respawn and debrief")
 	g.shutdown()

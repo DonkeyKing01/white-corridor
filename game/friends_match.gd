@@ -28,6 +28,14 @@ var interval:=0.
 var pending_fire:=false
 var trigger_down:=false
 var tap_sequence:=-100
+# The current selector and the trigger edge travel independently. Repeated
+# copies must use the round at click time even after the user has switched.
+const SELECTED_HE=16
+const TAPPED_HE=32
+const ABANDON=64
+var last_abandon:=false
+var last_kind:=0
+var tap_kind:=0
 var tap_world:=-1
 var tap_aim:=Vector3.ZERO
 var since_snap:=0.
@@ -50,6 +58,9 @@ class Driver:
 	var tap_pending:=false
 	var tap_aim:=Vector3.ZERO
 	var last:=0
+	var round_kind:=0
+	var last_shot_kind:=-1
+	var tap_kind:=0
 	var ammo:=30
 	var supply:=2
 	var smoke:=3
@@ -133,6 +144,10 @@ func clear():
 func attach(p):
 	var pilot=seats[p.code]
 	var u=pilot.tank
+	u.ai_fixing=0.
+	u.abandoning=0.
+	pilot.supply=u.ai_kits
+	pilot.hit=u.hit_pause
 	u.remote_control=true
 	pilot.order.clear()
 	pilot.seq=-1
@@ -155,6 +170,8 @@ func attach(p):
 func release(p):
 	if not seats.has(p.code) or not remotes.has(units.get(p.code)):return
 	var u=units[p.code]
+	u.ai_kits=seats[p.code].supply
+	u.abandoning=0.
 	seats[p.code].fixing=0.
 	seats[p.code].order.clear()
 	remotes.erase(u)
@@ -171,12 +188,14 @@ func receive_input(p,bytes:PackedByteArray):
 	var data=bytes.to_float32_array()
 	for v in data:
 		if not is_finite(v) or absf(v)>16000000.:return
-	if data[1]<=pilot.seq or data[4]<0 or data[4]>15:return
+	var flags=int(data[4])
+	if data[1]<=pilot.seq or data[4]!=flags or flags<0 or flags>127 or (not extra and flags&TAPPED_HE):return
 	var aim=Vector3(data[5],data[6],data[7])
 	if aim.distance_squared_to(pilot.tank.position)>500.*500.:return
 	pilot.seq=int(data[1])
 	pilot.last=Time.get_ticks_msec()
 	pilot.order=data
+	pilot.round_kind=int((flags&SELECTED_HE)!=0)
 	pilot.aiming=aim
 	# A brief press can be followed by a release in the very same poll.
 	# Preserve the edge for one physics step, even if its first copies were lost.
@@ -189,9 +208,11 @@ func receive_input(p,bytes:PackedByteArray):
 			if age>=0 and age<=TAP_MAX_AGE and pilot.tank.alive and target.distance_squared_to(pilot.tank.position)<=500.*500.:
 				pilot.tap_pending=true
 				pilot.tap_aim=target
+				pilot.tap_kind=int((flags&TAPPED_HE)!=0)
 	elif int(data[4])&2 and pilot.tank.alive:
 		pilot.tap_pending=true
 		pilot.tap_aim=aim
+		pilot.tap_kind=pilot.round_kind
 	count_in+=1
 
 func _held(pilot,flag:int)->bool:
@@ -236,12 +257,11 @@ func service(pilot,spot:int,dt:float):
 	var u=pilot.tank
 	if pilot.dock!=spot:pilot.refill=0.
 	pilot.dock=spot
-	if spot>=0 and pilot.fixing<=0. and (u.hp<u.max_hp or u.damage!="" or pilot.ammo<30 or pilot.supply<2 or pilot.smoke<3):
+	if spot>=0 and pilot.fixing<=0. and (u.hp<u.max_hp or u.needs_service() or pilot.ammo<30 or pilot.supply<2 or pilot.smoke<3):
 		pilot.refill+=dt
 		if pilot.refill>=op.REFILL:
 			u.heal(.22)
-			pilot.reload_time/=u.cycle_scale()
-			u.ready_gear()
+			pilot.reload_time*=u.service_gear()
 			_fill(pilot)
 			pilot.refill=0.
 	else:pilot.refill=0.
@@ -264,15 +284,18 @@ func drive(u,dt):
 	if pilot.support>0.:
 		pilot.support=maxf(0.,pilot.support-dt)
 		if pilot.support<=0.:_fill(pilot)
-	if _held(pilot,4) and pilot.supply>0 and (u.hp<u.max_hp or u.damage!="") and absf(u.speed)<.36 and pilot.hit<=0. and u.danger_left<=0.:
+	if _held(pilot,4) and u.can_repair(pilot.supply,pilot.hit):
 		pilot.fixing+=dt
-		if pilot.fixing>=6.:
+		if pilot.fixing+.00001>=u.repair_seconds(pilot.supply):
 			pilot.fixing=0.
-			pilot.supply-=1
-			u.heal(.43)
-			pilot.reload_time/=u.cycle_scale()
-			u.ready_gear()
+			var before=u.cycle_scale()
+			u.repair_gear(pilot.supply)
+			pilot.reload_time*=u.cycle_scale()/before
+			if pilot.supply>0:
+				pilot.supply-=1
+				u.heal(.43)
 	else:pilot.fixing=0.
+	if g.abandon_step(u,pilot.supply,_held(pilot,ABANDON),dt):return
 	if (tapped or _held(pilot,2)) and u.cooldown<=0. and u.wear[0]<3 and pilot.ammo>0 and u.suppress<=0. and pilot.fixing<=0. and not u.outside_arc:
 		var a=u.aim_spread()
 		var dir=(-u.model.gun.global_basis.z+Vector3(randfn(0,a),randfn(0,a),randfn(0,a))).normalized()
@@ -280,7 +303,8 @@ func drive(u,dt):
 		pilot.fired+=1
 		pilot.reload_time=g.FleetData.CYCLE[u.profile]*(1.06 if g.hard else 1.)*u.cycle_scale()
 		u.cooldown=pilot.reload_time
-		g.shoot(u,dir)
+		pilot.last_shot_kind=pilot.tap_kind if tapped else pilot.round_kind
+		g.shoot(u,dir,pilot.last_shot_kind)
 
 func _vec(v:Vector3)->Array:return [v.x,v.y,v.z]
 func _v(a:Array)->Vector3:return Vector3(a[0],a[1],a[2])
@@ -321,7 +345,7 @@ func contact(v,u,pos,normal,vel,result,region,zone,face,dmg,travel,effect):
 	if u and u.enemy!=v.enemy:seen[v]=[g.time+4.,v.position]
 	if remotes.has(v):
 		remotes[v].hit=2.3
-		if dmg>0.:remotes[v].fixing=0.
+		remotes[v].fixing=0.
 	if remotes.has(u) and u.enemy!=v.enemy:
 		var pilot=remotes[u]
 		pilot.hits+=1
@@ -330,6 +354,28 @@ func contact(v,u,pos,normal,vel,result,region,zone,face,dmg,travel,effect):
 		pilot.faces[face]+=1
 		if result==3:pilot.full[face]+=1
 	emit(["impact",v.code,u.code,_vec(pos),_vec(normal),_vec(vel),result,region,zone,face,roundi(dmg),roundi(travel),effect,v.hp<=0.])
+
+# One HE detonation can mark multiple targets but scores at most one hit.
+# Damage is private to each driver, the aiming report goes to the shooter.
+func burst_fx(source,at,count,total,affected,building,record:Dictionary={}):
+	for code in affected:
+		var victim=units.get(code)
+		if not victim:continue
+		if victim.enemy!=source.enemy:seen[victim]=[g.time+4.,victim.position]
+		if remotes.has(victim) and affected[code]>0:
+			remotes[victim].hit=2.3
+			remotes[victim].fixing=0.
+	if remotes.has(source) and count>0 and record.has('grade'):
+		var pilot=remotes[source]
+		pilot.hits+=1
+		pilot.tally[record.grade]+=1
+		pilot.parts[record.zone]+=1
+		pilot.faces[record.facing]+=1
+		if record.grade==3:pilot.full[record.facing]+=1
+	for p in n.players:
+		if p.id==1 or not p.online or not n._loaded.has(p.id):continue
+		var own=p.code==source.code
+		n.send(p.id,["event","burst",source.code,_vec(at),count if own else 0,total if own else 0,affected.get(p.code,0),building,record if own else {}])
 
 func down(v,u,special):
 	if remotes.has(v):
@@ -399,8 +445,8 @@ func push(reliable:bool):
 		var a=PackedFloat32Array()
 		a.append_array(PackedFloat32Array([driver.ammo,driver.supply,driver.smoke,driver.smoke_cd,driver.fixing,driver.hit,driver.reload_time,u.cooldown,op.respawns.get(u,0.),driver.fired,driver.hits,driver.kills,driver.deaths,u.danger_left,u.suppress,driver.refill,driver.dock,driver.support,driver.drops]))
 		a.append_array(PackedFloat32Array(u.part_hp))
-		a.append_array(PackedFloat32Array(u.recover_left))
 		a.append(g.switcher.pending(g,u))
+		a.append(u.abandoning)
 		assert(a.size()==LOCAL)
 		var bytes=common.duplicate()
 		bytes.append_array(a.to_byte_array())
@@ -539,9 +585,13 @@ func receive_world(bytes:PackedByteArray):
 	op.supply_site=int(a[j+16])
 	op.support_eta=a[j+17]
 	op.reinforcements=int(a[j+18])
-	h.load_parts(Array(a.slice(j+19,j+23)),Array(a.slice(j+23,j+27)))
-	g.switcher.sync_pending(g,h,int(a[j+27]))
+	h.load_parts(Array(a.slice(j+19,j+23)))
+	g.switcher.sync_pending(g,h,int(a[j+23]))
+	h.abandoning=a[j+24]
 	g.zone_range=h.position.distance_to(op.locations[op.selected])
+	if initial and n.peer:
+		n.send(1,["on_field"])
+		n.peer.host.flush()
 
 func _pose(dt):
 	if last_world.is_empty():return
@@ -615,21 +665,25 @@ func present(dt,gas,steer,brake,trigger,repair,save):
 		g.camera.look_at(g.hero.position+Vector3.UP*1.2)
 		g.camera.fov=51.
 	if since_snap>1.:g.message("同步中，等待房主信号",1.)
-	var changed=last_controls!=Vector2(gas,steer) or last_brake!=brake
+	var changed=last_controls!=Vector2(gas,steer) or last_brake!=brake or last_kind!=g.round_kind or last_abandon!=g.abandon_held
 	if pressed or changed or interval>=1./INPUT_HZ:
 		last_controls=Vector2(gas,steer)
 		last_brake=brake
+		last_kind=g.round_kind
+		last_abandon=g.abandon_held
 		interval=0. if pressed or changed else fmod(interval,1./INPUT_HZ)
 		sequence+=1
-		var flags=int(brake)+int(pending_fire)*2+int(repair)*4+int(save)*8
+		var flags=int(brake)+int(pending_fire)*2+int(repair)*4+int(save)*8+last_kind*SELECTED_HE+int(last_abandon)*ABANDON
 		var target=g.held_aim if g.scanning else g.reticle
 		if not g.hero.alive:target=g.hero.position
 		var controls=PackedFloat32Array([0.,sequence,gas,steer,flags,target.x,target.y,target.z,op.spawn_choice])
 		if pressed and n.enhanced.has(1) and last_seq>=0:
 			tap_sequence=sequence
 			tap_world=last_seq
+			tap_kind=last_kind
 			tap_aim=target
 		if sequence-tap_sequence<TAP_COPIES:
+			controls[4]+=tap_kind*TAPPED_HE
 			controls.append_array(PackedFloat32Array([tap_sequence,tap_world,tap_aim.x,tap_aim.y,tap_aim.z]))
 		var packet=controls.to_byte_array()
 		packet[0]=0x57
@@ -638,6 +692,14 @@ func present(dt,gas,steer,brake,trigger,repair,save):
 		if pressed or changed:n.peer.host.flush()
 		count_out+=1
 		pending_fire=false
+
+func _clear_tracer(shooter):
+	# Effects are reliable and ordered, so the oldest matching shot ends first.
+	for i in g.missiles.size():
+		if g.missiles[i].owner==shooter:
+			g.flight.store_tracer(g.missiles[i].node)
+			g.missiles.remove_at(i)
+			return
 
 func effect(d:Array):
 	if d.size()<3:return
@@ -648,16 +710,25 @@ func effect(d:Array):
 			if d.size()!=8 or not _finite_vec(d[4]) or not _finite_vec(d[5]):return
 			var other=units.get(int(d[3]))
 			if other and other!=u:g.field.structures.present_ram(g,u,other,_v(d[4]),_v(d[5]),int(d[6]),int(d[7]))
+		"burst":
+			if d.size()!=9 or not _finite_vec(d[3]) or not d[8] is Dictionary:return
+			var report:Dictionary=d[8]
+			for key in ["grade","zone","facing","part","id","type","loss","distance","friendly_loss"]:
+				if report.has(key):report[key]=int(report[key])
+			_clear_tracer(u)
+			g.burst_presentation(_v(d[3]),u,int(d[4]),int(d[5]),int(d[6]),bool(d[7]),report)
 		"fired":
+			if d.size()!=7 or not _finite_vec(d[3]) or not _finite_vec(d[4]) or d[6] not in [0,1,0.,1.]:return
+			var kind=int(d[6])
 			var pos=_v(d[3])
 			var dir=_v(d[4])
 			var impulse=g.FleetData.IMPULSE[u.profile]
 			g.fx.cannon(pos,dir,impulse)
-			g.sound.cannon(u.profile,u.position.distance_to(g.hero.position),g.pan(pos),u==g.hero)
+			g.sound.cannon(u.profile,u.position.distance_to(g.hero.position),g.pan(pos),u==g.hero,kind)
 			u.kick()
-			var node=g.flight.take()
+			var node=g.flight.take(kind)
 			g.flight.pose_tracer(node,pos,Vector3.ZERO)
-			g.missiles.append({"node":node,"last":pos,"origin":pos,"vel":dir*d[5],"age":0.,"owner":u,"credited":u==g.hero,"passed":false})
+			g.missiles.append({"node":node,"kind":kind,"last":pos,"origin":pos,"vel":dir*d[5],"age":0.,"owner":u,"credited":u==g.hero,"passed":false})
 			if u==g.hero:
 				g.kick_timer=0.
 				g.kick_size=impulse
@@ -668,12 +739,7 @@ func effect(d:Array):
 				g.flight.pressure=maxf(g.flight.pressure,.51*impulse)
 		"impact":
 			var shooter=units[int(d[3])]
-			# A delayed burst can deliver fired and impact together.
-			for i in g.missiles.size():
-				if g.missiles[i].owner==shooter:
-					g.flight.store_tracer(g.missiles[i].node)
-					g.missiles.remove_at(i)
-					break
+			_clear_tracer(shooter)
 			var pos=_v(d[4])
 			var normal=_v(d[5])
 			var vel=_v(d[6])

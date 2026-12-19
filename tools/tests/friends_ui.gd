@@ -158,6 +158,11 @@ func run():
 	check(g.net.hosting and g.net.bind_ip=="100.95.30.11","bind")
 	check(not form.nick_edit.visible and not form.address_edit.visible,"fields hidden")
 	var me=g.net.player(1)
+	var initial=g.net.arena
+	click(g.ui.rects[g.choices().find("战区")].end-Vector2(8,8))
+	check(g.net.arena==(initial+1)%g.MAPS.size(),"map change")
+	key(KEY_LEFT)
+	check(g.net.arena==initial,"map restored")
 	g.choose(form.READY)
 	check(g.net.state=="lobby" and me.team==0 and me.ready and me.captain,"host seat and start guard")
 	check(g.net.budget==2 and me.profile==19,"host starts with roster")
@@ -282,6 +287,25 @@ func run():
 	await snap()
 	check(form.pages[0]==1 and member.ready,"read-only opponent page")
 	g.net.my_id=4
+	g.net.add_player(10,"砂岩",0,1,[2])
+	g.net.add_player(11,"北方旅人",1,2,[4]).ready=true
+	g.net.add_player(12,"River_03",0,1,[2]).ready=true
+	g.net.add_player(13,"冬日来信",1,2,[4])
+	check(g.net.players.size()==8,"eight drivers")
+	await snap("eight")
+	key(KEY_G)
+	await snap()
+	check(g.mode=="garage","garage shortcut from lobby")
+	key(KEY_ESCAPE)
+	await snap()
+	check(g.mode=="friends" and g.net.players.size()==8,"garage returns to room")
+	check(g.ui.get_child_count()==child_count+1 and not g.hangar.name_field.visible,"one reusable garage nickname field")
+	child_count=g.ui.get_child_count()
+	click(g.ui.rects[g.choices().find(form.GARAGE)].get_center())
+	await snap()
+	check(g.mode=="garage","lobby garage button")
+	key(KEY_ESCAPE)
+	await snap()
 	for p in g.net.players:p.code=(32 if p.team==0 else 61)+p.slot
 	g.net.players[3].online=false
 	var panel=Roster.new()
@@ -306,6 +330,6 @@ func run():
 		await snap()
 		key(KEY_ESCAPE)
 	check(g.mode=="deploy" and g.ui.get_child_count()==child_count and g.net.closed>=6,"reuse controls and close")
-	print("FRIENDS UI 9 nations, 57 vehicles, paged rosters, 4 seats, budget, readiness, reconnect, errors=",errors)
+	print("FRIENDS UI 9 nations, 57 vehicles, paged rosters, 8 seats, budget, readiness, reconnect, errors=",errors)
 	g.shutdown()
 	if errors:quit(1)

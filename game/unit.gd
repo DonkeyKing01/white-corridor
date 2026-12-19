@@ -49,14 +49,19 @@ var nod=0.
 var cooldown=0.
 # Stages are derived from four independent numeric pools during play.
 var part_hp:Array=[0.,0.,0.,0.]
-var recover_left:Array=[0.,0.,0.,0.]
+var hit_pause:=0.
+var ai_fixing:=0.
+const KIT_SECONDS=6.
+var ai_kits:=2
+var abandoning:=0.
+var disabler=null
 var wear:Array=[0,0,0,0]:
 	set(levels):
 		for i in 4:
 			var stage=clampi(levels[i],0,3)
 			wear[i]=stage
 			part_hp[i]=roundf(part_cap(i)*[1.,.73,.32,0.][stage])
-			recover_left[i]=downtime(i) if stage==3 else 0.
+
 var damage:String:
 	get:
 		if wear[0]>0:return "crew"
@@ -85,8 +90,33 @@ const RESPONSE=1.25
 func part_cap(part:int)->float:
 	return Fleet.PARTS[profile][mini(part,2)]
 
-func downtime(part:int)->float:
-	return Fleet.DAMAGE_RESPONSE[profile][3]*[1.,.85,.78,.78][part]
+func failed()->bool:
+	return 3 in wear
+
+func needs_service()->bool:
+	# A supply point can service damaged parts, but a failed part requires R.
+	return 1 in wear or 2 in wear
+
+func repair_seconds(kits:int)->float:
+	return KIT_SECONDS if kits>0 else 0.
+
+func can_repair(kits:int,incoming:float)->bool:
+	if not alive or danger_left>0. or incoming>0. or absf(speed)>=.36 or absf(turn)>=.05:return false
+	return kits>0 and (hp<max_hp or damage!="")
+
+func repair_gear(kits:int):
+	if kits>0:ready_gear()
+
+func can_abandon(kits:int)->bool:
+	return alive and kits<=0 and (wear[2]==3 or wear[3]==3) and danger_left<=0.
+
+func service_gear()->float:
+	var before=cycle_scale()
+	for i in 4:
+		if wear[i] in [1,2]:set_part(i,part_cap(i))
+	var factor=cycle_scale()/before
+	cooldown*=factor
+	return factor
 
 func heal(fraction:float):
 	hp=minf(max_hp,hp+max_hp*fraction)
@@ -96,31 +126,23 @@ func set_part(part:int,points:float):
 	part_hp[part]=clampf(points,0.,cap)
 	var left=part_hp[part]
 	wear[part]=0 if left>=cap else (1 if left>cap*.5 else (2 if left>0. else 3))
-	recover_left[part]=downtime(part) if left<=0. else 0.
+
 	if part>=2 and left<=0.:
 		speed=0.
 		turn=0.
 
-func load_parts(vals:Array,timers:Array):
-	for i in 4:
-		set_part(i,vals[i])
-		if wear[i]==3:recover_left[i]=clampf(timers[i],.001,downtime(i))
+func load_parts(vals:Array):
+	for i in 4:set_part(i,vals[i])
 
 func part_hit(part:int,loss:float):
-	# Repeated hits cannot restart the lockout on an already failed part.
+	hit_pause=2.3
 	if wear[part]==3:return
 	var before=cycle_scale()
 	set_part(part,part_hp[part]-loss)
 	if part==0:cooldown*=cycle_scale()/before
 
-func recover_parts(dt:float):
-	for i in 4:
-		if recover_left[i]<=0.:continue
-		recover_left[i]=maxf(0.,recover_left[i]-dt)
-		if recover_left[i]<=0.:set_part(i,roundf(part_cap(i)*.32))
-
 func cycle_scale()->float:
-	# Keep the reload fraction unchanged when a lockout ends at stage 2.
+	# The reload clock is frozen separately while the loader is disabled.
 	return 1.+Fleet.DAMAGE_RESPONSE[profile][0]*mini(2,wear[0])
 
 func slew_scale()->float:
@@ -151,6 +173,9 @@ func kick():
 	reload_cue=false
 
 func ready_gear():
+	ai_fixing=0.
+	abandoning=0.
+	disabler=null
 	cooldown/=cycle_scale()
 	wear=[0,0,0,0]
 
@@ -207,6 +232,11 @@ func make(p:Vector3,ang:float,is_enemy:bool,number:int,group:int):
 	brain=randf()*.14
 
 func configure(id:int):
+	ai_fixing=0.
+	ai_kits=2
+	abandoning=0.
+	disabler=null
+	hit_pause=0.
 	profile=id
 	max_hp=Fleet.HP[id]
 	hp=max_hp
@@ -230,6 +260,7 @@ func forward():
 	return Vector3.FORWARD.rotated(Vector3.UP,yaw)
 
 func die():
+	ai_fixing=0.
 	alive=false
 	model.rotation=Vector3.ZERO
 	hp=0.
@@ -459,7 +490,7 @@ func think(game,dt:float):
 		if attack_count==0:scatter*=1.54
 		var miss=Vector3(randfn(0,scatter),randfn(0,scatter*.59),randfn(0,scatter))
 		var dir=(aim_point+miss-model.muzzle.global_position).normalized()
-		game.shoot(self,dir)
+		game.shoot(self,dir,game.ai_round(self,player))
 		cooldown=(randf_range(6.6,9.3) if game.hard else randf_range(6.8,9.6))*Fleet.CYCLE[profile]/4.*cycle_scale()
 		attack_count+=1
 		spotted=3.5
@@ -477,6 +508,8 @@ func restore_at(p:Vector3,heading:float,field):
 	alive=true
 	active=true
 	ready_gear()
+	ai_kits=2
+	hit_pause=0.
 	clear_alarm()
 	danger_handled=false
 	trauma=0

@@ -1,13 +1,16 @@
 extends RefCounted
 ## Private games use their own ENet peer. No scene RPC or remote object decoding.
 const PORT=32445
-const VERSION="WC26.P1"
+const VERSION="WC26.P2"
 const Draft=preload("res://room_rosters.gd")
 var budget:=1
 var spawn_locked:=false
 var starts:={}
 var _stage_time:=0
-const MAX_PLAYERS=4
+const ARRIVAL_LIMIT_MS=4000
+var _arrivals:={}
+var _arrival_deadline:=0
+const MAX_PLAYERS=2*Draft.DRIVERS_PER_SIDE
 const RECLAIM_SILENCE_MS=1800
 const MATCH_OVER="本局已结束，请等待房主重新建房"
 const FLEET=preload("res://fleet.gd")
@@ -51,6 +54,15 @@ func setup(game):
 	if cfg.load(prefs)==OK:
 		nick=str(cfg.get_value("room","nick","")).left(12)
 		address=str(cfg.get_value("room","address","")).left(15)
+
+func save_nickname(who:String)->bool:
+	if state!="idle" or not valid_name(who):return false
+	var cfg=ConfigFile.new()
+	cfg.load(prefs)
+	cfg.set_value("room","nick",who)
+	if cfg.save(prefs)!=OK:return false
+	nick=who
+	return true
 
 func _remember():
 	var cfg=ConfigFile.new()
@@ -113,7 +125,9 @@ func host(ip:String,who:String):
 		return
 	peer=ENetMultiplayerPeer.new()
 	peer.set_bind_ip(ip)
-	if peer.create_server(PORT,8)!=OK:
+	# Allow a reconnect handshake per guest while old links time out.
+	# _accept still caps the roster at MAX_PLAYERS including the host.
+	if peer.create_server(PORT,MAX_PLAYERS*2)!=OK:
 		peer=null
 		status="建房失败，请检查所选地址与端口占用"
 		return
@@ -133,13 +147,17 @@ func host(ip:String,who:String):
 	state="lobby"
 	status="等待好友加入    /    UDP 32445"
 
+# The QA relay overrides only the endpoint. Opening a second ENet client
+# before polling can leave a pending handshake on the real server.
+func _client_port()->int:return PORT
+
 func join_room(ip:String,who:String):
 	if not _valid(who):return
 	if not private_ip(ip):
 		status="请输入房主的局域网或 Tailscale IPv4 地址"
 		return
 	peer=ENetMultiplayerPeer.new()
-	if peer.create_client(ip,PORT)!=OK:
+	if peer.create_client(ip,_client_port())!=OK:
 		peer=null
 		status="连接失败，请检查地址"
 		return
@@ -159,6 +177,7 @@ func _lost(id:int):
 	_links.erase(id)
 	_kick_list.erase(id)
 	_loaded.erase(id)
+	_arrivals.erase(id)
 	enhanced.erase(id)
 	_closing.erase(id)
 	var p=player(id)
@@ -200,6 +219,8 @@ func close():
 	_keys.clear()
 	_kick_list.clear()
 	_loaded.clear()
+	_arrivals.clear()
+	_arrival_deadline=0
 	enhanced.clear()
 	_closing.clear()
 	_grace=0
@@ -247,7 +268,7 @@ func latency_ms(id:int)->int:
 
 func _broadcast_room():
 	if state=="lobby":
-		var lineup=[]
+		var lineup=[arena,duration,budget]
 		for p in players:lineup.append([p.id,p.team,p.captain,p.nation,p.roster.duplicate()])
 		if lineup!=_lineup:
 			_lineup=lineup
@@ -295,27 +316,78 @@ func _accept(id:int,d:Array):
 		_deny(id,"本局已开始，仅原车组可重连")
 		return
 	if players.size()>=MAX_PLAYERS:
-		_deny(id,"房间已满")
+		_deny(id,"房间已满，最多 8 人")
 		return
 	var recruit=_seat(id,d[2],int(d[4]))
 	var side=1 if Draft.members(self,1).size()<Draft.members(self,0).size() else 0
 	var nation=g.enemy_side
 	for i in FLEET.EXTENDED_GROUPS.size():
 		if recruit.profile in FLEET.pool(i,true):nation=i
-	if not Draft.recruit(self,recruit,side,nation,recruit.profile) and not Draft.recruit(self,recruit,1-side,nation,recruit.profile):
-		_deny(id,"队内没有空位，请队长先增加车辆")
+	# A captain may have kept only the human crew. Grow a shorthanded
+	# roster only from unspent points, without replacing an occupied tank.
+	if not _admit(recruit,side,nation):
+		_deny(id,"双方车位已满，请队长增编或房主上调预算")
 		return
 	_keys[key]=d[3]
 	players.append(recruit)
 	_broadcast_room()
 
+func _admit(recruit,preferred:int,nation:int)->bool:
+	for team in [preferred,1-preferred]:
+		if Draft.recruit(self,recruit,team,nation,recruit.profile):return true
+		var crew=Draft.members(self,team)
+		if crew.size()>=Draft.DRIVERS_PER_SIDE:continue
+		var c=Draft.captain(self,team)
+		if not c:continue
+		var free=FLEET.FUNDS[budget]-FLEET.spent(c.roster)
+		var add=Draft.cheapest(c.nation)
+		if recruit.profile in FLEET.pool(c.nation,true) and FLEET.COST[recruit.profile]<=free:add=recruit.profile
+		if FLEET.COST[add]>free:continue
+		var team_roster=c.roster.duplicate()
+		team_roster.append(add)
+		if Draft.apply(self,c,c.nation,team_roster,false)=="" and Draft.recruit(self,recruit,team,nation,recruit.profile):return true
+	return false
+
+func configure(map_id:int,seconds:int,level:int)->String:
+	if not hosting or state!="lobby":return "仅房主可调整房间设置"
+	if map_id<0 or map_id>=g.MAPS.size() or seconds not in FLEET.TIMES or level<0 or level>=FLEET.FUNDS.size():return "房间设置无效"
+	# Stage both sides first. A lower budget may remove AI seats, never
+	# displace a driver or partially commit a failed change.
+	var edits=[]
+	for team in 2:
+		var chief=Draft.captain(self,team)
+		if not chief or FLEET.spent(chief.roster)<=FLEET.FUNDS[level]:continue
+		var crew=Draft.members(self,team)
+		var taken=crew.map(func(p):return p.slot)
+		var ids=chief.roster.duplicate()
+		for i in range(ids.size()-1,0,-1):
+			if i not in taken:ids.remove_at(i)
+			if FLEET.spent(ids)<=FLEET.FUNDS[level]:break
+		if FLEET.spent(ids)>FLEET.FUNDS[level]:return "真人座车已超出该预算，请先调整座车"
+		edits.append([chief,ids])
+	arena=map_id
+	duration=seconds
+	budget=level
+	for edit in edits:Draft.apply(self,edit[0],edit[0].nation,edit[1],false)
+	_broadcast_room()
+	return ""
+
 func autofill(nation:int,profile:int):
-	if nation<0 or nation>=FLEET.EXTENDED_GROUPS.size():return
-	var count=Draft.members(self,player(my_id).team).size()
+	if nation<0 or nation>=FLEET.EXTENDED_GROUPS.size() or profile not in FLEET.pool(nation,true):return
+	var me=player(my_id)
+	if not me or not me.captain:return
+	var count=Draft.members(self,me.team).size()
 	var roster=FLEET.roster(nation,budget,randi(),profile,true)
-	for i in 12:
-		if roster.size()>=count:break
-		roster=FLEET.roster(nation,budget,randi(),profile,true)
+	if roster.size()<count:
+		# Repeating random rolls could reject affordable four-player lineups.
+		var cheap=Draft.cheapest(nation)
+		roster.clear()
+		roster.append(profile)
+		while roster.size()<FLEET.MAX_TEAM and FLEET.spent(roster)+FLEET.COST[cheap]<=FLEET.FUNDS[budget]:
+			roster.append(cheap)
+		if roster.size()<count:
+			status="点数不足以保留全部玩家，请选择更便宜的座车或提高预算"
+			return
 	choose_team(nation,roster,false)
 
 func choose_team(nation:int,roster:Array,ready:bool):
@@ -434,10 +506,14 @@ func _go():
 	g._enter_play()
 	g.message("好友联机    /    N 查看车组    /    队长按 5 选点，3 推进，7 自主",4.)
 	if hosting:
+		# Acknowledging deployment is not enough: a delayed reliable "go"
+		# can otherwise leave one crew on the map while the others fire.
+		_arrival_deadline=Time.get_ticks_msec()+ARRIVAL_LIMIT_MS
 		for p in players:
 			if p.id!=1 and p.online and _loaded.has(p.id):
+				_arrivals[p.id]=true
 				match_room.attach(p)
-				send(p.id,["go"])
+				send(p.id,["go",match_room.seats[p.code].round_kind])
 			elif p.id!=1:
 				g.ops._dispatch(match_room.units[p.code],starts[p.code].target,false)
 		match_room.push(true)
@@ -471,7 +547,7 @@ func _host_packet(id:int,d:Array):
 		"side":
 			if state!="lobby" or p.captain:return
 			if not Draft.recruit(self,p,1-p.team,p.nation,p.profile):
-				send(id,["notice","对方编队没有空闲车位"])
+				send(id,["notice","对方编队已满，每队最多 4 名真人"])
 			_broadcast_room()
 		"deploy":
 			if state=="deploying" and _loaded.has(id) and d.size()==3 and d[1] is float and d[2] is float:
@@ -486,8 +562,10 @@ func _host_packet(id:int,d:Array):
 					send(id,["lock",true,"等待其他车长部署",point.position.x,point.position.z,point.target])
 			if state=="battle":
 				match_room.attach(p)
-				send(id,["go"])
+				send(id,["go",match_room.seats[p.code].round_kind])
 				match_room.push(true)
+		"on_field":
+			if state=="battle" and _loaded.has(id) and d.size()==1:_arrivals.erase(id)
 		"action":
 			if state=="battle" and _loaded.has(id):match_room.action(p,d)
 
@@ -511,6 +589,8 @@ func _guest_packet(d:Array):
 				if spawn_locked and d.size()==6:g.insertion.apply_start(g,g.field.pos(d[3],d[4]),int(d[5]))
 		"room":
 			if d.size()!=6 or not d[3] is Array:return
+			if state=="lobby" and (arena!=int(d[1]) or duration!=int(d[2]) or budget!=int(d[4])):
+				status="房主已更新对局设置，请重新确认编队"
 			_formation_id=int(d[5])
 			budget=clampi(int(d[4]),0,2)
 			arena=int(d[1])
@@ -530,7 +610,9 @@ func _guest_packet(d:Array):
 			_config=d[1]
 			_load()
 		"go":
-			if state in ["loading","deploying"]:_go()
+			if state in ["loading","deploying"] and d.size()==2 and d[1] in [0,1,0.,1.]:
+				g.round_kind=int(d[1])
+				_go()
 		"site":
 			if state in ["loading","deploying","battle"] and match_room:match_room.receive_site(d)
 		"event":
@@ -619,7 +701,7 @@ func poll():
 	if not hosting:
 		var limit=40000 if state=="loading" else 10000
 		if now-_links.get(1,_started)>limit:
-			_fail("连接超时，核对双方共享权限、Preview 1 版本与房主 UDP 32445 入站")
+			_fail("连接超时，核对双方共享权限、Preview 2 版本与房主 UDP 32445 入站")
 			return
 	elif state=="loading":
 		var ready=true
@@ -658,6 +740,16 @@ func _drop(id:int):
 
 func advance(dt:float,gas:float,steer:float,brake:bool,trigger:bool,repair:bool,save:bool):
 	if hosting:
+		if not _arrivals.is_empty():
+			if Time.get_ticks_msec()<_arrival_deadline:
+				# Keep producing independent frames even while the clock is
+				# held. A lost first snapshot cannot deadlock the next one.
+				match_room.interval+=dt
+				if match_room.interval>=1./MatchRoom.HZ:
+					match_room.interval=fmod(match_room.interval,1./MatchRoom.HZ)
+					match_room.push(false)
+				return
+			_arrivals.clear()
 		g.simulation(dt,gas,steer,brake,trigger,repair,save)
 		match_room.after_step(dt)
 		if g.mode in ["win","draw","loss"]:
@@ -668,7 +760,7 @@ func advance(dt:float,gas:float,steer:float,brake:bool,trigger:bool,repair:bool,
 					# load, go, the last full world and final share a reliable
 					# channel. A late returner can finish without taking over AI.
 					_loaded[p.id]=true
-					send(p.id,["go"])
+					send(p.id,["go",match_room.seats[p.code].round_kind])
 			_grace=Time.get_ticks_msec()+2700
 			match_room.finish()
 			peer.host.flush()

@@ -2,7 +2,7 @@
 
 # ❄️ 白色走廊
 
-**七国战役，十六道命令。好友房支持 2–4 人分队对战。**
+**七国战役，十六道命令。好友房支持 2–8 人分队对战。**
 
 <p align="center">
   <a href="README.md"><img alt="English" src="https://img.shields.io/badge/English-dbeafe?style=flat-square"></a>
@@ -10,11 +10,11 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/DonkeyKing01/white-corridor/releases/tag/v2.6.0-preview.1"><img alt="2.6.0 Preview 1" src="https://img.shields.io/badge/Preview-2.6.0--preview.1-d19736"></a>
+  <a href="https://github.com/DonkeyKing01/white-corridor/releases/tag/v2.6.0-preview.2"><img alt="2.6.0 Preview 2" src="https://img.shields.io/badge/Preview-2.6.0--preview.2-d19736"></a>
   <a href="https://godotengine.org/download/archive/4.5.1-stable/"><img alt="Godot 4.5.1" src="https://img.shields.io/badge/Godot-4.5.1-478CBF?logo=godotengine&logoColor=white"></a>
-  <a href="https://github.com/DonkeyKing01/white-corridor/releases/download/v2.6.0-preview.1/WhiteCorridor-2.6.0-preview.1.zip"><img alt="Windows x64" src="https://img.shields.io/badge/Windows-x64-1667AB"></a>
-  <a href="https://github.com/DonkeyKing01/white-corridor/releases/download/v2.6.0-preview.1/WhiteCorridor-2.6.0-preview.1-macOS-Universal.zip"><img alt="macOS Universal 2" src="https://img.shields.io/badge/macOS-Universal%202-333333"></a>
-  <a href="#modes"><img alt="2–4 players" src="https://img.shields.io/badge/PvP-2%E2%80%934-527450"></a>
+  <a href="https://github.com/DonkeyKing01/white-corridor/releases/download/v2.6.0-preview.2/WhiteCorridor-2.6.0-preview.2.zip"><img alt="Windows x64" src="https://img.shields.io/badge/Windows-x64-1667AB"></a>
+  <a href="https://github.com/DonkeyKing01/white-corridor/releases/download/v2.6.0-preview.2/WhiteCorridor-2.6.0-preview.2-macOS-Universal.zip"><img alt="macOS Universal 2" src="https://img.shields.io/badge/macOS-Universal%202-333333"></a>
+  <a href="#modes"><img alt="2–8 players" src="https://img.shields.io/badge/PvP-2%E2%80%938-527450"></a>
   <a href="docs/说明与史料.md"><img alt="Simplified Chinese interface" src="https://img.shields.io/badge/Interface-zh--CN-525962"></a>
 </p>
 
@@ -33,32 +33,36 @@
 ---
 
 <a name="play"></a>
-## 2.6.0 Preview 1 · 好友联机预览版
+## 2.6.0 Preview 2 · 好友联机预览版
 
-[下载 Windows x64 版](https://github.com/DonkeyKing01/white-corridor/releases/download/v2.6.0-preview.1/WhiteCorridor-2.6.0-preview.1.zip) · [下载 macOS 通用版](https://github.com/DonkeyKing01/white-corridor/releases/download/v2.6.0-preview.1/WhiteCorridor-2.6.0-preview.1-macOS-Universal.zip) · [更新说明与校验文件](https://github.com/DonkeyKing01/white-corridor/releases/tag/v2.6.0-preview.1)
+[下载 Windows x64 版](https://github.com/DonkeyKing01/white-corridor/releases/download/v2.6.0-preview.2/WhiteCorridor-2.6.0-preview.2.zip) · [下载 macOS 通用版](https://github.com/DonkeyKing01/white-corridor/releases/download/v2.6.0-preview.2/WhiteCorridor-2.6.0-preview.2-macOS-Universal.zip) · [更新说明与校验文件](https://github.com/DonkeyKing01/white-corridor/releases/tag/v2.6.0-preview.2)
 
-全员使用 **2.6.0-preview.1**，协议为 `WC26.P1`，进度单独保存。[预览版指南与车型表](docs/PREVIEW.zh-CN.md)
+全员使用 **2.6.0-preview.2**，协议为 `WC26.P2`，进度单独保存。[预览版指南与车型表](docs/PREVIEW.zh-CN.md)
+
+**按 G 进车库**，筛选 57 种车辆、按 Tab 比较两种弹药、按 V 查看细节，或直接试驾。战斗中按 **E** 切换 AP 穿甲弹和 HE 高爆弹，高爆弹可波及 6 米范围内的车辆和掩体。**B** 保留换车。房主可在大厅改战区、时长和点数，每队最多 4 名真人，AI 补足编队，最多 12 对 12。
+
+<p align="center"><img width="100%" alt="车库中的虎王" src="docs/media/preview2-garage.png"></p>
 
 本版在 Beta 3 双队长对战的基础上整合了 [LeslieChung156 的 PR #1](https://github.com/DonkeyKing01/white-corridor/pull/1)。自由作战和联机新增 35 种车辆配置、建筑破坏、车体撞击及中文乘员语音。战后和试验车型归入扩展车库，战役保留原有 22 款。队长按 PgUp / PgDn 翻页，按住 Shift 翻看对手。
 
 1. 在 **自由作战** 设定地图、时间和双方预算，按 **L**。房主选择局域网或 Tailscale 的 IPv4 地址建房，好友用各自昵称和房主地址加入。
-2. 房主与首位加入者各带一队，独立选择国家、座车和编队。双方各有 **600、900 或 1200 点**。第三、第四名玩家可换队并选空车，AI 驾驶其余车辆。客人准备后，房主点击「前往部署」。每人可在己方区域自选出发点。
+2. 房主与首位加入者各带一队，独立选择国家、座车和编队。双方各有 **600、900 或 1200 点**。其余玩家可换队并选空车，AI 驾驶其余车辆。客人准备后，房主点击「前往部署」。每人可在己方区域自选出发点。
 3. **5** 选择据点。队长按 **1 / 2 / 3 / 7** 指挥 AI 跟随、驻守、推进或自主行动。阵亡后或在安全己方据点停车时按 **B** 换车，左右选择，**Enter** 确认。单人自由作战也支持换车。
 4. 按住 **N** 查看车组与延迟。客机掉线后由 AI 接手，使用原昵称和地址重连。跨独立的 Tailscale 网络轮流开房时，请[互相共享各自的电脑](https://tailscale.com/docs/features/sharing)，确认房主允许游戏接收 UDP 32445。
 
-[玩家手册](docs/说明与史料.md) · [弱网测试](docs/优化与实测.md) · [各端数据](docs/net-preview-1.csv) · [本地编译与回归](docs/BUILD.zh-CN.md)
+[玩家手册](docs/说明与史料.md) · [弱网测试](docs/优化与实测.md) · [各端数据](docs/net-preview-2.csv) · [本地编译与回归](docs/BUILD.zh-CN.md)
 
 七国 16 章加入分路反攻、护送、压制与换防。英国「沙海值守」标准难度需要守住 4 波共 220 秒，团队击毁至少 6 辆，并清除近距离火力。
 
-<p align="center"><img width="49%" alt="Private room" src="docs/media/preview-roster.png"> <img width="49%" alt="Tiger II in North Africa" src="docs/media/preview-tiger.png"></p>
+<p align="center"><img width="49%" alt="Private room" src="docs/media/preview2-room.png"> <img width="49%" alt="HE hits two targets" src="docs/media/preview2-he.png"></p>
 
 ## 快速开始
 
-**[Windows x64](https://github.com/DonkeyKing01/white-corridor/releases/download/v2.6.0-preview.1/WhiteCorridor-2.6.0-preview.1.zip)**　完整解压 ZIP，双击 `WhiteCorridor.exe`，由 Godot 默认选择显卡。首次加载场景和着色器可能需要几秒钟。
+**[Windows x64](https://github.com/DonkeyKing01/white-corridor/releases/download/v2.6.0-preview.2/WhiteCorridor-2.6.0-preview.2.zip)**　完整解压 ZIP，双击 `WhiteCorridor.exe`，由 Godot 默认选择显卡。首次加载场景和着色器可能需要几秒钟。
 
 **Windows 核显模式**　双显卡笔记本配有 Intel UHD、HD Graphics 或 Iris 核显及 64 位 Vulkan 驱动时，以普通用户身份双击同目录的 `WhiteCorridor-Stable.exe`。主菜单右下角会显示 **ECO**，默认以 1280 × 720 窗口、流畅画质、45 FPS 上限运行。两个入口共用存档，显示设置分开保存。
 
-**[macOS 通用版](https://github.com/DonkeyKing01/white-corridor/releases/download/v2.6.0-preview.1/WhiteCorridor-2.6.0-preview.1-macOS-Universal.zip)**　适用于 Apple 芯片和 Intel Mac。解压后将 `White Corridor Preview.app` 拖入「应用程序」。部分键盘需按 Fn + F1 查看操作手册。
+**[macOS 通用版](https://github.com/DonkeyKing01/white-corridor/releases/download/v2.6.0-preview.2/WhiteCorridor-2.6.0-preview.2-macOS-Universal.zip)**　适用于 Apple 芯片和 Intel Mac。解压后将 `White Corridor Preview.app` 拖入「应用程序」。部分键盘需按 Fn + F1 查看操作手册。
 
 Mac 版使用临时签名，尚未取得 Apple Developer ID 签名和公证。[macOS 可能拦截首次启动](https://support.apple.com/guide/mac-help/mh40616/mac)。Mac 实机运行待验证。
 
@@ -171,9 +175,11 @@ Windows 在资源管理器地址栏输入 `%APPDATA%\WhiteCorridor44_Preview`。
 | 界面 | 玩法 |
 |---|---|
 | **整车与部件耐久条** | 车型各有速度、耐久、伤害和受损表现。玩家和 AI 驾驶同一车型时，采用相同的伤害规则。 |
-| **四个独立部件** | 车体受损会拖慢装填，炮塔或战斗室受损会拖慢瞄准。左右履带分别计算耐久，受损后会减速、跑偏。部件受损后，剩余耐久高于一半为轻伤，降到一半及以下为重伤，归零后暂时失效，倒计时结束后恢复至重伤。 |
-| **己方据点** | 在己方控制且没有争夺的据点连续补给 4 秒，可修复全部部件，整车最多恢复耐久上限的 22%。按 **7** 让友车自主选择路线。 |
+| **四个独立部件** | 车体受损会拖慢装填，炮塔或战斗室受损会拖慢瞄准。左右履带分别计算耐久，受损后会减速、跑偏。部件受损后，剩余耐久高于一半为轻伤，降到一半及以下为重伤，归零后持续失效。停车按住 **R 6 秒** 消耗一包抢修。断履带且无包时，可原地作战或按住 **X 3 秒** 弃车，计作阵亡。 |
+| **己方据点** | 在己方控制且没有争夺的据点连续补给 4 秒，可补充抢修包并修复轻伤和重伤。失效部件需按 **R** 修理。整车最多恢复耐久上限的 22%。按 **7** 让友车自主选择路线。 |
 | **复活地图** | 复活倒计时内可点地图标记或列表，也可按 **0** 自动选择、**1** 回后方基地、**2–5** 选 A–D 中安全的己方据点。选定据点失去安全条件时会自动重选。 |
+
+<p align="center"><img width="49%" alt="Tiger II repair" src="docs/media/preview2-repair.png"> <img width="49%" alt="IS-3 after losing its left track" src="docs/media/preview2-abandon.png"></p>
 
 老兵模式也能看到本车部件状态。想看命中部位和耐久损失，可在 **设置 → 命中提示** 选择 **详细**。
 
@@ -269,7 +275,7 @@ python tools/package.py
 ```powershell
 & $engine --headless --path game --export-release "macOS" "../build/WhiteCorridor-macOS.zip"
 python tools/macos/package_mac.py --rcodesign ./rcodesign.exe
-python tools/macos/verify_bundle.py build/WhiteCorridor-2.6.0-preview.1-macOS-Universal.zip
+python tools/macos/verify_bundle.py build/WhiteCorridor-2.6.0-preview.2-macOS-Universal.zip
 ```
 
 最后一步用 Python 3.9 以上版本打包。单独生成源码包可执行 `python tools/package.py --source-only`。字体、地形和车辆资源的制作方法见[编译与资源重建](docs/BUILD.zh-CN.md)。

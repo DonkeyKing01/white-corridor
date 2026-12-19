@@ -4,7 +4,7 @@ extends RefCounted
 const Fleet=preload("res://fleet.gd")
 const HEADER=34
 const STRIDE=13
-const LOCAL=28
+const LOCAL=25
 const RECORD=31
 
 static func size_for(count:int)->int:

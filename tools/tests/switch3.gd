@@ -85,7 +85,6 @@ func live():
 	ai.hp=ai.max_hp*.24
 	u.set_part(0,u.part_cap(0)*.48)
 	u.set_part(2,0.)
-	u.recover_left[2]=1.33
 	ai.set_part(1,ai.part_cap(1)*.68)
 	u.cooldown=12.75
 	g.ammo=6
@@ -102,7 +101,7 @@ func live():
 	check(total()==550 and u.profile==19 and ai.profile==2,"swap costs")
 	check(u.code==code and u.position==pos and ai.position==other_pos,"identity")
 	check(is_equal_approx(u.hp/u.max_hp,.43) and is_equal_approx(ai.hp/ai.max_hp,.24),"health ratio")
-	check(u.wear==[2,0,3,0] and is_equal_approx(u.recover_left[2],1.33) and ai.wear[1]==1,"damage")
+	check(u.wear==[2,0,3,0] and u.part_hp[2]==0. and ai.wear[1]==1,"damage")
 	check(u.model._marks==[0,0] and u.model._profile==19 and u.shape==u.contact_cache[19],"model")
 	check(u.cooldown>=12.75 and ai.cooldown>0. and g.ammo==6 and g.smoke_charges==1,"gear")
 	check(s.apply(g,u,6)=="" and u.fixed and total()==325,"budget replacement")

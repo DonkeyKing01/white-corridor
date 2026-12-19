@@ -256,6 +256,8 @@ func takeover():
 	var old=g.hero
 	old.model.visible=true
 	g.hero=list[0]
+	g.hero.ai_fixing=0.
+	g.supply=mini(g.supply,g.hero.ai_kits)
 	if posted==g.hero:posted=null
 	g.hero.ally=false
 	g.max_reload=maxf(g.hero.cooldown,g.hero.Fleet.CYCLE[g.hero.profile])
@@ -288,7 +290,8 @@ func capture(i):
 	for u in friends():
 		if u.position.distance_to(locations[i])<95.:
 			u.heal(.28)
-			u.ready_gear()
+			u.service_gear()
+			u.ai_kits=mini(2,u.ai_kits+1)
 	g.message(NAMES[i]+"已控制。"+["预备队增加一个名额。","已取得额外补给。","向"+NAMES[3]+"前进。","道路已开放。"][i],5.)
 	if i<2 and not g.hard and (not posted or not posted.alive) and friends().size()>=2:
 		post_guard(locations[i],false)

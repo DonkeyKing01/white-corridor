@@ -14,7 +14,7 @@ const LABEL={
 	"balcony":"楼房","dome":"穹顶屋","mill":"风车","watertower":"水塔","gatehouse":"门楼",
 	"freight":"货运设施","depot":"仓库","factory":"厂房","church":"教堂","stack":"烟囱","manor":"庄园"
 }
-enum Cause { AP, HULL }
+enum Cause { AP, HULL, HE, BLAST }
 var sites=[]
 var by_box={}
 var by_center={}
@@ -122,15 +122,38 @@ func authoritative(g)->bool:
 	if g.net and g.net.state=="battle":return g.net.hosting and g.mode in ["play","pause"]
 	return g.mode=="play"
 
-func shell(g,b,pair):
-	var id=by_box.get(pair[3],-1)
-	if id<0 or not authoritative(g):return
-	# An in-flight round keeps its original gun even when the crew changes tanks.
-	var profile=b.get("profile",b.owner.profile)
-	var alpha=roundi(g.FleetData.BASE_DAMAGE*g.FleetData.HIT[profile])
-	var power=clampi(roundi(alpha*3.2),82,1070)
+func shell(g,b,pair)->bool:
+	if not authoritative(g):return false
 	var p:Vector3=pair[0]
-	damage(g,id,power,p,g.flight.obstacle_normal(pair[3],p),Cause.AP,b.owner)
+	var direct=by_box.get(pair[3],-1) if pair[3]!=null else -1
+	var he=b.get("kind",g.RoundKind.AP)==g.RoundKind.HE
+	if direct<0 and not he:return false
+	# Projectiles keep the firing profile when a player swaps tanks.
+	var profile=b.get("profile",b.owner.profile)
+	var alpha=roundi(g.FleetData.round_damage(profile,int(he)))
+	var power=clampi(roundi(alpha*(6.4 if he else 3.2)),82,1070)
+	var splash={}
+	if he:
+		# Use the nearest surface, including secondary wings and towers.
+		# Resolve cover before removing any blocker affected by this explosion.
+		var origin=g.blast_origin(p,b.vel)
+		for box in g.nearby_blocks(p):
+			var id=by_box.get(box,-1)
+			if id<0 or id==direct:continue
+			var touch=p.clamp(box.position,box.end)
+			var d=touch.distance_to(p)
+			if d>=6.:continue
+			var delta=(touch-origin).normalized()
+			if d>.2 and not g.blast_clear(origin,touch-delta*.055):continue
+			var amount=roundi(power*.39*(1.-smoothstep(.3,6.,d)))
+			if amount>0 and (not splash.has(id) or amount>splash[id][0]):
+				splash[id]=[amount,touch,g.flight.obstacle_normal(box,touch)]
+	for id in splash:
+		var hit=splash[id]
+		damage(g,id,hit[0],hit[1],hit[2],Cause.BLAST,b.owner)
+	if direct>=0:
+		damage(g,direct,power,p,g.flight.obstacle_normal(pair[3],p),Cause.HE if he else Cause.AP,b.owner)
+	return direct>=0 or not splash.is_empty()
 
 func damage(g,id,amount,p,n,cause,source,recoil=0):
 	if not authoritative(g):return
@@ -172,7 +195,7 @@ func apply_state(g,id,hp,p,n,cause,source,recoil,silent=false):
 			if recoil>0:text+="    自身 −%d"%recoil
 			g.sound.crew.collision("breach" if hp==0 else "wall")
 		else:
-			text="穿甲弹  ·  "+text
+			text=("穿甲弹  ·  " if cause==Cause.AP else "高爆弹  ·  ")+text
 			if s.cap>=180:g.sound.crew.structure(hp==0)
 		g.impact_message(text,1 if hp==0 else 0,float(hp)/s.cap)
 
@@ -237,6 +260,7 @@ func hurt(g,victim,source,loss):
 	victim.blink=.36
 	victim.active=true
 	victim.stagger=maxf(victim.stagger,.29)
+	victim.hit_pause=maxf(victim.hit_pause,.65)
 	if victim==g.hero:
 		g.under_fire=maxf(g.under_fire,.65)
 		g.service=0.

@@ -220,6 +220,11 @@ func _plan(game, u) -> void:
 
 
 func _drive(game, u, dt: float) -> void:
+	# With no kit and a broken track, skip fruitless path requests. The
+	# stationary crew can still observe, traverse and fire a functioning gun.
+	if u.wear[2]==3 or u.wear[3]==3:
+		u.tick(dt,0.,0.,true,game)
+		return
 	if u.hit_hold > 0.:
 		u.hit_hold -= dt
 		if u.hit_hold <= 0. or u.position.distance_squared_to(u.station)<5.*5.:
@@ -346,7 +351,7 @@ func _engage(game, u, dt: float) -> void:
 			if friend.intersect(u.model.gun.global_position,start) != null or friend.intersect(start,mark) != null:
 				u.ready_time = maxf(0.,delay-.35)
 				return
-	game.shoot(u,(mark-start).normalized())
+	game.shoot(u,(mark-start).normalized(),game.ai_round(u,rival))
 	u.cooldown = (randf_range(6.8,9.6) if u.enemy or game.skirmish else randf_range(6.5,8.8))*u.Fleet.CYCLE[u.profile]/4.
 	if game.hard and (u.enemy or game.skirmish):
 		u.cooldown *= .93
@@ -357,8 +362,57 @@ func _engage(game, u, dt: float) -> void:
 		_mark(game,u)
 
 
+# Platoons, legacy enemies and the host's stand-in crews use the kits
+# remaining on their vehicle. Only uninterrupted work spends a kit.
+static func repair_step(game, u, dt:float) -> bool:
+	if u.ai_kits<=0 or not u.failed():
+		u.ai_fixing=0.
+		return false
+	if not u.alive or u==game.hero or u.remote_control:
+		u.ai_fixing=0.
+		return false
+	# Service before the dormant/offscreen fast paths. Stop hull tracking on
+	# casemates as well as turret movement, but keep braking and impact motion.
+	u.active=true
+	u.distance=u.position.distance_to(game.hero.position)
+	u.spotted=maxf(0.,u.spotted-dt)
+	u.signal_time=maxf(0.,u.signal_time-dt)
+	u.brain=0.
+	u.ready_time=0.
+	u.line=false
+	u.engaged=false
+	u.watching=false
+	u.following=false
+	u.target=null
+	if u.ai_fixing==0.:
+		u.route.clear()
+		u.waypoint=0
+		u.back_out=0.
+		u.hit_hold=0.
+		u.stuck=0.
+	var stopped=is_zero_approx(u.speed) and is_zero_approx(u.turn)
+	var old:Vector3=u.position
+	u.tick(dt,0.,0.,true,game)
+	# A ram may displace a parked vehicle during tick. Work must be continuous.
+	var moved=Vector2(old.x-u.position.x,old.z-u.position.z).length_squared()>.000001
+	if not stopped or moved or u.suppress>0. or not u.can_repair(u.ai_kits,u.hit_pause):
+		u.ai_fixing=0.
+		return true
+	u.ai_fixing+=dt
+	if u.ai_fixing+.00001>=u.repair_seconds(u.ai_kits):
+		u.repair_gear(u.ai_kits)
+		u.ai_kits-=1
+		u.ai_fixing=0.
+		u.next_move=0.
+		u.think_timer=0.
+	return true
+
+
 func step(game, u, dt: float) -> void:
-	if not u.alive or u == game.hero:
+	if not u.alive or u == game.hero or u.remote_control:
+		u.ai_fixing=0.
+		return
+	if repair_step(game,u,dt):
 		return
 	# An explicit command clears the current path and both decision timers.
 	if u.ally and u.route.is_empty() and u.next_move <= 0. and u.think_timer <= 0.:

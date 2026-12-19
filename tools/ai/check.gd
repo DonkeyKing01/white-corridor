@@ -40,7 +40,7 @@ class Sim extends "res://battle.gd":
 		v.destination = v.position
 		v.patrol = v.position
 		return v
-	func shoot(u,_dir):
+	func shoot(u,_dir,_kind:int=RoundKind.AP):
 		assert(u.target!=null and u.target.enemy!=u.enemy)
 		shots.append([u.code,u.target.code,time])
 	func path(a,b):

@@ -6,6 +6,7 @@ const TICKET="0123456789abcdef0123456789abcdef"
 class Game extends RefCounted:
 	var switcher=preload("res://switch_tank.gd").new()
 	var mode="play"
+	var round_kind=0
 	var cursor=1
 	var unloaded=false
 	func deployment(_story):unloaded=true
@@ -39,7 +40,7 @@ class Match extends "res://friends_match.gd":
 		g=n.g
 		op={"respawns":{}}
 		var pilot=Driver.new()
-		pilot.tank={"code":61,"cooldown":0.,"danger_left":0.,"suppress":0.,"part_hp":[1.,1.,1.,1.],"recover_left":[0.,0.,0.,0.]}
+		pilot.tank={"code":61,"abandoning":0.,"cooldown":0.,"danger_left":0.,"suppress":0.,"part_hp":[1.,1.,1.,1.]}
 		seats[61]=pilot
 
 class Host extends "res://friends.gd":
@@ -145,6 +146,29 @@ func test_leave_and_loading():
 	check(n.match_room.attachments==1 and n.match_room.releases==0,"no redundant AI takeover during initial loading")
 	n.close()
 
+func test_arrivals():
+	var n=fixture()
+	n._go()
+	n.advance(.06,0.,0.,true,false,false,false)
+	check(n.state=="battle" and n.g.mode=="play" and n._arrivals.has(2),"hold simulation for first full world")
+	n._host_packet(3,["on_field"])
+	check(n._arrivals.has(2),"unknown guest cannot release the barrier")
+	n._host_packet(2,["on_field"])
+	n.advance(.016,0.,0.,true,false,false,false)
+	check(n.state=="result","first acknowledged world starts simulation")
+	n.close()
+	n=fixture()
+	n._go()
+	n._arrival_deadline=Time.get_ticks_msec()
+	n.advance(.016,0.,0.,true,false,false,false)
+	check(n.state=="result" and n._arrivals.is_empty(),"arrival timeout releases simulation")
+	n.close()
+	n=fixture()
+	n._go()
+	n._lost(2)
+	check(n._arrivals.is_empty(),"disconnect releases missing guest")
+	n.close()
+
 func test_final(reloading:bool):
 	var n=fixture()
 	if reloading:
@@ -179,6 +203,7 @@ func test_wire():
 	h._loaded[old_id]=true
 	# Keep the socket open but emulate two seconds without game traffic.
 	h._links[old_id]=Time.get_ticks_msec()-2100
+	h.match_room.seats[61].round_kind=1
 	var guest=Guest.new()
 	check(guest.connect_to_host(port),"start replacement client")
 	deadline=Time.get_ticks_msec()+2000
@@ -190,6 +215,7 @@ func test_wire():
 		if guest.state=="result" and h._closing.is_empty():break
 		OS.delay_msec(2)
 	check(h.match_room.releases==1 and h._closing.is_empty(),"retired connection and final ACK over ENet")
+	check(guest.g.round_kind==1,"restore selected HE during late rejoin")
 	check(guest.state=="result" and guest.g.final_seen and guest.g.mode=="win" and guest.g.ops.score==[750,450],"receive final score while reloading")
 	guest.close()
 	old.close()
@@ -211,6 +237,7 @@ func test_wire():
 func _initialize():
 	test_replacement()
 	test_leave_and_loading()
+	test_arrivals()
 	test_final(false)
 	test_final(true)
 	test_wire()

@@ -236,12 +236,12 @@ func _refill():
 	g.smoke_charges=mini(3,g.smoke_charges+1)
 
 
-func defeated(victim,source,credited):
+func defeated(victim,source,credited,abandoned:=false):
 	if respawns.has(victim):return
 	var lost:=int(victim.enemy)
 	var value:int=g.FleetData.COST[victim.profile]
 	loss_value[lost]+=value
-	if source!=null and source.enemy!=victim.enemy:
+	if abandoned or (source!=null and source.enemy!=victim.enemy):
 		var side:=1-lost
 		eliminations[side]+=1
 		destroyed_value[side]+=value
@@ -554,7 +554,7 @@ func _score_site(i:int,acquired:bool,seconds:float)->bool:
 
 
 func _dock(u,circles:int) -> int:
-	if not circles or u.stagger>0. or u.danger_left>0.:return -1
+	if not circles or u.stagger>0. or u.danger_left>0. or u.hit_pause>0.:return -1
 	var side:=-1 if u.enemy else 1
 	for i in 4:
 		if circles & (1<<i) and owner[i]==side and not contested[i]:
@@ -568,12 +568,11 @@ func _service(dt:float):
 		var spot:=_dock(h,_hero_circles)
 		if spot!=supply_site:supply_time=0.
 		supply_site=spot
-		if spot>=0 and g.service<=0. and (h.hp<h.max_hp or h.damage!="" or g.ammo<PLAYER_LOAD or g.supply<2 or g.smoke_charges<3):
+		if spot>=0 and g.service<=0. and (h.hp<h.max_hp or h.needs_service() or g.ammo<PLAYER_LOAD or g.supply<2 or g.smoke_charges<3):
 			supply_time+=dt
 			if supply_time>=REFILL:
 				h.heal(.22)
-				g.max_reload/=h.cycle_scale()
-				h.ready_gear()
+				g.max_reload*=h.service_gear()
 				_refill()
 				supply_time=0.
 				g.event("据点补给完成",1)
@@ -587,15 +586,16 @@ func _service(dt:float):
 		if u.remote_control:
 			g.net.match_room.service(g.net.match_room.remotes[u],spot,dt)
 			continue
-		if state.returning and state.job<0 and u.position.distance_squared_to(u.destination)<900. and u.stagger<=0. and u.danger_left<=0.:
+		if state.returning and state.job<0 and u.position.distance_squared_to(u.destination)<900. and u.stagger<=0. and u.danger_left<=0. and u.hit_pause<=0.:
 			spot=4
 		if spot!=state.dock:state.wait=0.
 		state.dock=spot
-		if spot>=0 and (state.returning or u.hp<u.max_hp or u.damage!="" or u.attack_count>state.first_shot):
+		if spot>=0 and u.ai_fixing<=0. and (state.returning or u.hp<u.max_hp or u.needs_service() or u.ai_kits<2 or u.attack_count>state.first_shot):
 			state.wait+=dt
 			if state.wait>=REFILL:
 				u.heal(.22)
-				u.ready_gear()
+				u.service_gear()
+				u.ai_kits=mini(2,u.ai_kits+1)
 				state.first_shot=u.attack_count
 				state.wait=0.
 				if state.returning and u.hp>=u.max_hp*.80:

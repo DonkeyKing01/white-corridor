@@ -3,6 +3,8 @@ extends RefCounted
 ## roster, independent of the order in which the players joined the room.
 const F=preload("res://fleet.gd")
 
+const DRIVERS_PER_SIDE=4
+
 static func captain(n,team:int):
 	for p in n.players:
 		if p.team==team and p.captain:return p
@@ -17,8 +19,16 @@ static func valid(n,nation:int,roster:Array)->bool:
 		if typeof(id) not in [TYPE_INT,TYPE_FLOAT] or id!=int(id) or int(id) not in F.pool(nation,true):return false
 	return F.spent(roster)<=F.FUNDS[n.budget]
 
+static func cheapest(nation:int)->int:
+	var options=F.pool(nation,true)
+	var best=options[0]
+	for id in options:
+		if F.COST[id]<F.COST[best]:best=id
+	return best
+
 static func recruit(n,p,team:int,nation:int,lead:int,initial:Array=[])->bool:
 	if team not in [0,1] or nation<0 or nation>=F.EXTENDED_GROUPS.size() or n.budget<0 or n.budget>=F.FUNDS.size():return false
+	if members(n,team).size()>=DRIVERS_PER_SIDE:return false
 	var c=captain(n,team)
 	var team_roster:Array
 	var seat:=0
@@ -85,7 +95,7 @@ static func balanced(n)->bool:
 		if member.team not in [0,1] or member.captain!=(member.slot==0):return false
 	for team in 2:
 		var c=captain(n,team)
-		if not c or not valid(n,c.nation,c.roster):return false
+		if not c or members(n,team).size()>DRIVERS_PER_SIDE or not valid(n,c.nation,c.roster):return false
 		var taken:=[]
 		for p in members(n,team):
 			if not p.ready or not p.online or p.slot in taken or p.slot<0 or p.slot>=c.roster.size():return false

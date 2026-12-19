@@ -2,7 +2,7 @@
 
 # ❄️ White Corridor
 
-**Sixteen missions across seven campaigns. Play private PvP with up to three friends.**
+**Sixteen missions across seven campaigns. Play private PvP with up to seven friends.**
 
 <p align="center">
   <a href="README.md"><img alt="English" src="https://img.shields.io/badge/English-1f6feb?style=flat-square"></a>
@@ -10,11 +10,11 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/DonkeyKing01/white-corridor/releases/tag/v2.6.0-preview.1"><img alt="2.6.0 Preview 1" src="https://img.shields.io/badge/Preview-2.6.0--preview.1-d19736"></a>
+  <a href="https://github.com/DonkeyKing01/white-corridor/releases/tag/v2.6.0-preview.2"><img alt="2.6.0 Preview 2" src="https://img.shields.io/badge/Preview-2.6.0--preview.2-d19736"></a>
   <a href="https://godotengine.org/download/archive/4.5.1-stable/"><img alt="Godot 4.5.1" src="https://img.shields.io/badge/Godot-4.5.1-478CBF?logo=godotengine&logoColor=white"></a>
-  <a href="https://github.com/DonkeyKing01/white-corridor/releases/download/v2.6.0-preview.1/WhiteCorridor-2.6.0-preview.1.zip"><img alt="Windows x64" src="https://img.shields.io/badge/Windows-x64-1667AB"></a>
-  <a href="https://github.com/DonkeyKing01/white-corridor/releases/download/v2.6.0-preview.1/WhiteCorridor-2.6.0-preview.1-macOS-Universal.zip"><img alt="macOS Universal 2" src="https://img.shields.io/badge/macOS-Universal%202-333333"></a>
-  <a href="#modes"><img alt="2–4 players" src="https://img.shields.io/badge/PvP-2%E2%80%934-527450"></a>
+  <a href="https://github.com/DonkeyKing01/white-corridor/releases/download/v2.6.0-preview.2/WhiteCorridor-2.6.0-preview.2.zip"><img alt="Windows x64" src="https://img.shields.io/badge/Windows-x64-1667AB"></a>
+  <a href="https://github.com/DonkeyKing01/white-corridor/releases/download/v2.6.0-preview.2/WhiteCorridor-2.6.0-preview.2-macOS-Universal.zip"><img alt="macOS Universal 2" src="https://img.shields.io/badge/macOS-Universal%202-333333"></a>
+  <a href="#modes"><img alt="2–8 players" src="https://img.shields.io/badge/PvP-2%E2%80%938-527450"></a>
   <a href="docs/说明与史料.md"><img alt="Simplified Chinese interface" src="https://img.shields.io/badge/Interface-zh--CN-525962"></a>
 </p>
 
@@ -33,32 +33,36 @@
 ---
 
 <a name="play"></a>
-## 2.6.0 Preview 1 · Multiplayer preview
+## 2.6.0 Preview 2 · Multiplayer preview
 
-[Download for Windows x64](https://github.com/DonkeyKing01/white-corridor/releases/download/v2.6.0-preview.1/WhiteCorridor-2.6.0-preview.1.zip) · [Download for macOS](https://github.com/DonkeyKing01/white-corridor/releases/download/v2.6.0-preview.1/WhiteCorridor-2.6.0-preview.1-macOS-Universal.zip) · [Release notes and checksums](https://github.com/DonkeyKing01/white-corridor/releases/tag/v2.6.0-preview.1)
+[Download for Windows x64](https://github.com/DonkeyKing01/white-corridor/releases/download/v2.6.0-preview.2/WhiteCorridor-2.6.0-preview.2.zip) · [Download for macOS](https://github.com/DonkeyKing01/white-corridor/releases/download/v2.6.0-preview.2/WhiteCorridor-2.6.0-preview.2-macOS-Universal.zip) · [Release notes and checksums](https://github.com/DonkeyKing01/white-corridor/releases/tag/v2.6.0-preview.2)
 
-Everyone needs **2.6.0-preview.1** and its `WC26.P1` protocol. This build saves progress separately. [Preview guide and vehicle list (中文)](docs/PREVIEW.zh-CN.md)
+Everyone needs **2.6.0-preview.2** and its `WC26.P2` protocol. This build saves progress separately. [Preview guide and vehicle list (中文)](docs/PREVIEW.zh-CN.md)
+
+**G** opens the garage from the title, Skirmish or lobby. Inspect all 57 vehicles, compare ammunition with **Tab**, or test-drive against AI. Press **E** in battle for AP or HE. HE can damage nearby vehicles and cover within 6 m. **B** still changes vehicles. Hosts can adjust map, timer and budget in the lobby. Four drivers per side can play a 12 vs 12 battle with AI.
+
+<p align="center"><img width="100%" alt="Tiger II in the garage" src="docs/media/preview2-garage.png"></p>
 
 This branch integrates [PR #1 by LeslieChung156](https://github.com/DonkeyKing01/white-corridor/pull/1) with the Beta 3 two-captain rules. Skirmish and private PvP gain 35 additional vehicle profiles, destructible buildings, ramming and Mandarin crew calls. The extended roster includes postwar vehicles and prototypes. Campaigns retain their original 22 profiles. Use PgUp / PgDn to browse, or hold Shift to page through the opposing roster.
 
 1. Open **自由作战** (Skirmish), choose the map, time and budget, then press **L**. The host picks a LAN or Tailscale IPv4 address and shares it with guests. Use a distinct nickname on each device.
-2. The host and first guest captain opposing teams. Each picks a nation, a personal tank and a roster with a cap of **600, 900 or 1,200 points per side**. Players three and four can switch teams and claim open seats. AI drives the remaining vehicles. Once all guests are ready, each player picks a starting position in friendly territory.
+2. The host and first guest captain opposing teams. Each picks a nation, a personal tank and a roster with a cap of **600, 900 or 1,200 points per side**. Up to six more players can switch teams and claim open seats. AI drives the remaining vehicles. Once all guests are ready, each player picks a starting position in friendly territory.
 3. Press **5** to cycle objectives. Captains use **1 / 2 / 3 / 7** to call AI escorts, hold ground, advance or resume independent action. While waiting to respawn or parked at a safe friendly objective, press **B**, use the arrow keys and confirm with **Enter** to change tanks. This also works in solo Skirmish.
 4. Hold **N** for the roster and latency. AI takes over a disconnected vehicle. Rejoin with the same nickname and address. To alternate hosts across separate tailnets, [share both computers with each other](https://tailscale.com/docs/features/sharing) and check inbound UDP 32445 on the host.
 
-[Field manual in Chinese](docs/说明与史料.md) · [Network tests](docs/优化与实测.md) · [Results by client](docs/net-preview-1.csv) · [Build instructions](docs/BUILD.zh-CN.md)
+[Field manual in Chinese](docs/说明与史料.md) · [Network tests](docs/优化与实测.md) · [Results by client](docs/net-preview-2.csv) · [Build instructions](docs/BUILD.zh-CN.md)
 
 All 16 campaign chapters now include optional medals. In the British water tower mission, defend against four waves for 220 seconds, score six team kills and clear the attackers near the tower.
 
-<p align="center"><img width="49%" alt="Private room" src="docs/media/preview-roster.png"> <img width="49%" alt="Tiger II in North Africa" src="docs/media/preview-tiger.png"></p>
+<p align="center"><img width="49%" alt="Private room" src="docs/media/preview2-room.png"> <img width="49%" alt="HE hits two targets" src="docs/media/preview2-he.png"></p>
 
 ## Quick start
 
-**[Windows x64](https://github.com/DonkeyKing01/white-corridor/releases/download/v2.6.0-preview.1/WhiteCorridor-2.6.0-preview.1.zip)** · Extract the entire ZIP and run `WhiteCorridor.exe` for Godot’s default GPU selection. The first scene can take a few seconds to load.
+**[Windows x64](https://github.com/DonkeyKing01/white-corridor/releases/download/v2.6.0-preview.2/WhiteCorridor-2.6.0-preview.2.zip)** · Extract the entire ZIP and run `WhiteCorridor.exe` for Godot’s default GPU selection. The first scene can take a few seconds to load.
 
 **Windows ECO** · On a dual-GPU laptop with an Intel UHD, HD Graphics or Iris GPU and a 64-bit Vulkan driver, keep both executables together and run `WhiteCorridor-Stable.exe` as a standard user. Look for **ECO** in the main menu. It starts in a 1280 × 720 window at the low preset with a 45 FPS cap. Both launchers share your saves and store graphics settings separately.
 
-**[macOS Universal 2](https://github.com/DonkeyKing01/white-corridor/releases/download/v2.6.0-preview.1/WhiteCorridor-2.6.0-preview.1-macOS-Universal.zip)** · For Apple silicon and Intel Macs. Extract the ZIP and move `White Corridor Preview.app` to Applications. Some keyboards use Fn + F1 for the controls guide.
+**[macOS Universal 2](https://github.com/DonkeyKing01/white-corridor/releases/download/v2.6.0-preview.2/WhiteCorridor-2.6.0-preview.2-macOS-Universal.zip)** · For Apple silicon and Intel Macs. Extract the ZIP and move `White Corridor Preview.app` to Applications. Some keyboards use Fn + F1 for the controls guide.
 
 The Mac build uses an ad hoc signature and has no Apple Developer ID signature or notarization. [macOS may block the first launch](https://support.apple.com/guide/mac-help/mh40616/mac). Testing on a Mac is pending.
 
@@ -171,9 +175,11 @@ The deployment preview shows HP, base damage, top speed, reload time and front, 
 | On screen | What it means |
 |---|---|
 | **Vehicle and part bars** | Each model has its own speed, HP, damage and penalties. Player and AI vehicles of the same model share the damage rules. |
-| **Four independent parts** | Hull damage slows reloading. Turret or cabin damage slows aiming. The left and right tracks wear separately, affecting speed and steering. A damaged part turns critical at half HP and temporarily fails at zero. The countdown brings it back in critical condition. |
-| **Friendly point** | Four seconds of uninterrupted resupply at an uncontested friendly point restore all parts and up to 22% of maximum vehicle HP. Press **7** to let allied crews pick their own routes. |
+| **Four independent parts** | Hull damage slows reloading. Turret or cabin damage slows aiming. The left and right tracks wear separately, affecting speed and steering. At half HP a part turns critical. At zero it stays disabled until you stop and hold **R for 6 seconds** with a repair kit. With a broken track and no kits you can fight in place or hold **X for 3 seconds** to abandon the tank. This counts as a death. |
+| **Friendly point** | Four seconds of uninterrupted resupply at an uncontested friendly point replenish kits, service damaged parts with positive HP and restore up to 22% of vehicle HP. Failed parts require manual repairs. Press **7** to let allied crews pick their own routes. |
 | **Respawn map** | During the countdown click a marker or list entry, or press **0** for automatic selection, **1** for base or **2–5** for a safe friendly point A–D. If it becomes unsafe, selection returns to automatic. |
+
+<p align="center"><img width="49%" alt="Tiger II repair" src="docs/media/preview2-repair.png"> <img width="49%" alt="IS-3 after losing its left track" src="docs/media/preview2-abandon.png"></p>
 
 Veteran mode keeps your vehicle’s status visible. For detailed hit reports choose **设置 → 命中提示 → 详细**.
 
@@ -269,7 +275,7 @@ For macOS, replace the last three Windows commands with the following. Set the p
 ```powershell
 & $engine --headless --path game --export-release "macOS" "../build/WhiteCorridor-macOS.zip"
 python tools/macos/package_mac.py --rcodesign ./rcodesign.exe
-python tools/macos/verify_bundle.py build/WhiteCorridor-2.6.0-preview.1-macOS-Universal.zip
+python tools/macos/verify_bundle.py build/WhiteCorridor-2.6.0-preview.2-macOS-Universal.zip
 ```
 
 Python 3.9+ packages the export. Run `python tools/package.py --source-only` for a source archive. [Extended build and asset notes in Chinese](docs/BUILD.zh-CN.md) cover rebuilding fonts, terrain and vehicles.

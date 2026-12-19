@@ -68,9 +68,9 @@ func _line(site:int,next:int):
 	_start_line(site)
 	_phase(next,"")
 
-func defeated(victim,source,credited):
+func defeated(victim,source,credited,abandoned:=false):
 	if respawns.has(victim):return
-	super.defeated(victim,source,credited)
+	super.defeated(victim,source,credited,abandoned)
 	if victim==marked_unit:
 		if kind=="balance":
 			_knocked_out=source!=null and not source.enemy
@@ -223,11 +223,10 @@ func _rescue(post:int)->bool:
 		_detour=true
 		if not _repaired:
 			_repaired=true
-			g.max_reload/=g.hero.cycle_scale()
-			g.hero.ready_gear()
+			g.max_reload*=g.hero.service_gear()
 			g.hero.heal(1.)
 			_refill()
-			g.event("整修完成   /   护送车组返回基地",1)
+			g.event("补给完成   /   长按 R 修复失效部件" if g.hero.failed() else "整修完成   /   护送车组返回基地",1)
 	return carrying and g.hero.alive and _base_range()<=40
 
 func _escort(post:int)->bool:

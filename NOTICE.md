@@ -21,6 +21,6 @@ Original code, artwork, audio and documentation are awaiting a licensing decisio
 
 [LeslieChung156, PR #1](https://github.com/DonkeyKing01/white-corridor/pull/1) · [Original commit 562eeb9](https://github.com/DonkeyKing01/white-corridor/tree/562eeb90cf1e6dbaf2fb04f77301c2431c57c932)
 
-Preview adapts the contributor’s 35 vehicle profiles, procedural models, collision and building damage systems, mechanical audio and 63 synthesized Mandarin crew lines. See the [contributor’s sources](https://github.com/DonkeyKing01/white-corridor/tree/preview/docs/upstream) for the TankTS game data references and estimates. The Preview gameplay values are listed in vehicles.csv.
+Preview adapts the contributor’s 35 vehicle profiles, procedural models, garage, multiplayer and ammunition mechanics, collision and building damage systems, mechanical audio and 63 synthesized Mandarin crew lines. See the [contributor’s sources](https://github.com/DonkeyKing01/white-corridor/tree/preview/docs/upstream) for the TankTS game data references and estimates. The Preview gameplay values are listed in vehicles.csv.
 
-本版移植和调整了贡献者的 35 种车辆配置、程序化模型、撞击及建筑损伤系统、机械音效与 63 句普通话合成语音。车辆原始参考资料与估算方法见上方链接，预览版实际数值见 vehicles.csv。
+本版移植和调整了贡献者的 35 种车辆配置、程序化模型、车库、多人联机和弹种机制、撞击及建筑损伤系统、机械音效与 63 句普通话合成语音。车辆原始参考资料与估算方法见上方链接，预览版实际数值见 vehicles.csv。

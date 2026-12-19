@@ -168,7 +168,11 @@ func battle():
 	if game.under_fire>0.:
 		var a=game.aim_yaw-game.hit_dir-PI*.5
 		draw_arc(C,126.,a-.37,a+.37,25,Color(RUST,minf(1.,game.under_fire)),7.,true)
-	if game.radio_time>0:
+	if game.net.state=="battle" and game.time<=0.:
+		var wait="正在同步战场    /    等待车组就位"
+		if game.net.hosting:wait="正在同步战场    /    等待 %d 名车长"%game.net._arrivals.size()
+		text_at(wait,C.x,C.y-88,22,GOLD,BOLD,1,5)
+	elif game.radio_time>0:
 		var alpha=minf(1.,game.radio_time*1.8)
 		var s=game.radio
 		var w=REG.get_string_size(s,HORIZONTAL_ALIGNMENT_LEFT,-1,19).x
@@ -199,10 +203,15 @@ func battle():
 				panel(C.x-w*.5,y+43,w*game.impact_fraction,3,GOLD)
 			text_at(game.feedback,C.x,y+29,20,clr,BOLD,1)
 		else:text_at(game.feedback,C.x,(H-29 if game.campaign else H-62) if quiet else C.y+105,19 if quiet else 22,clr,BOLD,1,6)
-	if game.service>0:
-		text_at("抢修中   %.1f s"%(6.-game.service),C.x,H-197,19,GOLD,BOLD,1,5)
-		panel(C.x-94,H-181,188,5,shield)
-		panel(C.x-94,H-181,188*game.service/6.,5,GOLD)
+	if hero.danger_left<=0.:
+		if game.service>0.:work_progress("抢修中    /    松开 R 取消",game.service,hero.KIT_SECONDS,CYAN)
+		elif game.can_abandon():
+			if game.abandon_time>0.:
+				var risk="可能导致任务失败" if game.campaign else "计作阵亡"
+				work_progress("弃车中    /    松开 X 取消    /    "+risk,game.abandon_time,game.ABANDON_SECONDS,RUST)
+			elif game.campaign or not game.skirmish or game.ops.supply_time<=0.:
+				panel(C.x-240,H-224,480,45,Color(DEEP,.88))
+				text_at("可原地作战    /    长按 X 3 秒弃车，计作阵亡",C.x,H-194,19,GOLD,BOLD,1)
 	if game.large and game.zoom==0:
 		var keys="1 跟随    2 驻守    3 推进    4 集火    5 选点    6 补给    7 自主    TAB 地图" if game.skirmish else "1 跟随    2 驻守    3 推进    4 集火    5 选点    6 增援    7 留守    TAB 地图"
 		if game.campaign:keys="1 跟随    2 驻守    3 推进    4 集火    5 换指令点    6 补给    7 自主    TAB 地图"
@@ -215,6 +224,17 @@ func battle():
 	if game.show_map:
 		tactical_map()
 		if hero.danger_left>0.:alarm(hero)
+
+# Count down active work only. The tank's part status stays at zero until repaired.
+func work_progress(label:String,elapsed:float,duration:float,color:Color):
+	var width=478.
+	var x=C.x-width*.5
+	panel(x,H-226,width,49,Color(DEEP,.89))
+	panel(x,H-226,4,49,color)
+	text_at(label,x+18,H-196,18,PAPER,BOLD)
+	text_at("%.1f s"%maxf(.1,duration-elapsed),x+width-17,H-196,20,color,mono,2)
+	panel(x,H-181,width,4,Color(PAPER,.22))
+	panel(x,H-181,width*clampf(elapsed/duration,0.,1.),4,color)
 
 func alarm(u):
 	var x=C.x-183.
@@ -242,10 +262,12 @@ func hit_card():
 	panel(x-12,y-30,3,span,Color(col,alpha))
 	var accent=game.flight.grade_timer/.32
 	if accent>0.:panel(x-9,y-30,305*accent,2,Color(col,accent))
-	var nameplate=game.Contact.OUTCOME[stamp.grade]+"  /  "+game.zone_label(stamp.zone,stamp.facing,stamp.type)
+	var result=game.Contact.OUTCOME[stamp.grade]
+	if stamp.get("he",false):result="高爆贯穿" if stamp.grade==3 else ("高爆直击" if stamp.direct else "破片溅射")
+	var nameplate=result+"  /  "+game.zone_label(stamp.zone,stamp.facing,stamp.type)
 	text_at(nameplate,x+4,y,19,Color(col,alpha),BOLD)
 	text_at(Fleet.CODE[stamp.type]+"   "+str(stamp.distance)+" m",x+4,y+30,16,Color(PAPER,alpha),REG)
-	if stamp.loss>0:text_at("−%d"%stamp.loss,x+219,y+30,17,Color(GOLD,alpha),BOLD,2)
+	if stamp.loss>0:text_at("−%d"%stamp.loss,x+205,y+30,17,Color(GOLD,alpha),BOLD,2)
 	if tall:text_at(stamp.effect,x+4,y+62,16,Color(RUST if stamp.down else GOLD,alpha),BOLD)
 	var center=Vector2(x+250,y+span*.5-29)
 	draw_set_transform(center)
@@ -374,17 +396,19 @@ func vehicle_status(u):
 		var color=PART_TINT[stage]
 		var cap=u.part_cap(i)
 		var points=u.part_hp[i]
-		var label="%.1f s"%maxf(.1,u.recover_left[i]) if stage==3 else "%d/%d"%[ceili(points),cap]
+		var label="%d/%d"%[ceili(points),cap]
 		text_at(part,x,y,16,PAPER if stage==0 else color,BOLD)
 		panel(x+76,y-10,70,7,Color(color,.26))
 		if points>0.:panel(x+76,y-10,maxf(1.,70.*clampf(points/cap,0.,1.)),7,color)
 		text_at(PART_STATE[stage],x+158,y,16,color,BOLD)
 		text_at(label,right,y,17,color if stage>0 else DULL,mono,2)
 	line(x,H-68,right,H-68)
-	var hint="长按 R   抢修  %d"%game.supply
+	var hint="长按 R   抢修包  %d"%game.supply
 	if u.danger_left>0.:hint="长按 F   紧急处置"
-	elif game.supply<=0:hint="抢修物资已耗尽"
-	elif game.under_fire>0. and (u.hp<u.max_hp or u.damage!=""):hint="抢修等待   %.1f s"%game.under_fire
+	elif game.service>0.:hint="按住 R   抢修中"
+	elif game.supply<=0:hint="抢修包用尽   6 补给" if game.skirmish else "抢修包已用尽"
+	elif game.under_fire>0. and (u.hp<u.max_hp or u.damage!=""):hint="受击后等待   %.1f s"%maxf(.1,game.under_fire)
+	elif u.failed():hint="停车长按 R   抢修 6 s"
 	text_at(hint,x,H-42,16,GOLD if u.damage!="" or u.danger_left>0. else DULL,REG)
 	if compact:text_at("%d km/h"%roundi(u.speed*3.6),right,H-42,16,DULL,mono,2)
 	if u.damage!="":
@@ -396,14 +420,26 @@ func vehicle_status(u):
 func reload_progress(u):
 	return 1.-clampf(u.cooldown/maxf(.1,game.max_reload),0.,1.)
 
+func round_display(x,y):
+	var he=game.round_kind==game.RoundKind.HE
+	var tone=RUST if he else CYAN
+	panel(x,y,244,39,Color(DEEP,.90))
+	panel(x,y,4,39,tone)
+	text_at("HE   高爆弹" if he else "AP   穿甲弹",x+14,y+26,18,tone,BOLD)
+	panel(x+150,y+8,25,23,Color(PAPER,.15))
+	text_at("E",x+162,y+26,17,PAPER,BOLD,1)
+	text_at("切换",x+186,y+26,17,PAPER,REG)
+
 func status():
 	var u=game.hero
 	vehicle_status(u)
 	var x=W-46
+	round_display(x-244,H-199)
 	var locked=u.wear[0]==3
 	var ready=u.cooldown<=0. and not locked
 	var txt="就绪" if ready else ("闭锁   %.1f s"%u.cooldown if u.cooldown<1.1 else "装填   %.1f s"%u.cooldown)
-	if locked:txt="失效   %.1f s"%maxf(.1,u.recover_left[0])
+	if locked:txt="装填失效"
+	elif game.service>0.:txt="修理中"
 	if u.outside_arc and ready:txt="超出范围"
 	if game.ammo==0:txt="弹药耗尽"
 	if u.suppress>0.:txt="处置中"
@@ -594,10 +630,14 @@ func field_optic():
 		if game.campaign:_mission_panel(true)
 	text_at("×3" if game.zoom==1 else "×7",x,C.y-5,22,brass,mono,2)
 	text_at("%02d"%game.ammo,right,C.y-7,24,brass,mono)
+	var he=game.round_kind==game.RoundKind.HE
+	text_at("HE" if he else "AP",right+56,C.y-7,20,RUST if he else CYAN,mono)
+	text_at("E  切换",right,C.y-44,16,DULL,REG)
 	var locked=u.wear[0]==3
 	panel(right,C.y+6,103,3,Color(DULL,.27))
 	panel(right,C.y+6,103*reload_progress(u),3,PART_TINT[3] if locked else RUST if game.flight.click_pulse>0. else brass)
-	if locked:text_at("失效   %.1f s"%maxf(.1,u.recover_left[0]),right,C.y+37,16,PART_TINT[3],BOLD)
+	if locked:text_at("装填失效",right,C.y+37,16,PART_TINT[3],BOLD)
+	elif game.service>0.:text_at("修理中",right,C.y+37,16,GOLD,BOLD)
 	elif u.cooldown>0.:text_at("%.1f s"%u.cooldown,right,C.y+37,16,DULL,mono)
 	if u.wear[1]==3:text_at("瞄准锁定",x,C.y+24,16,PART_TINT[3],BOLD,2)
 	elif not u.fixed and u.deviation>.024:text_at("炮塔转动中",x,C.y+24,16,brass,REG,2)
@@ -809,8 +849,10 @@ func arena_order():
 	panel(x-326,142,326,37,Color(DEEP,.57))
 	text_at("自主行动" if not op.assisted else op.ORDERS.get(op.order,"行动中"),x-307,167,17,DULL)
 	text_at(supply,x-17,167,17,DULL,REG,2)
-	if op.supply_site>=0 and game.hero.alive and op.supply_time>0. and game.service<=0.:
-		text_at(op.LETTERS[op.supply_site]+"    据点补给    %.1f s"%maxf(0.,4.-op.supply_time),C.x,H-192,17,CYAN,BOLD,1,4)
+	if op.supply_site>=0 and game.hero.alive and op.supply_time>0. and game.service<=0. and game.abandon_time<=0.:
+		var state=op.LETTERS[op.supply_site]+"    据点补给    %.1f s"%maxf(.1,4.-op.supply_time)
+		if game.hero.failed():state+="    /    失效部件需长按 R 修理"
+		text_at(state,C.x,H-192,17,CYAN,BOLD,1,4)
 		panel(C.x-95,H-178,190,4,Color(DEEP,.79))
 		panel(C.x-95,H-178,190.*op.supply_time/4.,4,CYAN)
 
@@ -1096,9 +1138,9 @@ func big_map():
 			text_at("阵亡按 0–5 选复活点。",x,558+dy,18,DULL)
 			text_at("队长左键点据点推进，右键标记驻守。",x,599+dy,18,PAPER)
 			text_at("1 跟随    2 驻守    3 推进    7 自主",x,645+dy,18,GOLD)
-			text_at("N 车组    B 换车    6 补给    Q 烟幕",x,683+dy,18,GOLD)
+			text_at("N 车组    B 换车    E 换弹    6 补给    Q 烟幕",x,683+dy,18,GOLD)
 		else:
-			text_at("B 换车，阵亡按 0–5 选复活点。",x,558+dy,18,DULL)
+			text_at("B 换车，E 换弹，阵亡按 0–5 选复活点。",x,558+dy,18,DULL)
 			text_at("左键点据点下令推进，右键派车驻守。",x,599+dy,18,PAPER)
 			text_at("1 跟随    2 驻守    3 推进    4 集火",x,645+dy,18,GOLD)
 			text_at("5 换目标    6 补给    7 自主行动",x,683+dy,18,GOLD)
@@ -1128,5 +1170,9 @@ func big_map():
 		text_at(str(op.posted.code)+" 驻守",flag.x+17,flag.y+4,15,MAP_BLUE,BOLD)
 	text_at("方块为友车，菱形为敌车最后目击位置",x,711,18,DULL)
 	text_at("松开地图键返回   /   "+("战斗继续" if game.hard or game.net.state=="battle" else "战斗暂停"),x,779,19,PAPER)
-	if game.radio_time>0:text_at(game.radio,x,824,16,CYAN)
+	if game.net.state=="battle" and game.time<=0.:
+		var wait="正在同步战场    /    等待车组就位"
+		if game.net.hosting:wait="正在同步战场    /    等待 %d 名车长"%game.net._arrivals.size()
+		text_at(wait,C.x,C.y-88,22,GOLD,BOLD,1,5)
+	elif game.radio_time>0:text_at(game.radio,x,824,16,CYAN)
 

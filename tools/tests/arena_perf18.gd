@@ -47,9 +47,9 @@ class Replay extends "res://main.gd":
 		super.objectives(dt)
 		stats.objectives=Time.get_ticks_usec()-start
 
-	func shoot(u,dir):
+	func shoot(u,dir,kind:int=RoundKind.AP):
 		shot_count+=1
-		super.shoot(u,dir)
+		super.shoot(u,dir,kind)
 
 	func eliminate(victim,source,credited,special):
 		if victim.alive:wreck_count+=1

@@ -169,7 +169,58 @@ func lobby_lock():
 	n._host_packet(2,["squad",4.,[9.,20.],true,float(n._formation_id),3.])
 	check(n.can_start(),"ready after review")
 
+class Lobby extends "res://friends.gd":
+	var notices=[]
+	func send(id:int,data:Array,_fast:=false):
+		notices.append([id,data])
+
+func large_room():
+	var n=Lobby.new()
+	n.state="lobby"
+	n.hosting=true
+	n.g={"MAPS":range(7)}
+	n.my_id=1
+	n.budget=2
+	for i in 8:
+		var seat=n._seat(i+1,"指挥员第%d部"%i,9)
+		if i<2:
+			check(Draft.recruit(n,seat,i,JAPAN,9,[9]),"two one-person rosters")
+		else:
+			check(n._admit(seat,i%2,JAPAN),"recruit from spare points %d"%i)
+		n.players.append(seat)
+	for team in 2:
+		var captain=Draft.captain(n,team)
+		check(captain.roster.size()==4 and Draft.members(n,team).size()==4,"4 humans per side")
+		var all=range(12)
+		all.fill(9)
+		check(Draft.apply(n,captain,JAPAN,all,false)=="","12 units per side")
+	n._broadcast_room()
+	var bytes=JSON.stringify(n.notices[-1][1]).to_utf8_buffer()
+	check(bytes.size()<=4096,"full roster fits control path")
+	var before=n.players.duplicate(true)
+	check(not Draft.recruit(n,n.players[2],1,JAPAN,9) and before==n.players,"no fifth player on a side")
+	n._accept(55,["hello",n.VERSION,"Visitor","a".repeat(32),9.])
+	check(n.players.size()==8 and n.notices[-1][1][0]=="bye","deny ninth")
+	for p in n.players:p.ready=true
+	var revision=n._formation_id
+	check(n.can_start(),"8 ready")
+	check(n.configure(4,600,2)=="" and n._formation_id>revision and not n.can_start(),"host changes reset readiness")
+	n._host_packet(3,["seat",1.,true,float(revision),1.])
+	check(not n.player(3).ready,"old ready rejected")
+	check(n.configure(5,900,0)=="" and n.budget==0 and n.arena==5 and n.duration==900,"smaller room")
+	for p in n.players:check(p.roster.size()==6 and p.profile==9,"only AI removed")
+	check(n.configure(5,900,2)=="","increase budget")
+	n.autofill(GERMANY,19)
+	check(n.player(1).roster.size()>=4 and n.player(1).profile==19,"autofill keeps seats")
+	var red=Draft.captain(n,1)
+	check(Draft.apply(n,red,GERMANY,[19,19,2,2],false)=="","expensive crew")
+	before=n.players.duplicate(true)
+	check(n.configure(2,180,0)!="" and n.budget==2 and n.arena==5 and n.duration==900 and n.players==before,"atomic refusal")
+	n.hosting=false
+	check(n.configure(1,180,1)!="" and n.budget==2,"host only")
+
 func _initialize():
+	large_room()
 	lobby_lock()
 	budgets()
 	invalid_picks()

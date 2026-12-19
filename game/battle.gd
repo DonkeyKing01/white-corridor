@@ -81,7 +81,7 @@ func zone_label(zone:int,facing:int,profile:int=-1)->String:
 
 func impairment(u,zone):
 	if u.wear[zone]==3:
-		return ["装填失效","瞄准失效","左履带失效","右履带失效"][zone]+"  %.1f s"%u.recover_left[zone]
+		return ["装填失效","瞄准失效","左履带失效","右履带失效"][zone]+"  /  需抢修"
 	if zone==0:return "装填时间 +%d%%"%roundi((u.cycle_scale()-1.)*100.)
 	if zone==1:return ("摆动速度 −%d%%" if u.fixed else "炮塔转速 −%d%%")%roundi((1.-u.slew_scale())*100.)
 	var pull="左偏" if u.wear[2]>u.wear[3] else ("右偏" if u.wear[3]>u.wear[2] else "双侧受损")
@@ -135,10 +135,18 @@ var kills=0
 var fired=0
 var max_reload=4.2
 var ammo=26
+enum RoundKind { AP, HE }
+var round_kind:int=RoundKind.AP
 var smoke_charges=3
 var smoke_cd=0.
 var supply=2
 var service=0.
+const ABANDON_SECONDS=3.
+var abandon_held:=false
+var abandon_time:float:
+	get:return hero.abandoning if hero else 0.
+	set(value):
+		if hero:hero.abandoning=value
 var under_fire=0.
 var hit_dir=0.
 var shake=0.
@@ -424,6 +432,7 @@ func redeploy(u,p:Vector3,heading:float):
 		aim_camera(.12)
 
 func prepare(title=false):
+	round_kind=RoundKind.AP
 	if skirmish:draft()
 	reset_view_effects()
 	sound.clear_pending()
@@ -724,21 +733,58 @@ func aim_camera(dt):
 func pan(p):
 	return (p-camera.position).normalized().dot(camera.global_basis.x)
 
-func shoot(u,dir):
+# The selector controls the next shot. Neither the shared stock nor the
+# progress of a reload changes when the player changes their selection.
+func select_round(kind:int):
+	if kind not in [RoundKind.AP,RoundKind.HE] or kind==round_kind:return
+	if not hero.alive or show_map:return
+	round_kind=kind
+	var he=kind==RoundKind.HE
+	sound.crew.purge("round")
+	sound.crew.retire(["select_ap","select_he"])
+	sound.crew.say("select_he" if he else "select_ap",4,.85,1.5,.07,"round")
+	event("HE 高爆弹   /   范围伤害" if he else "AP 穿甲弹   /   单体穿透",1,1.25)
+	sound.play("click")
+
+func switch_round():
+	select_round(RoundKind.AP if round_kind==RoundKind.HE else RoundKind.HE)
+
+# Make the decision at the point of firing, without changing the AI's
+# existing aiming error, reload interval or ammunition accounting.
+func ai_round(u,target)->int:
+	var grouped=false
+	for other in units:
+		if not other.alive or other==target:continue
+		if target.position.distance_squared_to(other.position)>36.:continue
+		if other.enemy==u.enemy:
+			if friendly_fire and other!=u:return RoundKind.AP
+		else:grouped=true
+	var id=u.profile
+	var facing=target.forward().dot((u.position-target.position).normalized())
+	var shield=FleetData.GUARD[target.profile]*(1.38 if facing>.71 else (.70 if facing<-.71 else 1.))
+	if FleetData.round_power(id,RoundKind.HE)>=shield:return RoundKind.HE
+	if target.hp<=FleetData.round_damage(id,RoundKind.HE)*.21:return RoundKind.HE
+	if grouped and (id==FleetData.KV2 or (id>=FleetData.GUEST and FleetData.Catalog.ROWS[id-FleetData.GUEST].role==4)):return RoundKind.HE
+	# Against a heavily armored face, fire a follow-up blast after trying AP.
+	if u.attack_count%2==1 and FleetData.POWER[id]<shield*.54:return RoundKind.HE
+	return RoundKind.AP
+
+func shoot(u,dir,kind:int=RoundKind.AP):
+	if u==hero:kind=round_kind
 	var p=u.model.muzzle.global_position
 	var start=u.model.gun.global_position
-	var node=flight.take()
+	var node=flight.take(kind)
 	var velocity=236. if u==hero or u.remote_control else 179.
 	if not skirmish and u.ally:velocity=236.
 	if net.hosting and net.state=="battle":
 		var room=net.match_room
-		room.emit(["fired",u.code,room._vec(p),room._vec(dir),velocity])
+		room.emit(["fired",u.code,room._vec(p),room._vec(dir),velocity,kind])
 	flight.pose_tracer(node,p,Vector3.ZERO)
 	# A crew may change tanks while this round is still in flight.
-	missiles.append({"node":node,"last":start,"origin":start,"vel":dir*velocity,"age":0.,"owner":u,"profile":u.profile,"credited":u==hero,"passed":false})
+	missiles.append({"kind":kind,"node":node,"last":start,"origin":start,"vel":dir*velocity,"age":0.,"owner":u,"profile":u.profile,"credited":u==hero,"passed":false})
 	fx.cannon(p,dir,FleetData.IMPULSE[u.profile])
 	u.kick()
-	sound.cannon(u.profile,u.position.distance_to(hero.position),pan(p),u==hero)
+	sound.cannon(u.profile,u.position.distance_to(hero.position),pan(p),u==hero,kind)
 	if u!=hero:
 		if u.distance<40.:shake=maxf(shake,.56)
 	else:
@@ -779,7 +825,9 @@ func process_shells(dt):
 		var at=pair[0]
 		if pair[1]!=hero:flight.passage(self,b,at)
 		if pair[1]!=null or pair[3]!=null or pair[4]:
-			if pair[1]!=null and pair[1].alive:
+			if b.get("kind",RoundKind.AP)==RoundKind.HE:
+				burst_round(b,at,pair[1],pair[2],pair)
+			elif pair[1]!=null and pair[1].alive:
 				if net.state!="battle" or net.hosting:impact(pair[1],b.owner,at,pair[2],b.vel,b.origin.distance_to(at),b.credited,b.get("profile",-1))
 			elif pair[3]!=null and field.structures.by_box.has(pair[3]):
 				field.structures.shell(self,b,pair)
@@ -795,6 +843,134 @@ func process_shells(dt):
 			missiles[kept]=b
 			kept+=1
 	missiles.resize(kept)
+
+# Resolve the blast from the approach side of the impact. Terrain, intact
+# cover and wrecks stop fragments. Smoke obscures sight but does not stop HE.
+func blast_origin(p:Vector3,vel:Vector3)->Vector3:
+	var start=p-vel.normalized()*.12
+	start.y=maxf(start.y,field.h(start.x,start.z)+.10)
+	return start
+
+func blast_clear(a:Vector3,b:Vector3)->bool:
+	if block_contact(a,b,true)!=null:return false
+	var steps=ceili(a.distance_to(b)/.7)
+	for i in range(1,steps):
+		var point=a.lerp(b,float(i)/steps)
+		if field.h(point.x,point.z)>point.y:return false
+	for wreck in units:
+		if not wreck.alive and wreck.intersect(a,b)!=null:return false
+	return true
+
+# Only the authority resolves damage. Preserve the firing vehicle's profile,
+# even if its crew changed tanks while the round was in flight.
+func burst_round(b,at:Vector3,primary,surface_hit=null,pair=null):
+	if net.state=="battle" and not net.hosting:return
+	var source=b.owner
+	var profile=b.get("profile",source.profile)
+	var origin=blast_origin(at,b.vel)
+	var travel=b.origin.distance_to(at)
+	var power=FleetData.round_power(profile,RoundKind.HE)
+	var damage=FleetData.round_damage(profile,RoundKind.HE)
+	var record={}
+	var affected={}
+	var destroyed=[]
+	var count=0
+	var total=0
+	var own_loss=0
+	var best=-1.
+	for u in units:
+		if not u.alive or u==source:continue
+		var friendly=u.enemy==source.enemy
+		if friendly and not (skirmish and not campaign and friendly_fire):continue
+		var direct=u==primary and surface_hit!=null
+		var center=u.position+Vector3.UP
+		var distance=at.distance_to(center)
+		if not direct and (distance>=6. or not blast_clear(origin,center)):continue
+		var local=u.to_local(at)
+		var face=Contact.surface_side(local,-local)
+		var region=2
+		var full=false
+		if direct:
+			region=surface_hit[2]
+			face=surface_hit[3] if surface_hit.size()>3 else Contact.Face.FLAT
+			full=Contact.grade(surface_hit[1],b.vel,region,travel,power,FleetData.GUARD[u.profile],face)==3
+		var zone=3 if region==2 and local.x>0. else region
+		var factor=(1. if full else .32) if direct else .22*(1.-smoothstep(1.,6.,distance))
+		var loss=minf(u.hp,roundf(damage*factor*Contact.LOSS[face]/FleetData.GUARD[u.profile]**.66))
+		if loss<=0.:continue
+		u.hp=maxf(0.,u.hp-loss)
+		u.blink=.36
+		u.active=true
+		u.stagger=maxf(u.stagger,.54)
+		u.trauma+=1
+		var grade=3 if full else 2
+		if direct:u.model.mark_contact(at,surface_hit[1],region,grade)
+		u.bump(b.vel if direct else center-at,grade)
+		var part_loss=46. if direct else 19.*(1.-smoothstep(1.,6.,distance))
+		damage_part(u,zone,maxf(1.,roundf(part_loss)),source)
+		if u==hero:
+			under_fire=2.3
+			service=0.
+		affected[u.code]=ceili(loss)
+		if u.hp<=0.:destroyed.append(u)
+		if friendly:
+			own_loss+=ceili(loss)
+			continue
+		count+=1
+		total+=ceili(loss)
+		if u.enemy:
+			u.spotted=4.
+			u.last_seen=u.position
+		# One shot produces a single hit record. Prefer the direct strike,
+		# otherwise report the enemy most affected by fragments.
+		if direct or loss>best:
+			best=INF if direct else loss
+			record={"id":u.code,"grade":grade,"part":region,"zone":zone,"type":u.profile,
+				"facing":face,"loss":ceili(loss),"distance":roundi(travel),"down":u.hp<=0.,
+				"effect":"击毁" if u.hp<=0. else impairment(u,zone),"he":true,"direct":direct}
+	if own_loss:record["friendly_loss"]=own_loss
+	if count>0 and b.credited:
+		hits+=1
+		hit_tally[record.grade]+=1
+		part_tally[record.zone]+=1
+		face_tally[record.facing]+=1
+		if record.grade==3:face_full[record.facing]+=1
+	var building=field.structures.shell(self,b,pair) if pair!=null else false
+	for u in destroyed:eliminate(u,source,b.credited and u.enemy!=source.enemy,false)
+	burst_presentation(at,source,count,total,affected.get(hero.code,0),building,record)
+	if net.hosting and net.state=="battle":
+		net.match_room.burst_fx(source,at,count,total,affected,building,record)
+
+func damage_part(u,zone,loss,source=null):
+	var functional=zone>=2 and u.wear[zone]!=3
+	var previous=u.cycle_scale()
+	u.part_hit(zone,loss)
+	if functional and u.wear[zone]==3 and source and u.enemy!=source.enemy:u.disabler=source
+	if u.cooldown<=0.:return
+	if u.remote_control:net.match_room.remotes[u].reload_time*=u.cycle_scale()/previous
+	if u==hero:max_reload*=u.cycle_scale()/previous
+
+func burst_presentation(at:Vector3,source,count,total,received=0,building=false,record={}):
+	fx.blast(at,"hit")
+	sound.spatial("boom",at.distance_to(hero.position),pan(at))
+	if source==hero:
+		var friendly=int(record.get("friendly_loss",0))
+		if building and count==0 and friendly==0:return
+		if count>0 and record.has("grade"):
+			report=record
+			report_timer=2.9
+			flight.grade_timer=.32
+		sound.crew.explosion(count)
+		if friendly>0:event("高爆弹   /   误伤友军 −%d HP"%friendly,2,2.8)
+		elif detail_reports():event("高爆弹   /   命中 %d 辆   −%d HP"%[count,total] if count else "高爆弹   /   未命中",1 if count else 0,1.85)
+	elif received>0:
+		var motion=hero.position-at
+		shake=maxf(shake,.87)
+		flash=.13
+		hit_timer=0.
+		hit_dir=atan2(motion.x,motion.z)
+		sound.contact(2,0.,pan(at),true)
+		event(("友军误伤" if source.enemy==hero.enemy else "高爆弹")+"   /   −%d HP"%received,2)
 
 # A seeded, location-independent drama event. It has no internal ammunition map.
 # Keep the roll independent of graphics quality, the audio mix and camera FPS.
@@ -873,6 +1049,7 @@ func impact(victim,source,p,surface_hit,motion,travel,credited=null,shot_profile
 	if region==2 and victim.to_local(p).x>0.:zone=3
 	var facing:int=surface_hit[3] if surface_hit.size()>3 else Contact.Face.FLAT
 	var result=Contact.grade(surface_hit[1],motion,region,travel,FleetData.POWER[shot_profile],FleetData.GUARD[victim.profile],facing)
+	victim.hit_pause=2.3
 	var deflected=result<2
 	var dmg=0.
 	var special=false
@@ -894,11 +1071,8 @@ func impact(victim,source,p,surface_hit,motion,travel,credited=null,shot_profile
 		victim.stagger=1.35 if result==3 else .63
 		victim.blink=.36
 		victim.trauma+=1
-		var prev=victim.cycle_scale()
 		var loss=(36.+19.*FleetData.HIT[shot_profile])*(.68 if result==2 else 1.)
-		victim.part_hit(zone,roundf(loss*sqrt(Contact.LOSS[facing])))
-		if victim.remote_control and victim.cooldown>0.:net.match_room.remotes[victim].reload_time*=victim.cycle_scale()/prev
-		if victim==hero and victim.cooldown>0.:max_reload*=victim.cycle_scale()/prev
+		damage_part(victim,zone,roundf(loss*sqrt(Contact.LOSS[facing])),source)
 		effect=impairment(victim,zone)
 		if victim.hp<=0.:
 			special=victim.danger_left>0. or risk_roll(victim)<.37
@@ -915,7 +1089,7 @@ func impact(victim,source,p,surface_hit,motion,travel,credited=null,shot_profile
 		hit_timer=0.
 		flight.pressure=maxf(flight.pressure,.58 if deflected else 1.)
 		flight.side_pulse=hit_sway
-		if not deflected:service=0.
+		service=0.
 		hit_dir=atan2(motion.x,motion.z)
 		event(("友军误伤   /   " if friendly else "")+Contact.OUTCOME[result]+"   /   "+zone_label(zone,facing,victim.profile)+("   −%d"%roundi(dmg) if dmg>0. else ""),1 if deflected else 2)
 	else:
@@ -940,6 +1114,8 @@ func impact(victim,source,p,surface_hit,motion,travel,credited=null,shot_profile
 
 func eliminate(victim,source,credited,special):
 	if not victim.alive:return
+	var abandoned=victim.abandoning+.00001>=ABANDON_SECONDS
+	victim.abandoning=0.
 	hot_units.erase(victim)
 	victim.clear_alarm()
 	victim.die()
@@ -964,12 +1140,12 @@ func eliminate(victim,source,credited,special):
 				report.down=true
 				report.effect="弹药殉爆" if special else "击毁"
 				report_timer=2.9
-		ops.defeated(victim,source,credited)
+		ops.defeated(victim,source,credited,abandoned)
 		if net.hosting and net.state=="battle":net.match_room.down(victim,source,special)
 		return
 	if victim==hero:
 		if not large or not ops.takeover():
-			finish_battle(false,"弹药殉爆，座车被毁" if special else "座车被毁")
+			finish_battle(false,"车组弃车" if abandoned else "弹药殉爆，座车被毁" if special else "座车被毁")
 		elif special:event("原座车发生殉爆",2,2.7)
 	elif victim.ally:
 		message("%d 号车失去联络。"%victim.code)
@@ -1003,20 +1179,35 @@ func smoke():
 	sound.play("far",-5.,.73)
 	event("烟幕展开   /   12 s")
 
+func can_abandon()->bool:
+	return hero!=null and hero.can_abandon(supply)
+
+func abandon_step(u,kits:int,held:bool,dt:float)->bool:
+	# The host checks the authoritative inventory and the track pools for
+	# the entire hold. Releasing X, a resupply or an alarm cancels it.
+	if not held or not u.can_abandon(kits):
+		u.abandoning=0.
+		return false
+	u.abandoning+=dt
+	if u.abandoning+.00001<ABANDON_SECONDS:return false
+	var source=u.disabler if is_instance_valid(u.disabler) else null
+	eliminate(u,source,source==hero,false)
+	return true
+
 func maintain(dt,held):
-	if held and supply>0 and (hero.hp<hero.max_hp or hero.damage!="") and absf(hero.speed)<.36 and under_fire<=0. and hero.danger_left<=0.:
-		service+=dt
-		if service>=6.:
-			service=0.
-			supply-=1
-			hero.heal(.43)
-			var scale_before=hero.cycle_scale()
-			hero.ready_gear()
-			if hero.cooldown>0.:
-				max_reload/=scale_before
-			event("抢修完成",1)
-			sound.play("load",1.,.73)
-	else:service=0.
+	if not held or not hero.can_repair(supply,under_fire):
+		service=0.
+		return
+	service+=dt
+	if service+.00001<hero.repair_seconds(supply):return
+	service=0.
+	var before=hero.cycle_scale()
+	hero.repair_gear(supply)
+	max_reload*=hero.cycle_scale()/before
+	supply-=1
+	hero.heal(.43)
+	event("抢修完成",1)
+	sound.play("load",1.,.73)
 
 func send_wave():
 	wave+=1
@@ -1156,14 +1347,17 @@ func simulation(dt,gas,steer,brake,trigger,repair,emergency=false):
 		c.t-=dt
 		if c.t<0:clouds.erase(c)
 	if hero.alive:
-		hero.recover_parts(dt)
+		hero.hit_pause=maxf(0.,hero.hit_pause-dt)
 		var driver=hero
 		hero.tick(dt,gas,steer,brake,self)
 		if mode!="play":return
 		if hero!=driver:trigger=false
 	if hero.alive:
 		maintain(dt,repair)
-		aim_camera(dt)
+		if abandon_step(hero,supply,abandon_held,dt):
+			trigger=false
+			if mode!="play":return
+		if hero.alive:aim_camera(dt)
 	else:
 		camera.position=hero.position+Vector3.UP*7.+Vector3.BACK.rotated(Vector3.UP,aim_yaw)*12.
 		camera.look_at(hero.position+Vector3.UP*1.2)
@@ -1176,10 +1370,10 @@ func simulation(dt,gas,steer,brake,trigger,repair,emergency=false):
 	trigger_held=trigger
 	for u in units:
 		if not u.alive or u==hero:continue
-		u.recover_parts(dt)
+		u.hit_pause=maxf(0.,u.hit_pause-dt)
 		if u.remote_control:net.match_room.drive(u,dt)
 		elif large:ops.ai.step(self,u,dt)
-		elif u.enemy:u.think(self,dt)
+		elif u.enemy and not preload("res://platoon_ai.gd").repair_step(self,u,dt):u.think(self,dt)
 		if mode!="play":return
 	process_shells(dt)
 	if mode=="play":objectives(dt)

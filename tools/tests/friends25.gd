@@ -8,14 +8,12 @@ class NoisySession extends "res://friends.gd":
 	var link_ms:=[]
 	var snap_gaps:=[]
 	var last_snap:=0
+	var shell_kinds:={}
 	var suppress_inputs_until:=0
-	func join_room(ip:String,who:String):
-		super.join_room(ip,who)
-		# The QA-only relay listens on a different port on the same address.
-		if peer and OS.has_environment("WC_TEST_PORT"):
-			peer.close()
-			if peer.create_client(ip,int(OS.get_environment("WC_TEST_PORT")))!=OK:
-				_fail("QA relay unavailable")
+	func _client_port()->int:
+		# Connect once. Creating a direct client before the relay socket
+		# can leave a half-open ENet handshake occupying a server slot.
+		return int(OS.get_environment("WC_TEST_PORT")) if OS.has_environment("WC_TEST_PORT") else PORT
 	func _host_packet(id:int,d:Array):
 		if d[0]=="qa_rtt":
 			send(id,d)
@@ -25,7 +23,19 @@ class NoisySession extends "res://friends.gd":
 		if d[0]=="qa_rtt":
 			rtts.append(Time.get_ticks_msec()-int(d[1]))
 			return
+		if d[0]=="go" and state=="deploying" and nick=="QA_5" and OS.get_cmdline_user_args().has("late"):
+			print("DELAY deployment 2200 ms")
+			OS.delay_msec(2200)
+		# Validate actual client projectile construction, not just receipt
+		# of a packet. The initial trigger can arrive after selection changes.
+		var fired=state=="battle" and d.size()==7 and d[0]=="event" and d[1]=="fired"
+		var before=g.missiles.size() if fired else 0
 		super._guest_packet(d)
+		if fired and g.missiles.size()>before:
+			var shot=g.missiles.back()
+			var code=shot.owner.code
+			if not shell_kinds.has(code):shell_kinds[code]=[]
+			shell_kinds[code].append(shot.kind)
 	func sample(now:int):
 		var before=match_room.last_seq if match_room and not hosting else -1
 		poll()
@@ -116,6 +126,28 @@ var last_command:=0
 var prev_fired:=0
 var prev_z:=0.
 var current_slot:=-1
+var rounds:=false
+var round_history:=[]
+var he_sent:=false
+var lobby_ack_file:=""
+
+# Gate each process on an actual arrival in the lobby. Starting on a timer
+# can put a slow-loading guest on the wrong side, particularly across WSL.
+func signal_lobby():
+	if lobby_ack_file.is_empty():return
+	var marker=FileAccess.open(lobby_ack_file,FileAccess.WRITE)
+	check(marker!=null,"open lobby marker")
+	if marker:
+		marker.store_line(str(role))
+		marker.close()
+	lobby_ack_file=""
+
+func assigned_slot(index:int)->int:
+	var slot=floori(index/2.)
+	# The red captain trades with an AI after their first death. Keep the
+	# donor free even with four humans on the team (KV-2, 212A or Type 94).
+	if index%2==1 and slot>=(1 if packed_army else 2):slot+=1
+	return slot
 
 # An isolated bench: a constant-speed reference target, 140 ms short taps,
 # and an uplink burst loss covering every other tap. Never used in a match.
@@ -127,15 +159,22 @@ func probe(n,m,now,dt,round_start):
 			current_slot=slot
 			for pilot in m.seats.values():pilot.tank.cooldown=0.
 		n.advance(dt,0.,0.,false,false,false,false)
+		if rounds:
+			var pilot=m.seats[61]
+			if pilot.fired>round_history.size():
+				round_history.append(pilot.last_shot_kind)
+				check(pilot.last_shot_kind==pilot.fired%2,"tap retained ammunition "+str(pilot.fired))
 		return
 	if t>=1200+taps*2000 and 1200+taps*2000<length*1000-800:
 		taps+=1
+		if rounds:g.round_kind=taps%2
 		hold_until=now+140
 		last_command=now
 		if taps%2==0:n.suppress_inputs_until=now+170
 	g.aim_el=.18
 	g.aim_yaw=PI*.5
 	n.advance(dt,0.,0.,true,now<hold_until,false,false)
+	if rounds and taps>0:g.round_kind=1-taps%2
 	if g.fired>prev_fired:
 		ack_samples.append(now-last_command)
 		prev_fired=g.fired
@@ -157,8 +196,19 @@ func _initialize():
 	jitter=args.has("jitter")
 	measured=args.has("measure")
 	pulse=args.has("pulse")
+	rounds=args.has("rounds")
+	if rounds and not pulse and total<5:
+		printerr("rounds requires at least 5 seats, or pulse mode")
+		quit(2)
+		return
 	packed_army=args.has("full")
 	breach=args.has("breach") or args.has("--breach")
+	for arg in args:
+		if arg.begins_with("--lobby-ack="):lobby_ack_file=arg.trim_prefix("--lobby-ack=")
+	if total<2 or total>8 or role<0 or role>=total or (pulse and total!=2):
+		printerr("Expected 2–8 seats, or two seats for pulse")
+		quit(2)
+		return
 	if breach:
 		if packed_army or pulse:
 			printerr("breach uses its own formation and firing schedule")
@@ -175,14 +225,26 @@ func check(ok,what):
 		print("FAIL ",role," ",what)
 
 func deploy_at(index:int)->Vector2:
-	return Vector2(-336. if index<2 else 336.,495. if index%2==0 else -495.)
+	return Vector2([-336.,336.,-219.,219.][floori(index/2.)],495. if index%2==0 else -495.)
+
+func verify_seats(n):
+	var assigned=[]
+	for member in n.players:
+		var index=int(member.nick.trim_prefix("QA_"))
+		var team=index%2
+		var slot=assigned_slot(index)
+		check(member.team==team and member.slot==slot and member.captain==(index<2),"crew allocation "+member.nick)
+		check(member.code==(32 if team==0 else 61)+slot and member.code not in assigned,"unique tank "+member.nick)
+		check(member.profile==formations[team][slot],"chosen profile "+member.nick)
+		assigned.append(member.code)
 
 func verify_formation(m,after_swap:bool):
 	for team in 2:
 		var expected=formations[team].duplicate()
 		if team==1 and after_swap:
-			expected[0]=55
-			expected[2]=37
+			var donor=1 if packed_army else 2
+			expected[0]=formations[team][donor]
+			expected[donor]=formations[team][0]
 		var value=0
 		for i in expected.size():
 			var code=(32 if team==0 else 61)+i
@@ -281,6 +343,7 @@ func run():
 			check(false,"lost room "+n.status)
 			break
 		if n.state=="lobby" and not recovered:
+			signal_lobby()
 			if role==0:
 				if n.players.size()==total and n.can_start():
 					n.launch()
@@ -293,10 +356,10 @@ func run():
 					var nation=4 if packed_army else 2
 					var same=me.nation==nation and me.roster==formations[1]
 					n.choose_team(nation,formations[1],same)
-				else:n.choose_seat(1 if breach else me.slot,true)
+				else:n.choose_seat(assigned_slot(role),true)
 		elif n.state=="deploying":
 			if not n.spawn_locked:
-				if breach:
+				if breach or total>=5:
 					check(g.insertion.custom(g,deploy_at(role)),"individual starting position")
 				check(g.insertion.position.is_finite(),"spawn picker")
 				check(g.time<.01,"deployment does not advance game")
@@ -307,17 +370,21 @@ func run():
 			if not once:
 				once=true
 				round_start=now
+				if OS.get_cmdline_user_args().has("late"):
+					check(g.time<.01,"simulation held until deployment acknowledged")
 				g.time_limit=length
 				start=g.hero.position
 				check(g.units.size()==formations[0].size()+formations[1].size() and n.players.size()==total,"roster")
 				check(deployed and g.budget==2 and g.points_mode,"deployment and rules")
+				verify_seats(n)
+				verify_formation(m,false)
 				for team in n._config.teams:check(g.FleetData.spent(team)==1200,"budget")
 				if role==0:
 					check(n.starts.size()==total,"all deployments")
 					for who_start in n.players:
 						var chosen=n.starts[who_start.code].position.z
 						check(chosen>0 if who_start.team==0 else chosen<0,"team territory")
-						if breach:
+						if breach or total>=5:
 							var assigned=n.starts[who_start.code].position
 							var wanted=deploy_at(int(who_start.nick.right(1)))
 							check(Vector2(assigned.x,assigned.z).distance_to(wanted)<=48.,"committed individual position")
@@ -328,8 +395,6 @@ func run():
 				if breach:
 					expected_swap=55
 					check(g.FleetData.CODE.size()==57,"full catalog")
-					check(mine.slot==floori(role/2.) and mine.captain==(role<2),"assigned captain and crew seats")
-					verify_formation(m,false)
 				check(not g.hero.enemy and not g.hero.ally,"perspective")
 				if role==0:
 					for i in n.players:
@@ -380,7 +445,9 @@ func run():
 				g.mode="friends"
 				fresh=now+1600
 				continue
-			if g.time>2.2 and not observed and g.hero.alive and not smoke_seen:
+			# Throw smoke before gunfire: a killed crew cannot launch it, and a
+			# respawn may replace all three charges before the next snapshot.
+			if g.time>.45 and not observed and g.hero.alive and not smoke_seen:
 				g.smoke()
 				smoke_seen=true
 			if g.smoke_charges<3:observed=true
@@ -403,7 +470,15 @@ func run():
 			if g.mode=="pause":g._process(dt)
 			else:
 				var open_fire=2.05 if breach else 1.25
-				n.advance(dt,gas,0.,gas==0.,g.time>open_fire and g.time<3.,false,true)
+				var trigger:bool=g.time>open_fire and g.time<3.
+				if rounds and role==4:
+					# Shoot an HE round clear of the other players. Revert to AP
+					# immediately after the trigger edge, before the first ACK.
+					g.aim_el=.18
+					g.round_kind=0 if he_sent else 1
+					if he_sent:trigger=false
+					if trigger:he_sent=true
+				n.advance(dt,gas,0.,gas==0.,trigger,false,true)
 			if g.fired>0:fired_once=true
 			if g.hits>0:hits_seen=true
 			if absf(g.hero.speed)>.5:moved=true
@@ -416,6 +491,7 @@ func run():
 					if role>0:check(g.fired==taps,"tap count")
 				else:
 					check(fired_once,"fire")
+					verify_formation(m,true)
 					check(moved,"movement")
 					check(observed,"smoke")
 					if role==0:check(took_over and recovered and respawned and pause_ok,"host takeover/respawn/rejoin/pause")
@@ -425,12 +501,28 @@ func run():
 					if role==0:
 						check(not g.ops.team_orders[0].is_empty() and not g.ops.team_orders[1].is_empty(),"both captains gave orders")
 						check(n.match_room.max_packet<1100,"no fragmentation")
+				if rounds and role==0:
+					if pulse:
+						check(round_history.size()>=2,"mixed ammunition received")
+						print("ROUNDS ",JSON.stringify({"alternating":round_history}))
+					else:
+						var pilot=m.seats[34]
+						check(pilot.fired==1 and pilot.last_shot_kind==1 and pilot.round_kind==0,"fired HE, selected AP")
+						check(m.seats[61].last_shot_kind==0,"red captain AP")
+						print("ROUNDS ",JSON.stringify({"seat":34,"fired":pilot.fired,"kind":pilot.last_shot_kind,"selected":pilot.round_kind}))
+				elif rounds:
+					if pulse:
+						check(n.shell_kinds.get(61,[]).size()==taps,"received all alternating rounds")
+						for i in n.shell_kinds.get(61,[]).size():
+							check(n.shell_kinds[61][i]==(i+1)%2,"received correct tap ammunition")
+					else:
+						check(1 in n.shell_kinds.get(34,[]),"guest rendered HE shot")
+						check(0 in n.shell_kinds.get(61,[]),"guest rendered AP shot")
 				if breach:
 					check(half_seen and ruin_seen,"site damage and breach replicated")
 					check(ram_seen,"both sides received collision damage before gunfire")
 					check(restored_sites,"lost wall and offline damage survived reconnect")
 					check(role!=0 or offline_damage,"host damaged reserve house while guest was away")
-					verify_formation(m,true)
 					print("BREACH ",JSON.stringify({"role":role,"ram":ram_seen,"partial":half_seen,"rubble":ruin_seen,"restored":restored_sites,"seat_61":m.units[61].profile,"seat_63":m.units[63].profile,"seat_34":m.units[34].profile}))
 				check(g.mode in ["win","loss","draw"],"result while paused")
 				check(g.time>=length-.02 and g.ops.remaining<=.01,"final deadline")

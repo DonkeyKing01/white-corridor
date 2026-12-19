@@ -112,15 +112,17 @@ func on_return(g,u):
 
 func sync_profile(g,u,id:int):
 	if id==u.profile or id<0 or id>=F.CODE.size():return
+	var kits=u.ai_kits
+	var disabler=u.disabler
 	var health:float=u.hp/u.max_hp
 	var parts:=[]
-	var timers:Array=u.recover_left.duplicate()
 	for i in 4:parts.append(u.part_hp[i]/u.part_cap(i))
 	u.configure(id)
+	u.ai_kits=kits
+	u.disabler=disabler
 	u.hp=health*u.max_hp if u.alive else 0.
 	for i in 4:
 		u.set_part(i,parts[i]*u.part_cap(i))
-		if u.wear[i]==3:u.recover_left[i]=timers[i]
 	u.speed=clampf(u.speed,-minf(u.max_speed*.75,5.3),u.max_speed)
 	u.recoil_age=9.
 	u.recoil=0.

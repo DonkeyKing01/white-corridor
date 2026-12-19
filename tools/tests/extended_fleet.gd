@@ -84,13 +84,12 @@ func run():
 	u.hp=u.max_hp*.6
 	u.set_part(0,u.part_cap(0)*.25)
 	u.set_part(2,0.)
-	var recovery=u.recover_left[2]
 	for id in range(1,58):
 		var k=id%57
 		swap.sync_profile(g,u,k)
 		check(u.profile==k and u.model._profile==k and u.shape==Unit.contact_cache[k],"profile %s"%k)
 		check(u.fixed==(k in F.FIXED) and u.max_speed>0. and u.response>0.,"vehicle control %s"%k)
-		check(is_equal_approx(u.hp/u.max_hp,.6) and u.wear[0]==2 and u.wear[2]==3 and u.recover_left[2]==recovery,"crew hold %s"%k)
+		check(is_equal_approx(u.hp/u.max_hp,.6) and u.wear[0]==2 and u.wear[2]==3 and u.part_hp[2]==0.,"crew hold %s"%k)
 		check(u.model.muzzle.global_position.is_finite() and u.model.muzzle.global_position.z<-1.,"gun vector %s"%k)
 		check(u.model._parts.size()==3 and u.model._parts[2].mesh.get_surface_count()>0,"three surfaces %s"%k)
 		u.model.set_paint(id%5)

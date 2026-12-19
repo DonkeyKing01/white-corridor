@@ -34,7 +34,7 @@ func menu():
 	check(g.mode=="deploy" and g.arena_loaded==1,"Eastern Front preview")
 	for side in [1,2]:
 		if side==2:g.choose(g.choices().find("我方阵营"))
-		var pool=Fleet.pool(side)
+		var pool=Fleet.pool(side,true)
 		for direction in [1,-1]:
 			for i in pool.size():
 				g.choose(vehicle_id,direction)
@@ -53,7 +53,7 @@ func menu():
 			g.choose(vehicle_id,direction)
 			check(g.free_profile==-1,"cycle through random seat")
 	g.choose(g.choices().find("我方阵营"),-1)
-	for i in Fleet.pool(1).size():
+	for i in Fleet.pool(1,true).size():
 		g.choose(vehicle_id)
 		if g.free_profile==Fleet.STUG:break
 	check(g.hero.fixed and g.hero.profile==Fleet.STUG,"assault selection")

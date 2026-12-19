@@ -14,6 +14,7 @@ var tour_pick=-1
 var tour_paint=0
 var menu_time=0.
 const HUD=preload("res://instruments.gd")
+var hangar=preload("res://hangar.gd").new()
 var friends_ui=preload("res://friends_ui.gd").new()
 var settings_file="user://field.cfg"
 var ui
@@ -40,7 +41,7 @@ func frame_pacing():
 	if checking:return
 	var cap=30
 	if mode=="play":cap=fps_options[fps_index]
-	elif not stable_video and mode in ["menu","deploy","chapter","lineup"]:cap=60
+	elif not stable_video and mode in ["menu","deploy","chapter","lineup","garage"]:cap=60
 	if not focused:cap=20
 	if Engine.max_fps!=cap:Engine.max_fps=cap
 var blackout=1.
@@ -330,6 +331,7 @@ func field_changed():
 	if ui:ui.rebuild_map()
 
 func open_menu():
+	hangar.test_drive=false
 	if net.state!="idle":net.close()
 	var from_campaign=campaign or mode=="chapter"
 	if skirmish:mission=classic_map
@@ -396,6 +398,7 @@ func migrate_team(team:Array[int],side:int):
 	if team.is_empty():team.append(available[0])
 
 func deployment(story:bool,keep=false):
+	hangar.test_drive=false
 	if skirmish:open_menu()
 	if story:
 		friendly_fire=false
@@ -533,6 +536,14 @@ func adjust_team(item:String,step:int):
 func _roster_camera(phase:float):
 	var window:Vector2=ui.size
 	var slot:Rect2=ui.preview_slot(mode=="chapter")
+	var focal:=maxf(window.y*1.5,window.x*.84)
+	var yaw:=atan((slot.get_center().x-window.x*.5)/focal)+.055+.06*phase
+	var pitch:=-.075+.012*sin(title_time*.17)
+	frame_vehicle(slot,Basis.from_euler(Vector3(pitch,yaw,0.)))
+
+# The garage uses the same perspective fit for long guns and tall turrets.
+func frame_vehicle(slot:Rect2,axes:Basis,scale_factor:float=0.):
+	var window:Vector2=ui.size
 	var box:=slot.grow_individual(-34.,-22.,-34.,-22.)
 	if not box.has_area():return
 	var focal:=maxf(window.y*1.5,window.x*.84)
@@ -540,9 +551,6 @@ func _roster_camera(phase:float):
 	var lo:=Vector2(box.position.x-half.x,half.y-box.end.y)/focal
 	var hi:=Vector2(box.end.x-half.x,half.y-box.position.y)/focal
 	var center:=(lo+hi)*.5
-	var yaw:=atan(center.x)+.055+.06*phase
-	var pitch:=-.075+.012*sin(title_time*.17)
-	var axes:=Basis.from_euler(Vector3(pitch,yaw,0.))
 	var view:=Transform3D(axes,hero.position).affine_inverse()
 	var lower:=Vector2.INF
 	var upper:=-Vector2.INF
@@ -559,6 +567,7 @@ func _roster_camera(phase:float):
 	var depth:=(upper-lower)/(hi-lo)
 	# Start every profile at the same scale. Back up only for oversize parts.
 	var distance:=maxf(maxf(depth.x,depth.y),focal/minf(92.,slot.size.y*.20))
+	if scale_factor>0.:distance=maxf(depth.x,depth.y)*scale_factor
 	var eye:=(upper+lower)*.5-center*distance
 	camera.fov=rad_to_deg(2.*atan(half.y/focal))
 	camera.transform=Transform3D(axes,hero.position+axes*Vector3(eye.x,eye.y,distance))
@@ -594,6 +603,7 @@ func start_deployment():
 	ui.queue_redraw()
 
 func _back_to_team():
+	hangar.test_drive=false
 	# Keep the current roster seed and field when revisiting this page.
 	mode="deploy"
 	mission=classic_map
@@ -641,11 +651,11 @@ func can_resume():
 
 func reached_checkpoint():
 	if hard or mode!="play":return
-	checkpoint={"version":1,"profile":hero.profile,"stage":stage,"time":time,"ammo":ammo,"smoke":smoke_charges,"repairs":supply,
+	checkpoint={"version":1,"profile":hero.profile,"stage":stage,"time":time,"round_kind":round_kind,"ammo":ammo,"smoke":smoke_charges,"repairs":supply,
 		"fired":fired,"hits":hits,"tally":hit_tally.duplicate(),"kills":kills,"vehicles":[]}
 	for u in units:
 		var status={"wear":u.wear.duplicate(),"part_hp":u.part_hp.duplicate(),"max_hp":u.max_hp,
-			"recover_left":u.recover_left.duplicate(),"cooldown":u.cooldown,"max_reload":max_reload,"trauma":u.trauma,"handled":u.danger_handled,
+			"cooldown":u.cooldown,"max_reload":max_reload,"trauma":u.trauma,"handled":u.danger_handled,
 			"timer":u.danger_left,"from":units.find(u.danger_source),"credit":u.danger_player,
 			"auto":u.auto_save,"suppress":u.suppress}
 		checkpoint.vehicles.append([u.position,u.yaw,u.hp,u.damage,u.model.turret.rotation.y,status])
@@ -668,6 +678,7 @@ func restore_checkpoint():
 	stage=data.stage
 	time=data.time
 	ammo=data.ammo
+	round_kind=RoundKind.HE if data.get("round_kind",0)==RoundKind.HE else RoundKind.AP
 	supply=data.repairs
 	smoke_charges=data.smoke
 	hits=data.hits
@@ -693,7 +704,7 @@ func restore_checkpoint():
 		if state.size()>=6:
 			var status=state[5]
 			if status.has("part_hp"):
-				u.load_parts(status.part_hp,status.recover_left)
+				u.load_parts(status.part_hp) # Legacy recovery timers no longer apply.
 				u.cooldown=status.cooldown
 				if u==hero:max_reload=status.max_reload
 			else:u.wear=status.wear.duplicate()
@@ -755,6 +766,9 @@ func resume():
 
 func choices():
 	if net.state=="battle" and mode=="pause":return ["继续行动","离开房间"]
+	if hangar.test_drive:
+		if mode=="pause":return ["继续行动","重新部署","操作手册","设置","返回车库"]
+		if mode in ["win","loss","draw"]:return ["再次部署","返回标题","返回车库"]
 	if net.state=="result" and mode in ["win","loss","draw"]:return ["返回好友联机","返回标题","调整编队"]
 	match mode:
 		"menu":return ["自由作战","战役模式","操作手册","战地档案","设置","退出"]
@@ -810,6 +824,9 @@ func choose(idx,direction=1):
 		deployment(false)
 		return
 	match item:
+		"返回车库":
+			open_menu()
+			hangar.enter(self)
 		"离开房间","返回好友联机":
 			deployment(false)
 			friends_ui.open(self)
@@ -875,6 +892,16 @@ func _input(e):
 	if e is InputEventKey and e.pressed and not e.echo and e.keycode==KEY_F11:
 		toggle_display()
 		return
+	if mode=="garage":
+		hangar.handle(e)
+		return
+	if mode in ["menu","deploy"]:
+		var garage_key=e is InputEventKey and e.pressed and not e.echo and e.keycode==KEY_G
+		var garage_hit=e is InputEventMouseButton and e.pressed and e.button_index==MOUSE_BUTTON_LEFT and ui.garage_button.has_point(e.position)
+		if garage_key or garage_hit:
+			sound.play("click")
+			hangar.enter(self)
+			return
 	if mode=="friends":
 		friends_ui.handle(self,e)
 		return
@@ -895,6 +922,7 @@ func _input(e):
 				return
 			match e.keycode:
 				KEY_ESCAPE:pause_game()
+				KEY_E:switch_round()
 				KEY_1,KEY_2,KEY_3,KEY_4,KEY_5,KEY_6,KEY_7,KEY_8:
 					if large and ops:ops.issue(e.keycode-KEY_0)
 				KEY_Q:
@@ -912,10 +940,11 @@ func _input(e):
 					aim_yaw=hero.yaw
 					aim_el=-.043 if zoom==0 else -.008
 				KEY_R:
-					if supply<=0:event("抢修物资已耗尽")
-					elif hero.danger_left>0.:event("长按 F 处置险情",2)
+					if hero.danger_left>0.:event("长按 F 处置险情",2)
+					elif can_abandon():event("无抢修包   /   等待补给或长按 X 3 秒弃车")
+					elif supply<=0:event("抢修物资已耗尽")
 					elif hero.hp>=hero.max_hp and hero.damage=="":event("车体完好")
-					elif absf(hero.speed)>.36:event("停车后长按 R 抢修")
+					elif absf(hero.speed)>=.36 or absf(hero.turn)>=.05:event("停车后长按 R 抢修")
 		else:
 			var n=choices().size()
 			if n==0:return
@@ -990,6 +1019,9 @@ func _process(dt):
 	if not loaded:return
 	if frame_watch:frame_watch.enter()
 	net.poll()
+	if hangar.active:hangar.update()
+	abandon_held=mode=="play" and can_abandon() and Input.is_key_pressed(KEY_X)
+	if not abandon_held and hero:hero.abandoning=0.
 	frame_pacing()
 	dt=minf(dt,.0667)
 	frames+=1
@@ -997,6 +1029,7 @@ func _process(dt):
 	shake=move_toward(shake,0.,dt*3.17)
 	flash=move_toward(flash,0.,dt*2.43)
 	quiet=move_toward(quiet,0.,dt)
+	if net.state=="battle" and time<=0.:quiet=maxf(quiet,.12)
 	var danger=0.
 	var menu=mode in ["menu","deploy","chapter","lineup","friends"] or (mode in ["settings","guide","history"] and parent_page=="menu")
 	if menu:
@@ -1014,6 +1047,9 @@ func _process(dt):
 	elif mode=="play":
 		var was_map=show_map
 		show_map=hero.alive and (Input.is_key_pressed(KEY_TAB) or Input.is_key_pressed(KEY_M))
+		if show_map:
+			abandon_held=false
+			hero.abandoning=0.
 		if was_map!=show_map and large:
 			Input.mouse_mode=Input.MOUSE_MODE_VISIBLE if show_map else Input.MOUSE_MODE_CAPTURED
 			quiet=.13
@@ -1051,7 +1087,7 @@ func _process(dt):
 		camera.fov=48.
 	var speed=(absf(hero.speed)+absf(hero.turn)*4.)/hero.max_speed if mode=="play" else 0.
 	sound.crew.monitor(self,dt)
-	sound.update(dt,speed,menu,danger)
+	sound.update(dt,speed,menu or mode=="garage",danger)
 	grade.set_shader_parameter("blackout",blackout)
 	grade.set_shader_parameter("damage",minf(1.,under_fire*.64)+(.23 if hero.hp<hero.max_hp*.35 else 0.))
 	grade.set_shader_parameter("flash",flash*(.38+.62*motion_intensity))

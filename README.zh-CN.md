@@ -1,3 +1,5 @@
+> **联机预览版 2.6.0**　[玩法与联机说明](PREVIEW.zh-CN.md) · [车辆数据来源](车辆数据来源.md) · [测试方法](tools/tests/preview/README.md)。下文保留原仓库 2.1.0 的说明。
+
 <div align="center">
 
 # ❄️ 白色走廊

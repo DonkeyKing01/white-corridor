@@ -7,13 +7,13 @@ import argparse
 import hashlib
 import plistlib
 import subprocess
-import sys
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from zipfile import ZipFile, ZipInfo, ZIP_DEFLATED
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from package import BUILD, NAME, common
+ROOT = Path(__file__).resolve().parents[2]
+BUILD = ROOT / "build"
+NAME = "WhiteCorridor-2.6.0"
 
 
 def build():
@@ -23,7 +23,7 @@ def build():
     src = BUILD / "WhiteCorridor-macOS.zip"
     out = BUILD / f"{NAME}-macOS-Universal.zip"
     tmp = out.with_suffix(".zip.tmp")
-    app = "White Corridor.app"
+    app = "White Corridor Preview.app"
     with TemporaryDirectory() as td, ZipFile(src) as raw:
         root = Path(td)
         info = plistlib.loads(raw.read(f"{app}/Contents/Info.plist"))
@@ -34,19 +34,20 @@ def build():
         raw.extractall(root)
         (root / exe).chmod(0o755)
         if args.rcodesign:
-            subprocess.run([str(args.rcodesign.resolve()), "sign", "--config-file", "/dev/null",
+            config = root / "signing.toml"
+            config.write_text("", encoding="utf-8")
+            subprocess.run([str(args.rcodesign.resolve()), "sign", "--config-file", str(config),
                             "--code-signature-flags", "runtime", str(root/app)], check=True)
         files = {p.relative_to(root).as_posix():p for p in (root / app).rglob("*") if p.is_file()}
-        files["START-HERE.txt"] = Path(__file__).with_name("START-HERE.txt")
-        for p in common():
-            if p.name in ("NOTICE.md", "LICENSE", "LICENSE.txt", "LICENSE.md", "ASSET-LICENSE.md"):
-                dest = p.name
-            else:
-                dest = ("licenses/" if p.parent.name == "legal" else "docs/") + p.name
-            files[dest] = p
+        files["先读我.txt"] = Path(__file__).with_name("START-HERE.txt")
+        for item in ("NOTICE.md", "PREVIEW.zh-CN.md", "车辆数据来源.md", "车辆机动实测.md"):
+            files[item] = ROOT / item
+        for path in (ROOT / "legal").rglob("*"):
+            if path.is_file():
+                files[path.relative_to(ROOT).as_posix()] = path
         with ZipFile(tmp, "w") as result:
             for name, path in sorted(files.items()):
-                zi = ZipInfo(name, date_time=(2026, 1, 1, 0, 0, 0))
+                zi = ZipInfo(name, date_time=(2026, 12, 17, 0, 0, 0))
                 zi.create_system = 3
                 zi.external_attr = (0o100755 if name == exe else 0o100644) << 16
                 result.writestr(zi, path.read_bytes(), compress_type=ZIP_DEFLATED, compresslevel=6)

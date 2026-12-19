@@ -2,6 +2,7 @@ extends Node3D
 
 # Three shared, prebatched meshes per vehicle. The two track belts and all
 # road wheels are driven by signed distances in the vertex shader.
+const Atelier=preload("res://atelier.gd")
 const PATINA := preload("res://vehicle/patina.gdshader")
 const GRAIN := preload("res://vehicle/patina.res")
 const OLIVE := [preload("res://vehicle/olive_hull.res"), preload("res://vehicle/olive_turret.res"), preload("res://vehicle/olive_gun.res")]
@@ -97,16 +98,31 @@ func build(enemy: bool, number: int, profile: int = -1) -> void:
         _materials.append(mat)
     set_profile(profile)
 
+var scope_strength=-1
+
+func scope_paint(power:int,origin:Vector3,card:Dictionary):
+    if power<0 and scope_strength<0:return
+    for i in 2:
+        var mat=_materials[i]
+        if power!=scope_strength:
+            var scores=Vector4.ZERO
+            if power>=0:
+                scores=preload("res://contact.gd").score_table(power,card.armor if i==0 else card.tower)
+            mat.set_shader_parameter("scope_scores",scores)
+        if power>=0:mat.set_shader_parameter("scope_local",_parts[i].to_local(origin))
+    scope_strength=power
+
 func set_profile(profile: int) -> void:
     # Appearance follows the selected model, independently of the player's side.
-    var chosen := profile if profile >= 0 and profile < MODELS.size() else (2 if _enemy else 1)
+    var chosen := profile if profile >= 0 and profile < preload("res://fleet.gd").NAME.size() else (2 if _enemy else 1)
     if chosen == _profile:
         return
+    scope_paint(-1,Vector3.ZERO,{})
     _profile = chosen
     clear_contacts()
     _distance = Vector2.ZERO
     _materials[0].set_shader_parameter("travel", _distance)
-    var meshes: Array = MODELS[chosen]
+    var meshes: Array = MODELS[chosen] if chosen < Atelier.BASE else Atelier.build(chosen)
     _reset_pose()
     var offsets: Array[Vector3] = [Vector3.ZERO, turret.position, turret.position + gun_home]
     _whip = chosen in [0, 1, 18]
@@ -115,8 +131,11 @@ func set_profile(profile: int) -> void:
         _materials[i].set_shader_parameter("offset", offsets[i])
         _materials[i].set_shader_parameter("winter_coat", chosen == 2 or chosen == 3)
         _materials[i].set_shader_parameter("style", chosen)
+        _materials[i].set_shader_parameter("section", i)
+        if chosen>=Atelier.BASE:
+            _materials[i].set_shader_parameter("insignia", Vector2(Atelier.SHAPES[chosen-Atelier.BASE][5], Atelier.SHAPES[chosen-Atelier.BASE][6]))
         _materials[i].set_shader_parameter("paint_id", _paint)
-        _materials[i].set_shader_parameter("base_tone", BASE_TONE[chosen])
+        _materials[i].set_shader_parameter("base_tone", BASE_TONE[chosen] if chosen<Atelier.BASE else .39)
     set_finish(chosen == 0)
 
 func _reset_pose() -> void:
@@ -138,6 +157,11 @@ func _reset_pose() -> void:
         turret.position = Vector3(0, 1.70, -.37)
         gun_home = Vector3(0, .87, -1.12)
         muzzle.position.z = -2.41
+    if _profile>=Atelier.BASE:
+        var layout = Atelier.layout(_profile)
+        turret.position = layout[0]
+        gun_home = layout[1]
+        muzzle.position.z = -layout[2]
     gun.position = gun_home
     turret.rotation = Vector3.ZERO
     gun.rotation = Vector3.ZERO
@@ -194,7 +218,7 @@ func mark_contact(world_point: Vector3, normal: Vector3, region: int, grade: int
     material.set_shader_parameter("scar_count", mini(SCAR_LIMIT, _marks[part]))
 
 func set_finish(heavy: bool) -> void:
-    var width: float = BODY_WIDTH[_profile]
+    var width: float = BODY_WIDTH[_profile] if _profile < Atelier.BASE else 1.
     # Only the lower mesh is stretched. Pivots and marker axes remain unit
     # scale, and returning to an earlier profile restores all three axes.
     var body := Vector3(width * (1.065 if heavy and _profile <= 1 else 1.0), 1., 1.)
@@ -227,10 +251,8 @@ func animate_drive(left_mps: float, right_mps: float, dt: float) -> void:
     _materials[0].set_shader_parameter("travel", _distance)
 
 func wreck() -> void:
+    scope_paint(-1,Vector3.ZERO,{})
     _destroyed = true
     for mat in _materials:
         mat.set_shader_parameter("charred", true)
     gun.rotation.x = -0.129
-
-
-

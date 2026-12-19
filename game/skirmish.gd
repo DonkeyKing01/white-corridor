@@ -218,6 +218,7 @@ func defeated(victim,source,credited):
 		penalties[lost]+=value
 		score[lost]-=value
 		if lost==0:g.event("误杀友车   /   "+g.FleetData.CODE[victim.profile]+"   −%d"%value,2,3.)
+	if g.net and g.net.active:g.net.fallen(victim,source)
 	if victim==posted:posted=null
 	if g.priority_target==victim:_autonomy()
 	if victim==g.hero:
@@ -230,7 +231,7 @@ func defeated(victim,source,credited):
 			support_eta=0.
 			reinforcements+=1
 		if assisted:_autonomy()
-	respawns[victim]=RETURN_DELAY if victim==g.hero else BOT_DELAY
+	respawns[victim]=RETURN_DELAY if victim==g.hero or victim.remote_driver else BOT_DELAY
 
 
 func _space(center:Vector2,returning) -> Vector3:
@@ -293,6 +294,9 @@ func _check_spawn():
 
 func _staging(u)->Vector2:
 	var staging:Vector2=_north if u.enemy else BASE
+	if u.remote_driver:
+		var wish=g.net.spawn_site(u)
+		if wish!=null:return wish
 	if u==g.hero:
 		_check_spawn()
 		if spawn_choice==1:return BASE
@@ -323,7 +327,8 @@ func _return(u):
 	else:
 		_crews[u]=Crew.new()
 		_crews[u].first_shot=u.attack_count
-		_decide(u,_crews[u])
+		if u.remote_driver:g.net.revived(u)
+		else:_decide(u,_crews[u])
 
 
 func _dispatch(u,i:int,restock:bool):
@@ -513,8 +518,9 @@ func _service(dt:float):
 			supply_time+=dt
 			if supply_time>=REFILL:
 				h.heal(.22)
-				g.max_reload/=h.cycle_scale()
+				var previous=h.cycle_scale()
 				h.ready_gear()
+				g.max_reload*=h.cycle_scale()/previous
 				_refill()
 				supply_time=0.
 				g.event("据点补给完成",1)
@@ -525,6 +531,9 @@ func _service(dt:float):
 		if u.enemy:g.hostile_count+=1
 		var state:Crew=_crews[u]
 		var spot:=_dock(u,state.circles)
+		if u.remote_driver:
+			g.net.remote_service(u,state,spot,dt)
+			continue
 		if state.returning and state.job<0 and u.position.distance_squared_to(u.destination)<900. and u.stagger<=0. and u.danger_left<=0.:
 			spot=4
 		if spot!=state.dock:state.wait=0.

@@ -32,7 +32,7 @@ func pose_tracer(obj:MeshInstance3D,head:Vector3,step:Vector3):
 	obj.position=head
 	if tracer_mode!=2:obj.set_instance_shader_parameter("trail_delta",step.limit_length(1.65))
 
-func take():
+func take(kind=0):
 	var obj
 	if spare.is_empty():
 		obj=MeshInstance3D.new()
@@ -43,6 +43,7 @@ func take():
 	else:
 		obj=spare.pop_back()
 	obj.visible=tracer_mode!=2
+	obj.set_instance_shader_parameter("burst_tint",float(kind==1))
 	return obj
 
 func store_tracer(obj):

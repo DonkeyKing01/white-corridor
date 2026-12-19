@@ -229,7 +229,9 @@ func _compile():
 			group.visibility_range_end_margin=group.visibility_range_end*.065
 			if kind.ends_with("_far") or kind in ["grass","dry","fern","wire","sleeper","stone"]:
 				group.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-			if kind in MEASURE:group.layers|=1<<19
+			if kind in MEASURE:
+				group.layers|=1<<19
+				structures.bind_batch(mm,data)
 			add_child(group)
 	layers.clear()
 
@@ -242,12 +244,14 @@ func _building(kind:String,q:Vector2,turn:int)->bool:
 	var m:Vector3=MEASURE[kind]
 	var spans=Vector2(m.x,m.z) if turn%2==0 else Vector2(m.z,m.x)
 	if not _land(q,spans.length()*.5+3.) or not _reserve(q,spans,m.y):return false
+	var first=blocks.size()-1
 	_add(kind,pos(q.x,q.y)-Vector3.UP*.07,turn*PI*.5,Vector3.ONE)
 	if m.x>=5.:
 		houses.append(Vector4(q.x,q.y,spans.x,spans.y))
 		if kind=="church":block(q.x,q.y+5.*cos(turn*PI*.5),5.,5.,16.7)
 		if kind=="manor":
 			for side in [-1.,1.]:block(q.x+side*9.8,q.y+2.86,4.9,4.9,15.1)
+	structures.register(blocks[first],kind,null,blocks.slice(first+1))
 	return true
 
 func architecture():

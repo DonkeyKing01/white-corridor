@@ -43,7 +43,7 @@ func _register(field: Node) -> void:
 	field.set_meta(&"_marks16",true)
 
 
-func stamp(p: Vector3, normal: Vector3, material: String, field) -> void:
+func stamp(p: Vector3, normal: Vector3, material: String, field, strength:=1.) -> void:
 	if not DIAMETER.has(material) or not p.is_finite(): return
 	if field is Node and _field_id != field.get_instance_id():
 		_register(field)
@@ -59,7 +59,7 @@ func stamp(p: Vector3, normal: Vector3, material: String, field) -> void:
 	if not up.is_finite() or up.length_squared()<.9: return
 	var axis := up.cross(Vector3.RIGHT if absf(up.x)<.8 else Vector3.FORWARD).normalized()
 	var orientation := Basis(axis,up,axis.cross(up)).rotated(up,_rng.randf()*TAU)
-	var diameter: float = DIAMETER[material]*_rng.randf_range(.87,1.15)
+	var diameter: float = DIAMETER[material]*strength*_rng.randf_range(.87,1.15)
 	var entry: Decal
 	if _pool.size()<CAPACITY:
 		entry = Decal.new()

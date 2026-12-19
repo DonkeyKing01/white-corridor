@@ -68,7 +68,7 @@ func run():
 		await process_frame
 	g.cursor=1
 	await snap("deploy")
-	g.choose(0)
+	launch_free()
 	assert(g.arena_loaded==4 and not g.campaign)
 	g.open_menu()
 	assert(g.field.weather.get_child_count()>0)

@@ -1,0 +1,202 @@
+extends RefCounted
+## Opening deployment only. The match is already assembled but has no ticks yet.
+## All coordinates are on the actual navigation grid. Picking a location never
+## advances the match RNG or changes a relay's ownership.
+const FRONT=65.
+const REAR=570.
+const SIDE=450.
+const WATER_MARGIN=10.
+const CUSTOM=4
+const CONFIRM=5
+const BACK=6
+const PIN_RADIUS=19.
+var points:Array[Vector3]=[]
+var choice:=-1
+var position:=Vector3.INF
+var target:=0
+var note:=""
+var paper:=Rect2()
+var boxes:Array[Rect2]=[]
+var pins:Array[Vector2]=[]
+var confirm:=Rect2()
+var back:=Rect2()
+var hot:=-1
+
+func _inside(game,q:Vector2)->bool:
+	if not q.is_finite() or absf(q.x)>SIDE or q.y<FRONT or q.y>REAR:return false
+	return game.arena!=5 or q.x>=game.field.shore(q.y)+WATER_MARGIN
+
+func _clear(game,q:Vector2)->bool:
+	if not _inside(game,q):return false
+	var cell:=Vector2i((q/3.).round())
+	# Reserve room for the hull, including the Maus, at every heading.
+	for x in range(cell.x-1,cell.x+2):
+		for z in range(cell.y-1,cell.y+2):
+			if game.grid.is_point_solid(Vector2i(x,z)):return false
+	for u in game.units:
+		if u==game.hero:continue
+		var limit:float=game.ops.SAFE_RADIUS if u.enemy else 10.
+		if q.distance_squared_to(Vector2(u.position.x,u.position.z))<limit*limit:return false
+	return true
+
+func _find(game,wanted:Vector2,radius:int)->Vector3:
+	var origin:=(wanted/3.).round()*3.
+	var best:=Vector2.INF
+	var closest:=float(radius*radius)+.01
+	# Visit concentric squares and stop once the next ring cannot be closer.
+	for ring in range(ceili(radius/3.)+1):
+		if ring>0 and ring*3.-1.5>sqrt(closest):break
+		for x in range(-ring,ring+1):
+			for y in range(-ring,ring+1):
+				if absi(x)!=ring and absi(y)!=ring:continue
+				var q:=origin+Vector2(x,y)*3.
+				var d:=wanted.distance_squared_to(q)
+				if d>=closest or not _clear(game,q):continue
+				closest=d
+				best=q
+	if not best.is_finite():return Vector3.INF
+	return game.field.pos(best.x,best.y)
+
+# A preset may move a few metres to keep trees out of the initial
+# chase camera. A manually placed pin always honours the nearest safe cell.
+func _approach(game,index:int)->Vector3:
+	var site:Vector2=game.ops.SITES[index]
+	var wanted:=site.move_toward(game.ops.BASE,54.)
+	var first:=_find(game,wanted,42)
+	if not first.is_finite():return first
+	var trees:=PackedVector2Array()
+	var origin:=Vector2(first.x,first.z)
+	for group in [game.field.tree_points,game.field.small_trees]:
+		for tree:Vector2 in group:
+			if origin.distance_squared_to(tree)<36.*36.:trees.append(tree)
+	var reach:float=9.25*game.hero.framing
+	for offset in [Vector2.ZERO,Vector2(3,0),Vector2(-3,0),Vector2(0,3),Vector2(0,-3),
+			Vector2(6,0),Vector2(-6,0),Vector2(0,6),Vector2(0,-6),Vector2(6,6),
+			Vector2(-6,6),Vector2(6,-6),Vector2(-6,-6),Vector2(9,0),Vector2(-9,0)]:
+		var point:Vector2=origin+offset
+		if point.distance_to(site)<game.ops.RADIUS+2. or not _clear(game,point):continue
+		var eye:=point+(point-site).normalized()*reach
+		var clear:=true
+		for tree in trees:
+			if eye.distance_squared_to(tree)<6.*6. or point.distance_squared_to(tree)<4.*4.:
+				clear=false
+				break
+		if clear:return game.field.pos(point.x,point.y)
+	return first
+
+func open(game):
+	choice=-1
+	position=Vector3.INF
+	note=""
+	hot=-1
+	paper=Rect2()
+	confirm=Rect2()
+	back=Rect2()
+	boxes.clear()
+	pins.clear()
+	points.clear()
+	for i in 2:
+		points.append(_approach(game,i))
+	points.append(_find(game,Vector2(0,105),48))
+	points.append(_find(game,game.ops.BASE,36))
+	for i in points.size():
+		if points[i].is_finite():
+			pick(game,i)
+			return
+	note="附近没有安全位置，请在蓝色区域重新选点"
+
+func _select_point(game,p:Vector3,index:int):
+	choice=index
+	position=p
+	note=""
+	var q:=Vector2(p.x,p.z)
+	target=0
+	if index in [0,1]:
+		target=index
+	else:
+		var best:=INF
+		for i in 4:
+			var site:Vector2=game.ops.SITES[i]
+			# Aim into the fight when deploying ahead of a rear relay.
+			var distance:=site.distance_squared_to(q)
+			if site.y>q.y and distance>game.ops.RADIUS*game.ops.RADIUS:continue
+			if distance<best:
+				target=i
+				best=distance
+
+func pick(game,index:int)->bool:
+	if index<0 or index>=points.size() or not points[index].is_finite():
+		note="位置受阻，请选择其他出发点"
+		return false
+	_select_point(game,points[index],index)
+	return true
+
+func custom(game,q:Vector2)->bool:
+	if not _inside(game,q):
+		note="请选择蓝色部署区内的陆地"
+		return false
+	var p:=_find(game,q,15)
+	if not p.is_finite():
+		note="附近有障碍或敌车，请换一个位置"
+		return false
+	_select_point(game,p,CUSTOM)
+	if q.distance_to(Vector2(p.x,p.z))>2.2:note="已移至附近可通行的位置"
+	return true
+
+func commit(game)->bool:
+	if not position.is_finite() or not _clear(game,Vector2(position.x,position.z)):
+		note="位置受阻，请重新选点"
+		return false
+	var delta:Vector3=game.ops.locations[target]-position
+	var heading:=atan2(-delta.x,-delta.z) if delta.length_squared()>100. else 0.
+	game.redeploy(game.hero,position,heading)
+	game.ops.select_site(target)
+	return true
+
+func hit(p:Vector2)->int:
+	if confirm.has_point(p):return CONFIRM
+	if back.has_point(p):return BACK
+	for i in boxes.size():
+		if boxes[i].has_point(p):return i
+	for i in pins.size():
+		if p.distance_squared_to(pins[i])<=PIN_RADIUS*PIN_RADIUS:return i
+	return CUSTOM if paper.has_point(p) else -1
+
+func _cycle(game,step:int):
+	var start:=choice if choice in [0,1,2,3] else (-1 if step==1 else 0)
+	for i in range(1,5):
+		var index:=posmod(start+step*i,4)
+		if points[index].is_finite():
+			pick(game,index)
+			return
+
+func handle(game,e):
+	if e is InputEventKey and e.pressed and not e.echo:
+		match e.keycode:
+			KEY_ENTER,KEY_KP_ENTER,KEY_SPACE:game.choose(0)
+			KEY_ESCAPE:game.choose(1)
+			KEY_UP,KEY_LEFT,KEY_W,KEY_A:_cycle(game,-1)
+			KEY_DOWN,KEY_RIGHT,KEY_S,KEY_D:_cycle(game,1)
+			KEY_1,KEY_2,KEY_3,KEY_4:pick(game,e.keycode-KEY_1)
+			KEY_KP_1,KEY_KP_2,KEY_KP_3,KEY_KP_4:pick(game,e.keycode-KEY_KP_1)
+			_:return
+	elif e is InputEventMouseMotion:
+		var index:=hit(e.position)
+		if hot==index:return
+		hot=index
+	elif e is InputEventMouseButton and e.pressed:
+		if e.button_index==MOUSE_BUTTON_WHEEL_DOWN:_cycle(game,1)
+		elif e.button_index==MOUSE_BUTTON_WHEEL_UP:_cycle(game,-1)
+		elif e.button_index==MOUSE_BUTTON_LEFT:
+			var index:=hit(e.position)
+			match index:
+				CONFIRM:game.choose(0)
+				BACK:game.choose(1)
+				CUSTOM:
+					var scale:float=game.ui.map_scale*paper.size.y/game.ui.cartography.size.y
+					custom(game,(e.position-paper.get_center())/scale)
+				0,1,2,3:pick(game,index)
+				_:return
+		else:return
+	else:return
+	game.ui.queue_redraw()

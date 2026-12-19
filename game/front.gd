@@ -10,6 +10,9 @@ const INK=Color("#101718")
 const DEEP=Color("#070f12")
 const PART_STATE=["正常","轻伤","重伤","失效"]
 const PART_TINT=[CYAN,GOLD,RUST,Color("#ff6269")]
+const POINTS_RULE="战力积分＋据点控制"
+const KILLS_RULE="纯击毁数"
+const SITE_RULE="每方每点首占 +25，稳控每 10 秒 +5，争夺时暂停。"
 const REG=preload("res://fonts/FieldBook.res")
 const BOLD=preload("res://fonts/FieldBold.res")
 const DISPLAY=preload("res://fonts/Anton-Regular.res")
@@ -26,6 +29,9 @@ var fades={}
 var hair=Color(PAPER,.29)
 var shield=Color(DEEP,.80)
 var game_version=ProjectSettings.get_setting("application/config/version")
+
+# The tactical map draws shared labels and panels on its own retained canvas.
+var target_canvas:CanvasItem=self
 
 func _ready():
 	mono.font_names=PackedStringArray(["Consolas","Cascadia Mono","Courier New"])
@@ -56,8 +62,8 @@ func text_at(s,x,y,fs=20,color=PAPER,font=REG,align=0,outline=0):
 	var pos=Vector2(x,y)
 	if align!=0:pos.x-=font.get_string_size(s,HORIZONTAL_ALIGNMENT_LEFT,-1,fs).x*(.5 if align==1 else 1.)
 	pos=pos.round()
-	if outline>0:draw_string_outline(font,pos,s,HORIZONTAL_ALIGNMENT_LEFT,-1,fs,outline,Color(.015,.024,.026,.73))
-	draw_string(font,pos,s,HORIZONTAL_ALIGNMENT_LEFT,-1,fs,color)
+	if outline>0:target_canvas.draw_string_outline(font,pos,s,HORIZONTAL_ALIGNMENT_LEFT,-1,fs,outline,Color(.015,.024,.026,.73))
+	target_canvas.draw_string(font,pos,s,HORIZONTAL_ALIGNMENT_LEFT,-1,fs,color)
 
 func tracked(s,x,y,fs,spread,color=PAPER,font=BOLD):
 	var at=x
@@ -66,7 +72,7 @@ func tracked(s,x,y,fs,spread,color=PAPER,font=BOLD):
 		at+=font.get_string_size(ch,HORIZONTAL_ALIGNMENT_LEFT,-1,fs).x+spread
 
 func panel(x,y,w,h,col):
-	draw_rect(Rect2(x,y,w,h),col)
+	target_canvas.draw_rect(Rect2(x,y,w,h),col)
 
 func fade(id,x,y,w,h,a=1.):
 	draw_texture_rect(fades[id],Rect2(x,y,w,h),false,Color(1,1,1,a))
@@ -127,10 +133,10 @@ func vehicle_stats(id,x,y,w,columns):
 	text_at(note,x,row+28,16,DULL)
 	if columns==4:text_at("车体失效后   %.1f s   恢复至重伤"%d[3],x+w,row+28,16,DULL,REG,2)
 
-func header(label,code):
-	panel(left,68,33,4,GOLD)
-	tracked(code,left+49,77,18,2.6,GOLD,mono)
-	tracked(label,left-4,159,54,4.,PAPER,BOLD)
+func header(label,code,offset=0.):
+	panel(left,68+offset,33,4,GOLD)
+	tracked(code,left+49,77+offset,18,2.6,GOLD,mono)
+	tracked(label,left-4,159+offset,54,4.,PAPER,BOLD)
 
 func foot():
 	if game.skirmish:
@@ -233,6 +239,9 @@ func title():
 func friendly_fire_on():
 	return game.skirmish and not game.campaign and game.friendly_fire
 
+func fire_rule(points:bool)->String:
+	return "误杀扣除车价" if points else "击毁友车不计分"
+
 func team_panel(x,y,w,side,ids,tint):
 	panel(x,y,w,230,Color(DEEP,.88))
 	panel(x,y,w,3,tint)
@@ -285,12 +294,13 @@ func deployment():
 		var budget=("手动 / " if manual else "")+("不限" if unlimited else "%d 点"%Fleet.FUNDS[b])
 		values=["",game.MAPS[game.arena],Fleet.SIDES[side],("对方" if game.net and game.net.garage_mode else Fleet.SIDES[game.enemy_side]),seat,
 			game.PAINTS[game.paint],game.PAINTS[game.rival_paint],budget,"",str(int(game.time_limit/60))+" 分钟",
-			"老兵" if game.hard else "标准","开" if game.friendly_fire else "关","",""]
+			"老兵" if game.hard else "标准","开" if game.friendly_fire else "关",
+			POINTS_RULE if game.points_mode else KILLS_RULE,"",""]
 	option_centers.resize(items.size())
 	for i in items.size():
-		var top=193+y+i*64 if story else y+(186 if i==0 else 241+(i-1)*43)
-		var h=60 if story else (50 if i==0 else 41)
-		var label=items[i] if i else ("先完成前章" if locked else ("编队超预算" if over else "开始行动"))
+		var top=193+y+i*64 if story else y+(186 if i==0 else 241+(i-1)*40)
+		var h=60 if story else (50 if i==0 else 38)
+		var label=items[i] if i else ("先完成前章" if locked else ("编队超预算" if over else ("开始行动" if story else "选择出发位置")))
 		var info=values[i]
 		if info!="":info="<   "+info+"   >"
 		if i==0:info="ENTER"
@@ -305,10 +315,12 @@ func deployment():
 	else:
 		var tip="双方随机编队。进入手动编队可逐辆调整。" if not manual else "手动编队已启用，双方各可编入 %d 辆。"%Fleet.MAX_TEAM
 		match items[game.cursor]:
+			"部署出发":tip="先选出发位置。可直接前往 A、B 点前沿。"
 			"手动编队":tip="自选双方车型和数量，也可解除预算限制。"
 			"我方阵营","对手阵营":tip="德国 · 鼠式原型车    日本 · 九四式    苏联 · KV-2"
 			"我的座车":tip="可在我方编队内切换座车。" if manual else "切换座车可查看本阵营各车型的游戏数值。"
-			"友军伤害":tip="开启后可误伤友车，击毁友车不计分。"
+			"友军伤害":tip="开启后"+fire_rule(game.points_mode)+"，误伤不计个人命中。"
+			"胜负规则":tip="时间到，总分高者胜。同分为平局。" if game.points_mode else "时间到，击毁敌车多者胜。同数为平局。"
 		if over:tip="编队超预算，请调整车辆或更改预算。"
 		text_at(tip,x+8,y+837,16,RUST if over else DULL)
 	var preview=Fleet.SIDES[game.enemy_side if game.preview_enemy else side]+("  ·  对手预览" if game.preview_enemy else "  ·  座车预览")
@@ -331,15 +343,23 @@ func deployment():
 	else:
 		team_panel(bx,H-305,373,side,game.roster_own,CYAN)
 		team_panel(bx+391,H-305,373,game.enemy_side,game.roster_enemy,RUST)
-		var rules="四处据点可补给和复活。时间到，累计击毁数高的一方获胜。"
-		if game.friendly_fire:rules="友军伤害开启。击毁友车不计分，也不计入个人命中统计。"
+		var rules="击毁敌车按车价得分。"+SITE_RULE if game.points_mode else "按全队击毁敌车数量决胜。据点可补给和复活，占领不计分。"
+		if game.friendly_fire:rules+="  "+fire_rule(game.points_mode)+"。"
 		text_at(rules,W-left,H-37,17,GOLD if game.friendly_fire else PAPER,REG,2)
 
 func pause():
 	overlay()
 	header("行动暂停","FIELD  /  0%d"%[game.stage+1])
 	text_at((game.ops.NAMES[game.ops.selected] if game.large else ("黄昏守备" if game.defense else game.ORDER[game.stage]))+"    /    "+timer_label(game.time),left,209,22,GOLD)
-	if friendly_fire_on():text_at("友军伤害开启    /    击毁友车不计分",left,246,18,RUST,BOLD)
+	if game.skirmish and not game.campaign:
+		var op=game.ops
+		if friendly_fire_on():text_at("友军伤害开启    /    "+fire_rule(op.points_mode),left,246,18,RUST,BOLD)
+		var x=left+437.
+		var y=C.y-228.
+		var w=minf(1020.,W-left-x)
+		text_at(game.MAPS[game.arena],x,y-25,25,PAPER,BOLD)
+		text_at("剩余时间    "+timer_label(ceili(op.remaining)),x+w,y-25,20,GOLD,BOLD,2)
+		team_report(x,y,w)
 	var names=game.choices()
 	for i in names.size():entry(i,left,276+i*75,386,60,names[i],"ESC" if i==0 else "",i==0)
 	foot()
@@ -409,8 +429,9 @@ func book():
 			text_at("地图左键选点，右键派驻",dx,649,19,GOLD)
 			text_at("四处据点均可争夺" if game.skirmish else "攻占 D 后守备 22 秒" if game.east else "先占 A 或 B，再占 C 和 D",dx,693,19,DULL)
 		if not game.campaign:
-			text_at("自由作战按阵营编队。德国可选鼠式原型车，日本可选九四式（豆坦），苏联可选 KV-2。",left+314,H-104,17,DULL)
-			text_at("开启友军伤害后可误伤友车。命中友车不计入个人命中统计，击毁友车不计分。",left+314,H-73,17,RUST if friendly_fire_on() else GOLD)
+			text_at("自由作战按阵营编队。德国可选鼠式原型车，日本可选九四式（豆坦），苏联可选 KV-2。",left+314,H-112,17,DULL)
+			text_at("战力积分    /    击毁加车价，误杀扣车价。"+SITE_RULE,left+314,H-82,17,GOLD)
+			text_at("纯击毁数    /    只计击毁敌车的辆数。两种规则下，误伤友车均不计个人命中。",left+314,H-52,17,RUST if friendly_fire_on() else CYAN)
 	else:
 		header("战地档案","AFTER  ACTION     /     "+("VISTULA" if game.east else "ARDENNES"))
 		text_at("波兰，1945 年 1 月" if game.east else "比利时，1944 年 12 月 26 日",left,239,28,GOLD,BOLD)
@@ -453,8 +474,96 @@ func book():
 			line(dx,underline,dx+391,underline)
 	entry(0,left,H-139,269,56,"返回","ESC",true)
 
+# The pause screen and debrief use the score snapshot from the same operation.
+func team_report(x,y,w):
+	var op=game.ops
+	var points=op.points_mode
+	var labels=["总击毁辆数","击毁价值","战损价值","据点得分","误杀扣分"]
+	panel(x,y,w,390,Color(DEEP,.87))
+	panel(x,y,w,3,Color(GOLD,.69))
+	text_at(POINTS_RULE if points else KILLS_RULE,x+26,y+44,23,GOLD,BOLD)
+	text_at("双方积分" if points else "双方击毁数",x+26,y+107,24,PAPER,BOLD)
+	for j in labels.size():
+		var baseline=y+160+j*39
+		line(x+26,baseline-27,x+w-26,baseline-27,Color(PAPER,.15))
+		text_at(labels[j],x+26,baseline,19,DULL)
+	for side in 2:
+		var edge=x+w*.64 if side==0 else x+w-26.
+		var tint=CYAN if side==0 else RUST
+		var nation=Fleet.SIDES[game.own_side if side==0 else game.enemy_side]
+		text_at(("我方    /    " if side==0 else "对手    /    ")+nation,edge,y+43,21,tint,BOLD,2)
+		text_at(str(op.score[side]),edge,y+111,48,GOLD if op.score[side]>op.score[1-side] else PAPER,mono,2)
+		panel(edge-53,y+121,53,3,tint)
+		var sites=op.capture_points[side]+op.hold_points[side]
+		var stats=[op.eliminations[side],op.destroyed_value[side],op.loss_value[side],sites,-op.penalties[side]]
+		for j in stats.size():
+			var baseline=y+160+j*39
+			var color=RUST if stats[j]<0 else PAPER
+			if not points and j>=3:color=DULL
+			if points and j==3:
+				text_at("首占 %d    稳控 %d"%[op.capture_points[side],op.hold_points[side]],edge-96,baseline,16,DULL,REG,2)
+			text_at(str(stats[j]),edge,baseline,21,color,mono,2)
+	line(x+26,y+338,x+w-26,y+338,hair)
+	var summary="总分 = 击毁价值 + 据点得分 − 误杀扣分    /    战损价值仅作统计。" if points else "每击毁一辆敌车计 1 辆。车价仅作统计，击毁友车和占领据点均不计分。"
+	text_at(summary,x+26,y+371,18,CYAN)
+
+func skirmish_result():
+	var op=game.ops
+	var dy=C.y-450.
+	var x=left+437.
+	var w=minf(1020.,W-left-x)
+	var won=game.mode=="win"
+	header("平局" if op.draw else ("作战胜利" if won else "行动失利"),"SKIRMISH   /   RESULT",dy)
+	text_at(game.MAPS[game.arena],left,210+dy,23,DULL if op.draw else GOLD if won else RUST,BOLD)
+	text_at("个人战绩    /    "+Fleet.CODE[game.hero.profile],left,279+dy,21,GOLD,BOLD)
+	var metrics=[["作战时间",timer_label(game.time)],["击毁敌车",str(game.kills)],["阵亡",str(op.deaths)],
+		["命中 / 发射","%d  /  %d"%[game.hits,game.fired]],["整车耐久",hull_points(game.hero)+" HP"]]
+	for i in metrics.size():
+		var row=328+dy+i*51
+		text_at(metrics[i][0],left,row,20,DULL)
+		text_at(metrics[i][1],left+362,row,23,PAPER,mono,2)
+		line(left,row+16,left+363,row+16)
+	team_report(x,66+dy,w)
+	var col=(w-78.)/3.
+	var y=510+dy
+	var known=0
+	for j in 3:
+		var at=x+j*(col+39.)
+		text_at(["命中记录","命中部位","受击面"][j],at,y,22,GOLD,BOLD)
+		if j==2:text_at("贯穿数 / 命中数",at+col,y,17,DULL,REG,2)
+		for i in (5 if j==2 else 4):
+			var row=y+45+i*44
+			var label:String
+			var value:String
+			match j:
+				0:
+					label=game.Contact.OUTCOME[3-i]
+					value=str(game.hit_tally[3-i])
+				1:
+					label="炮塔 / 战斗室" if i==1 else game.ZONE_NAMES[i]
+					value=str(game.part_tally[i])
+				2:
+					label=game.Contact.FACE_LABEL[i]
+					known+=game.face_tally[i]
+					value="%d / %d"%[game.face_full[i],game.face_tally[i]]
+			text_at(label,at,row,19,DULL)
+			text_at(value,at+col,row,21,PAPER,mono,2)
+			if j==2:
+				panel(at,row+11,col,3,Color(PAPER,.18))
+				if game.face_tally[i]>0:panel(at,row+11,col*game.face_full[i]/game.face_tally[i],3,CYAN)
+			else:line(at,row+12,at+col,row+12)
+	text_at("引发殉爆    %d      /      解除险情    %d"%[game.bursts,game.alarms_saved],x,y+239,20,CYAN,BOLD)
+	if game.hits>known:text_at("旧存档另有 %d 次命中缺少方向记录"%(game.hits-known),x,y+278,16,DULL)
+	entry(0,left,601+dy,365,62,game.choices()[0],"ENTER",true)
+	entry(1,left,677+dy,365,56,"返回标题","ESC")
+	entry(2,left,737+dy,365,56,game.choices()[2])
+	foot()
+
 func result():
 	overlay(true)
+	if game.skirmish and not game.campaign:
+		skirmish_result()
+		return
 	var won=game.mode=="win"
 	var draw_match=game.skirmish and game.ops.draw
 	header("平局" if draw_match else ("任务完成" if won else "行动失利"),("CAMPAIGN" if game.campaign else "SKIRMISH") if game.skirmish else ("CORRIDOR   /   "+("OPEN" if won else "CLOSED")))
@@ -515,6 +624,7 @@ func _draw():
 	match game.mode:
 		"menu":title()
 		"chapter","deploy":deployment()
+		"insertion":preload("res://insertion_ui.gd").draw(self,game)
 		"lineup":preload("res://lineup.gd").draw(self,game)
 		"pause":pause()
 		"history","guide":book()

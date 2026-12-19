@@ -12,6 +12,7 @@ var budget=1
 var roster_seed=1945
 var free_profile=-1
 var friendly_fire=false
+var points_mode=true
 var manual_enabled=false
 var manual_unlimited=false
 var manual_own:Array[int]=[]
@@ -209,7 +210,10 @@ var ops
 var priority_target
 var limits=Field.EXTENT
 var nearby={}
-var nav_heights={}
+# One float per cell (at most 518 KiB), invalidated only on terrain changes.
+var nav_heights:=PackedFloat32Array()
+var _nav_width:=0
+var _nav_origin:=0
 # Static boxes share a coarse 3D bound in each populated sector.
 var sector_bounds:Array[AABB]=[]
 var sector_blocks:Array=[]
@@ -260,7 +264,10 @@ func index_world():
 	grid.region=Rect2i(-160,-206,321,413) if valley_loaded else Rect2i(-47,-63,95,127)
 	limits=Vector2(480,620) if valley_loaded else Field.EXTENT
 	nearby.clear()
-	nav_heights.clear()
+	_nav_width=grid.region.size.x
+	_nav_origin=-grid.region.position.x-grid.region.position.y*_nav_width
+	nav_heights.resize(_nav_width*grid.region.size.y)
+	nav_heights.fill(NAN)
 	wreck_cells.clear()
 	_nav_pockets.clear()
 	grid.cell_size=Vector2(3.,3.)
@@ -371,10 +378,14 @@ func path(a,b):
 	result.resize(points.size())
 	for i in points.size():
 		var p:Vector2=points[i]
-		if not nav_heights.has(p):
-			if nav_heights.size()>=8192:nav_heights.clear()
-			nav_heights[p]=field.pos(p.x,p.y)
-		result[i]=nav_heights[p]
+		# Grid spacing is exactly 3. The Y value of each vertex is static,
+		# including when the cell is temporarily blocked by a wreck.
+		var slot:=_nav_origin+roundi(p.x/3.)+roundi(p.y/3.)*_nav_width
+		var y:=nav_heights[slot]
+		if is_nan(y):
+			y=field.h(p.x,p.y)
+			nav_heights[slot]=y
+		result[i]=Vector3(p.x,y,p.y)
 	return result
 
 func spawn(p,yaw,foe,id,group,special=-1):
@@ -614,41 +625,51 @@ func _line_clear(a:Vector3,b:Vector3,src,target)->bool:
 		if u!=src and u!=target and bounds.has_point(u.position) and u.intersect(a,b)!=null:return false
 	return true
 
-func try_move(u,p):
+const BUMP_STATIONS=[1.,0.,-1.]
+const BUMP_ENDS=[1.,-1.]
+
+func try_move(u:Unit,p:Vector3)->Vector3:
 	p.x=clampf(p.x,-limits.x,limits.x)
 	p.z=clampf(p.z,-limits.y,limits.y)
-	var dir=u.forward()
-	var radius=1.53*u.hull_width
-	var reach=1.42*u.hull_length
+	var dir:Vector3=u.forward()
+	var radius:float=1.53*u.hull_width
+	var reach:float=1.42*u.hull_length
 	# The last hit can remove several wall sections during this sweep.
-	for box1 in nearby_blocks(p).duplicate():
+	for box1:AABB in nearby_blocks(p).duplicate():
 		if absf(p.x-box1.position.x)>box1.size.x+reach+radius+.32 or absf(p.z-box1.position.z)>box1.size.z+reach+radius+.32:continue
-		var x=box1.position.x
-		var z=box1.position.z
-		for s in [1.,0.,-1.]:
-			var q=p+dir*s*reach
-			var off=Vector3(q.x-clampf(q.x,x,x+box1.size.x),0,q.z-clampf(q.z,z,z+box1.size.z))
+		var x:=box1.position.x
+		var z:=box1.position.z
+		for s:float in BUMP_STATIONS:
+			var q:=p+dir*s*reach
+			var off:=Vector3(q.x-clampf(q.x,x,x+box1.size.x),0,q.z-clampf(q.z,z,z+box1.size.z))
 			if off.length_squared()<radius*radius:
-				var n=off.normalized()
+				var n:=off.normalized()
 				if n==Vector3.ZERO:n=-dir*signf(u.speed)
 				if field.structures.hull_vs_wall(self,u,box1,q-off,n):break
 				p+=n*(radius-off.length())
 				if not u.alive:return u.position
 	if not u.alive:return u.position
-	for v in units:
-		if v==u or p.distance_squared_to(v.position)>72.:continue
-		for a in [1.,-1.]:
-			for b in [1.,-1.]:
-				var d=p+dir*a*(1.26*u.hull_length)-v.position-v.forward()*b*(1.26*v.hull_length)
+	# Keep ordered corrections, but compute each pair's axes and gap once.
+	var front:Vector3=dir*(1.26*u.hull_length)
+	for v:Unit in units:
+		if v==u:continue
+		var center:=v.position
+		if p.distance_squared_to(center)>72.:continue
+		var back:Vector3=v.forward()*(1.26*v.hull_length)
+		var gap:float=(3.17 if v.alive else 2.85)*.5*(u.hull_width+v.hull_width)
+		for a:float in BUMP_ENDS:
+			var offset:=front*a
+			for b:float in BUMP_ENDS:
+				var d:=p+offset-center-back*b
 				d.y=0.
-				var gap=(3.17 if v.alive else 2.85)*.5*(u.hull_width+v.hull_width)
-				if d.length_squared()<gap*gap:
-					var n=d.normalized()
-					if n==Vector3.ZERO:n=(p-v.position).normalized()
-					var point=p+dir*a*(1.26*u.hull_length)-d*.5+Vector3.UP
+				var distance:=d.length()
+				if distance<gap:
+					var n:=d.normalized()
+					if n==Vector3.ZERO:n=(p-center).normalized()
+					var point:=p+offset-d*.5+Vector3.UP
 					if v.alive:field.structures.ram(self,u,v,n,point)
 					if not u.alive:return u.position
-					p+=n*(gap-d.length())
+					p+=n*(gap-distance)
 	if arena_loaded==5:p.x=maxf(p.x,field.shore(p.z)+5.2)
 	return p
 
@@ -1222,6 +1243,10 @@ func finish_battle(win,reason):
 	Input.mouse_mode=Input.MOUSE_MODE_VISIBLE
 
 func simulation(dt,gas,steer,brake,trigger,repair,emergency=false):
+	# Resolve the final shell and control interval at the match deadline.
+	if skirmish and ops.points_mode:
+		var left:float=float(time_limit)-time
+		if dt+ops.TIME_EPSILON>=left:dt=maxf(0.,left)
 	time+=dt
 	kick_timer+=dt
 	hit_timer+=dt

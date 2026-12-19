@@ -14,6 +14,14 @@ class Fixture extends "res://main.gd":
 var g
 var out_dir="res://../build/preview-1.8"
 func _initialize():run.call_deferred()
+func launch_free():
+	assert(g.mode=="deploy")
+	g.choose(g.choices().find("部署出发"))
+	assert(g.mode=="insertion")
+	g.insertion.pick(g,3)
+	g.choose(0)
+	assert(g.mode=="play")
+
 func snap(label):
 	g.grade.set_shader_parameter("blackout",0.)
 	g.grade.set_shader_parameter("edge",.25)
@@ -54,7 +62,7 @@ func run():
 	g.refresh_team()
 	var a=g.roster_own.duplicate()
 	var b=g.roster_enemy.duplicate()
-	g.choose(0)
+	launch_free()
 	assert(g.skirmish and not g.campaign and g.hero.profile==6 and g.arena_loaded==2)
 	assert(g.roster_own==a and g.roster_enemy==b and g.hero.model._paint==4)
 	g.radio_time=0.

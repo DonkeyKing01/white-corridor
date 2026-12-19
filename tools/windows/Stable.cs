@@ -8,7 +8,7 @@ using System.Security.Principal;
 using System.Windows.Forms;
 using Microsoft.Win32;
 [assembly:System.Reflection.AssemblyTitle("White Corridor · ECO")]
-[assembly:System.Reflection.AssemblyVersion("2.1.0.0")]
+[assembly:System.Reflection.AssemblyVersion("2.3.0.0")]
 
 static class Stable {
     const string Adapters = @"SYSTEM\CurrentControlSet\Control\Class\{4d36e968-e325-11ce-bfc1-08002be10318}";
@@ -62,7 +62,10 @@ static class Stable {
             start.Arguments = "--windowed --resolution 1280x720 --rendering-driver vulkan --rendering-method mobile";
             if (check) start.Arguments += " --position 30000,30000 --audio-driver Dummy --log-file \"" +
                 Path.Combine(folder, "eco-check.log") + "\" -- --stable-video --verify-assets";
-            else start.Arguments += " -- --stable-video";
+            else {
+                start.Arguments += " -- --stable-video";
+                if (Array.IndexOf(args, "--no-frame-log") >= 0) start.Arguments += " --no-frame-log";
+            }
             using (var child = Process.Start(start)) {
                 if (child == null) throw new Exception("无法启动游戏。");
                 if (check) { child.WaitForExit(); return child.ExitCode; }

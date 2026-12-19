@@ -22,7 +22,7 @@ func run():
 		g.budget=2
 		g.roster_seed=194401+id
 		g.refresh_team()
-		g.choose(0)
+		launch_free()
 		g.grade.set_shader_parameter("blackout",0.)
 		assert(g.skirmish and g.arena_loaded==id)
 		assert(g.sound._weather==g.sound.CLIMATE_BEDS[id])

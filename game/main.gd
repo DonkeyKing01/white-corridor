@@ -4,6 +4,7 @@ var cleared={}
 var classic_map=0
 var free_setup={}
 var lineup=preload("res://lineup.gd").new()
+var insertion=preload("res://insertion.gd").new()
 var tour_side=2
 var tour_pick=-1
 var tour_paint=0
@@ -57,6 +58,11 @@ const MISSIONS=["山谷会战","白色走廊","黄昏守备","维斯瓦河畔"]
 var checkpoint={}
 var checkpoint_file="user://checkpoint_11.cfg"
 
+var frame_watch
+
+func _exit_tree():
+	if frame_watch:frame_watch.finish()
+
 func _ready():
 	initial_clock=Time.get_ticks_msec()
 	get_tree().auto_accept_quit=false
@@ -94,6 +100,10 @@ func _ready():
 	print("White Corridor | world ready in ",Time.get_ticks_msec()-initial_clock," ms | ",field.tree_points.size()," trees near road | ",field.houses.size()," buildings")
 
 	if checking:verify_assets.call_deferred()
+	elif OS.has_feature("template") and DisplayServer.get_name()!="headless" and not OS.get_cmdline_user_args().has("--no-frame-log"):
+		frame_watch=preload("res://frame_watch.gd").new()
+		var renderer=RenderingServer.get_current_rendering_method()+" / "+RenderingServer.get_video_adapter_name()
+		if not frame_watch.begin("user://",renderer):frame_watch=null
 
 func verify_assets():
 	set_process_input(false)
@@ -176,6 +186,7 @@ func shutdown():
 	loaded=false
 	if net:net.close()
 	preload("res://atelier.gd").cache.clear()
+	if frame_watch:frame_watch.finish()
 	save_settings()
 	Input.mouse_mode=Input.MOUSE_MODE_VISIBLE
 	for p in sound.get_children():
@@ -231,6 +242,11 @@ func load_settings():
 
 func save_settings():
 	if checking:return
+	var previous=frame_watch.mark("settings") if frame_watch else ""
+	_write_settings()
+	if frame_watch:frame_watch.mark(previous)
+
+func _write_settings():
 	var c=ConfigFile.new()
 	# Keep the other renderer's settings and any unknown keys through a save.
 	if FileAccess.file_exists(settings_file) and c.load(settings_file)!=OK:
@@ -258,13 +274,23 @@ func save_settings():
 func fullscreen():
 	return DisplayServer.window_get_mode() in [DisplayServer.WINDOW_MODE_FULLSCREEN,DisplayServer.WINDOW_MODE_EXCLUSIVE_FULLSCREEN]
 
+var _shadow_size=2048
+
 func apply_settings():
 	sound.crew.configure(crew_volume,crew_captions)
+	# Keep the original atlas on standard and high settings. Re-allocate only
+	# when crossing the ECO/low boundary, never on camera or map changes.
+	var size=1024 if stable_video and detail==0 else 2048
+	if size!=_shadow_size and DisplayServer.get_name()!="headless":
+		RenderingServer.directional_shadow_atlas_set_size(size,true)
+		_shadow_size=size
 	AudioServer.set_bus_volume_db(0,linear_to_db(maxf(.0001,volume*.01)))
 	field.env.ssao_enabled=detail>0 and RenderingServer.get_current_rendering_method()=="forward_plus"
 	field.env.glow_enabled=detail>0
 	field.sun.directional_shadow_max_distance=[60.,143.,206.][detail]
-	field.sun.light_angular_distance=0. if detail==0 else .68
+	# Preserve contact-hardening shadows on Fine. Standard keeps the
+	# same atlas resolution and range at a fixed filtering cost.
+	field.sun.light_angular_distance=.68 if detail==2 else 0.
 	if detail==0:
 		field.sun.directional_shadow_mode=DirectionalLight3D.SHADOW_ORTHOGONAL
 	else:
@@ -282,6 +308,18 @@ func _render_scale():
 		var budget:float=[540.,648.,810.][detail]
 		scale_3d=clampf(minf(budget/maxi(1,size.y),budget*16./9./maxi(1,size.x)),.25,1.)
 	viewport.scaling_3d_scale=scale_3d
+
+func prepare(title=false):
+	var previous=frame_watch.mark("prepare") if frame_watch else ""
+	super.prepare(title)
+	if frame_watch:frame_watch.mark(previous)
+
+func path(a,b):
+	if not frame_watch:return super.path(a,b)
+	var previous=frame_watch.mark("path")
+	var route=super.path(a,b)
+	frame_watch.mark(previous)
+	return route
 
 func field_changed():
 	apply_settings()
@@ -321,7 +359,7 @@ func briefing():
 func remember_team():
 	free_setup={"own":own_side,"enemy":enemy_side,"profile":free_profile,"map":arena,
 		"paint":paint,"rival_paint":rival_paint,"budget":budget,"seconds":time_limit,
-		"friendly":friendly_fire,"manual":manual_enabled,"unlimited":manual_unlimited,
+		"friendly":friendly_fire,"points":points_mode,"manual":manual_enabled,"unlimited":manual_unlimited,
 		"home":manual_own.duplicate(),"away":manual_enemy.duplicate()}
 
 # 2.0 allowed Maus and Type 94 in every army. Keep the valid seats in order.
@@ -339,6 +377,7 @@ func deployment(story:bool,keep=false):
 		manual_unlimited=false
 	else:
 		friendly_fire=free_setup.get("friendly",false)==true
+		points_mode=free_setup.get("points",true)!=false
 		manual_enabled=free_setup.get("manual",false)==true
 		manual_unlimited=free_setup.get("unlimited",false)==true
 		manual_own.assign(free_setup.get("home",[]))
@@ -411,7 +450,7 @@ func adjust_team(item:String,step:int):
 			large=true
 			defense=false
 			save_settings()
-			begin()
+			start_deployment()
 			return
 		"战区":arena=posmod(arena+step,MAPS.size())
 		"我方阵营","参战阵营":
@@ -428,6 +467,7 @@ func adjust_team(item:String,step:int):
 			lineup.open(self)
 			return
 		"友军伤害":friendly_fire=not friendly_fire
+		"胜负规则":points_mode=not points_mode
 		"我的座车":
 			if manual_enabled:
 				var types=[]
@@ -477,10 +517,44 @@ func title_camera():
 	camera.look_at(q+Vector3(-2.64,focus_height,0)*framing)
 	field.weather.position=camera.position+Vector3(0,4,-6)
 
+func start_deployment():
+	if not skirmish or campaign:
+		begin()
+		return
+	# Assemble the teams once. Picking a point must not reroll or advance them.
+	prepare(false)
+	mode="insertion"
+	ended=0.
+	cursor=0
+	firing=false
+	pressed_for=0.
+	hide_ui=false
+	fx.process_mode=Node.PROCESS_MODE_DISABLED
+	Input.mouse_mode=Input.MOUSE_MODE_VISIBLE
+	insertion.open(self)
+	aim_camera(.45)
+	ui.queue_redraw()
+
+func _back_to_team():
+	# Keep the current roster seed and field when revisiting this page.
+	mode="deploy"
+	mission=classic_map
+	skirmish=false
+	large=false
+	cursor=0
+	prepare(true)
+	refresh_team()
+	title_camera()
+	ui.queue_redraw()
+
 func begin():
 	ui.mini_zoom=1
 	prepare(false)
+	_enter_play()
+
+func _enter_play():
 	scouting.refresh(self,0.,true)
+	fx.process_mode=Node.PROCESS_MODE_INHERIT
 	ended=0.
 	firing=false
 	pressed_for=0.
@@ -502,7 +576,9 @@ func load_checkpoint():
 func write_checkpoint():
 	var c=ConfigFile.new()
 	c.set_value("game","state",checkpoint)
+	var previous=frame_watch.mark("checkpoint") if frame_watch else ""
 	c.save(checkpoint_file)
+	if frame_watch:frame_watch.mark(previous)
 
 func can_resume():
 	return not hard and not checkpoint.is_empty() and not large and not defense and (mode!="menu" or mission==1)
@@ -638,7 +714,8 @@ func choices():
 	if net and net.garage_mode and mode in ["win","loss","draw"]:return ["返回车库","返回标题"]
 	match mode:
 		"menu":return ["出发","战场","难度","座车","操作手册","战地档案","设置","退出","自由作战","阵营战役","车辆库","多人联机"]+(["从检查点继续"] if can_resume() else [])
-		"deploy":return ["部署出发","战区","我方阵营","对手阵营","我的座车","我方涂装","对手涂装","双方预算","手动编队","对战时长","作战难度","友军伤害","重新抽签","返回标题"]
+		"deploy":return ["部署出发","战区","我方阵营","对手阵营","我的座车","我方涂装","对手涂装","双方预算","手动编队","对战时长","作战难度","友军伤害","胜负规则","重新抽签","返回标题"]
+		"insertion":return ["确认出发","返回编队"]
 		"lineup":return lineup.actions
 		"chapter":return ["部署出发","参战阵营","行动章节","我的座车","我方涂装","作战难度","返回标题"]
 		"pause":return ["继续行动","重新部署","操作手册","设置","返回标题"]
@@ -658,6 +735,10 @@ func choose(idx,direction=1):
 	var item=ops[idx]
 	menu_time=0.
 	sound.play("click")
+	if mode=="insertion":
+		if idx==1:_back_to_team()
+		elif insertion.commit(self):_enter_play()
+		return
 	if mode=="lineup":
 		lineup.act(self,idx,direction)
 		return
@@ -680,7 +761,7 @@ func choose(idx,direction=1):
 			large=mission in [0,3]
 			defense=mission==2
 			begin()
-		"重新部署","再次部署":begin()
+		"重新部署","再次部署":start_deployment()
 		"战场":
 			mission=posmod(mission+direction,MISSIONS.size())
 			if east!=(mission==3):
@@ -760,6 +841,9 @@ func _input(e):
 		return
 	if mode in ["garage","connect","lobby","sync"]:
 		hangar.handle(e)
+		return
+	if mode=="insertion":
+		insertion.handle(self,e)
 		return
 	if mode=="play" and not net.show_exit and not show_map and hero.alive:
 		if zoom>0 and not tray:
@@ -913,6 +997,7 @@ func _input(e):
 
 func _process(dt):
 	if not loaded:return
+	if frame_watch:frame_watch.enter()
 	net.poll(dt)
 	frame_pacing()
 	dt=minf(dt,.0667)
@@ -994,6 +1079,7 @@ func _process(dt):
 		last_cursor=cursor
 		last_page=mode
 	else:menu_time-=dt
+	if frame_watch:frame_watch.leave(self)
 
 var last_cursor=-1
 var last_page=""

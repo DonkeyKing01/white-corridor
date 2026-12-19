@@ -292,19 +292,36 @@ func die():
 	model.wreck()
 	if not fixed:model.turret.rotation.y+=randf_range(-.26,.26)
 
+# The ground mesh is static. Keep exactly one sample per unit, valid only at
+# the same coordinates and heading. Body springs still advance on every tick.
+var _terrain_id:=0
+var _terrain_xz:=Vector2.INF
+var _terrain_heading:=INF
+var _terrain_pitch:=0.
+var _terrain_bank:=0.
+var _terrain_height:=0.
+
 func ground(field,dt:float,instant=false):
-	var f=forward()
-	var r=f.cross(Vector3.UP)
-	var a=position+f*2.12
-	var b=position-f*2.12
-	var c=position+r*1.24
-	var d=position-r*1.24
+	var p=position
+	var xz=Vector2(p.x,p.z)
+	var id:int=field.get_instance_id()
+	if instant or _terrain_id!=id or xz!=_terrain_xz or yaw!=_terrain_heading:
+		_terrain_id=id
+		_terrain_xz=xz
+		_terrain_heading=yaw
+		var f=forward()
+		var r=f.cross(Vector3.UP)
+		var a=p+f*2.12
+		var b=p-f*2.12
+		var c=p+r*1.24
+		var d=p-r*1.24
+		_terrain_pitch=atan2(field.h(a.x,a.z)-field.h(b.x,b.z),4.24)
+		_terrain_bank=atan2(field.h(c.x,c.z)-field.h(d.x,d.z),2.48)
+		_terrain_height=field.h(p.x,p.z)-.016
 	var rate=1. if instant else 1.-exp(-dt*9.)
-	var pitch=atan2(field.h(a.x,a.z)-field.h(b.x,b.z),4.24)
-	incline=pitch
-	var bank=atan2(field.h(c.x,c.z)-field.h(d.x,d.z),2.48)
-	position.y=field.h(position.x,position.z)-.016
-	basis=Basis(Vector3.UP,yaw)*Basis(Vector3.RIGHT,lerpf(rotation.x,pitch+nod+recoil*.04,rate))*Basis(Vector3.BACK,lerpf(rotation.z,bank+roll,rate))
+	incline=_terrain_pitch
+	position.y=_terrain_height
+	basis=Basis(Vector3.UP,yaw)*Basis(Vector3.RIGHT,lerpf(rotation.x,_terrain_pitch+nod+recoil*.04,rate))*Basis(Vector3.BACK,lerpf(rotation.z,_terrain_bank+roll,rate))
 	if bump_age<.82:
 		bump_age+=dt
 		var spring=sin(23.*bump_age)*exp(-6.6*bump_age) if bump_age<.82 else 0.

@@ -30,3 +30,12 @@ https://support.apple.com/zh-cn/guide/mac-help/mh40616/mac
 
 本版在 Windows 上交叉导出。已在该环境加载 Mac 资源包，并用两版资源包互换房主完成本机联机测试。未在 Mac 真机验证图形、音频、输入或跨设备 Tailscale 联机。
 本地预览包的授权声明见 NOTICE.md 和 legal 文件夹。
+
+Project
+https://github.com/DonkeyKing01/white-corridor
+
+2.2 在存档目录保存最近两次本机运行的帧耗时日志 frame-watch-a.log 和 frame-watch-b.log，每份上限 512 KiB。详细说明见《说明与史料》。
+
+自由作战开局按 1–4 切换快捷点，或点击地图蓝色区域。Return 确认，Esc 返回编队。
+
+自由作战默认采用战力积分和据点控制。击毁敌车按车价得分，误杀友车扣同等分数。每方对每处据点的首次占领得 25 分，控制每满 10 秒得 5 分，争夺期间暂停计时。可在编队页的「胜负规则」切换为纯击毁数。

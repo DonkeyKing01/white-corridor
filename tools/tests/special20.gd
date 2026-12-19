@@ -58,7 +58,12 @@ func pick(id:int):
 func verify_launch(id:int):
 	var own=game.roster_own.duplicate()
 	var rival=game.roster_enemy.duplicate()
+	var free_mode=game.mode=="deploy"
 	choose("部署出发")
+	if free_mode:
+		check(game.mode=="insertion","Missing starting position selection")
+		game.insertion.pick(game,3)
+		game.choose(0)
 	check(game.skirmish and game.mode=="play","Deployment")
 	check(own==game.roster_own and rival==game.roster_enemy and game.hero.profile==id,"Preview changed")
 	verify_teams()
@@ -146,6 +151,9 @@ func protected_pair(source,target):
 func check_team_loss(source,target):
 	var op=game.ops
 	var points=op.score.duplicate()
+	var side:=int(target.enemy)
+	var penalty:int=op.penalties[side]
+	var value:int=Fleet.COST[target.profile]
 	var kills:int=game.kills
 	var hits:int=game.hits
 	var assists:int=op.friendly_kills
@@ -161,7 +169,9 @@ func check_team_loss(source,target):
 		contact(source,target)
 	check(not target.alive and op.respawns.has(target),"Missing redeployment after friendly elimination")
 	check(op.deaths==deaths+int(target==game.hero),"Player death count")
-	check(op.score==points and game.kills==kills and game.hits==hits and op.friendly_kills==assists,"Team damage awarded points")
+	points[side]-=value
+	check(op.score==points and op.penalties[side]==penalty+value,"Wrong friendly fire penalty")
+	check(game.kills==kills and game.hits==hits and op.friendly_kills==assists,"Team damage credited a kill")
 	op.update((op.RETURN_DELAY if target==game.hero else op.BOT_DELAY)+.01)
 	check(target.alive and target.hp==target.max_hp and target.wear==[0,0,0,0],"Player or bot did not recover")
 	check(target.get_instance_id()==identity and game.units.size()==count,"Pooled deployment changed identity")
@@ -178,9 +188,11 @@ func friendly_rules():
 	check_team_loss(ally,game.hero)
 	check_team_loss(unit(21,true),unit(4,true))
 	var rival=unit(4,true)
+	var prior=game.ops.score.duplicate()
+	prior[0]+=Fleet.COST[rival.profile]
 	game.eliminate(rival,game.hero,true,false)
-	check(game.kills==1 and game.ops.score==[1,0],"Opponent points lost")
-	print("SPECIAL21 contact | both sides, player and AI, protection, damage, zero friendly score, restored units")
+	check(game.kills==1 and game.ops.score==prior and game.ops.eliminations==[1,0],"Opponent points lost")
+	print("SPECIAL21 contact | both sides, player and AI, protection, damage, friendly fire penalties, restored units")
 
 func live_match():
 	deploy(true)
@@ -191,7 +203,11 @@ func live_match():
 		frame+=1
 		if frame%24==0:await process_frame
 	check(game.mode in ["win","loss","draw"] and game.ops.remaining==0.,"Match did not finish")
-	check(game.ops.score[0]+game.ops.score[1]>0,"Match saw no scoring activity")
+	var op=game.ops
+	check(op.destroyed_value[0]+op.destroyed_value[1]>0,"Match saw no scored kills")
+	for team in 2:
+		check(op.score[team]==op.destroyed_value[team]+op.capture_points[team]+op.hold_points[team]-op.penalties[team],"Match total mismatch")
+		check(op.loss_value[team]==op.destroyed_value[1-team]+op.penalties[team],"Match loss value mismatch")
 	check(game.units.size()==count,"Unexpected unit growth")
 	for u in game.units:check(u.position.is_finite(),"Invalid match transform")
 	print("SPECIAL21 full match | ",game.roster_own," vs ",game.roster_enemy,"  time=",game.time," score=",game.ops.score," result=",game.mode)

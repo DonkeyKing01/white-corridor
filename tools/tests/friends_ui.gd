@@ -227,6 +227,16 @@ func run():
 	click(g.ui.rects[form.READY].get_center())
 	await snap()
 	check(g.net.state=="loading","host launch")
+	g.net._started=Time.get_ticks_msec()-3150
+	g.net._loaded[1]=true
+	check(g.choices()==["关闭房间"] and g.net.loaded_count()==1,"host loading progress and Esc")
+	await snap("sync_host")
+	g.net.hosting=false
+	g.net._load_complete=true
+	g.net._sync_attempts=3
+	check(g.choices()==["退出房间"] and "重试" in g.net.loading_hint(),"guest retry and Esc")
+	await snap("sync_guest")
+	g.net.hosting=true
 	key(KEY_ESCAPE)
 	await snap()
 	check(g.mode=="deploy" and g.net.state=="idle" and g.roster_own==roster,"cancel and retain lineup")

@@ -141,7 +141,7 @@ static func _draw_orders(ui,game,corner:Vector2,distance:float):
 	ui.text_at(game.MAPS[game.arena],end,y+16,20,ui.CYAN,ui.BOLD,2)
 	ui.text_at("选择出发位置",x-3,y+81,48,ui.PAPER,ui.BOLD)
 	if online:
-		var seconds:=clampi(60-floori((Time.get_ticks_msec()-game.net._stage_time)*.001),0,60)
+		var seconds:=clampi(ceili((game.net.PICK_MS-(Time.get_ticks_msec()-game.net._stage_time))*.001),0,60)
 		ui.text_at("红队   /   北侧" if state.north else "蓝队   /   南侧",end-100,y+76,23,side,ui.BOLD,2)
 		ui.text_at("%02d s"%seconds,end,y+76,23,ui.GOLD if seconds>10 else ui.RUST,ui.mono,2)
 	ui.text_at("座车",x,y+125,19,ui.DULL)
@@ -183,7 +183,7 @@ static func _draw_orders(ui,game,corner:Vector2,distance:float):
 	var alert:=not note.is_empty()
 	if not alert:
 		if online and not game.net.status.is_empty():
-			note=game.net.status.replace("60 秒后自动部署","倒计时结束后自动部署")
+			note=game.net.status
 		else:note="金色标记为当前选点，虚线指向建议目标。"
 	var fs:=18
 	while fs>14 and ui.REG.get_string_size(note,HORIZONTAL_ALIGNMENT_LEFT,-1,fs).x>WIDTH-31:fs-=1

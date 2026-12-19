@@ -8,6 +8,16 @@ var spawn_locked:=false
 var starts:={}
 var _stage_time:=0
 const ARRIVAL_LIMIT_MS=4000
+const LOAD_WAIT_MS=35000
+const PICK_MS=60000
+const SYNC_GRACE_MS=7000
+# Also covers rejoining drivers, who do not stop the simulation.
+var _pending_go:={}
+var _linked:={}
+var _pending_pick:=Vector2.INF
+var _reported_load:=0
+var _sync_attempts:=0
+var _load_complete:=false
 var _arrivals:={}
 var _arrival_deadline:=0
 const MAX_PLAYERS=2*Draft.DRIVERS_PER_SIDE
@@ -178,6 +188,8 @@ func _lost(id:int):
 	_kick_list.erase(id)
 	_loaded.erase(id)
 	_arrivals.erase(id)
+	_pending_go.erase(id)
+	_linked.erase(id)
 	enhanced.erase(id)
 	_closing.erase(id)
 	var p=player(id)
@@ -220,6 +232,12 @@ func close():
 	_kick_list.clear()
 	_loaded.clear()
 	_arrivals.clear()
+	_pending_go.clear()
+	_linked.clear()
+	_pending_pick=Vector2.INF
+	_load_complete=false
+	_reported_load=0
+	_sync_attempts=0
 	_arrival_deadline=0
 	enhanced.clear()
 	_closing.clear()
@@ -258,7 +276,9 @@ func _transmit(id:int,bytes:PackedByteArray,fast:bool,channel:int):
 	peer.set_target_peer(id)
 	peer.transfer_channel=channel
 	peer.transfer_mode=MultiplayerPeer.TRANSFER_MODE_UNRELIABLE_ORDERED if fast else MultiplayerPeer.TRANSFER_MODE_RELIABLE
-	if peer.put_packet(bytes)==OK:tx+=bytes.size()
+	var result=peer.put_packet(bytes)
+	if result==OK:tx+=bytes.size()
+	elif state in ["loading","deploying"]:print("Deployment send failed, stage=",state," err=",result)
 
 func latency_ms(id:int)->int:
 	if not peer or not _links.has(id):return -1
@@ -431,7 +451,10 @@ func launch():
 
 func _load():
 	state="loading"
-	status="等待各车组进入战区"
+	_load_complete=false
+	_sync_attempts=0
+	_reported_load=0
+	status="正在载入战区"
 	_started=Time.get_ticks_msec()
 	for k in _config:
 		if k=="teams":continue
@@ -448,18 +471,39 @@ func _load():
 	g.mode="friends"
 	g.cursor=0
 	g.aim_camera(.1)
+	_load_complete=true
+	_last_beat=Time.get_ticks_msec()
 	if not hosting:
 		# Establish independent compression and effect channels before spawn.
 		send(1,["link",1])
 		send(1,["loaded"])
+		peer.host.flush()
+	_trace_stage("loaded")
+
+func _trace_stage(action:String):
+	print("Deployment ",action," role=","host" if hosting else "guest"," elapsed_ms=",Time.get_ticks_msec()-_started," retry=",_sync_attempts)
+
+func loaded_count()->int:
+	return _loaded.size() if hosting else _reported_load
+
+func loading_hint()->String:
+	var waiting=[]
+	if hosting:
+		for p in players:
+			if p.online and not _loaded.has(p.id):waiting.append(p.nick)
+		if waiting.size()>0:return "等待载入    "+str(waiting[0])+(" 等 %d 人"%waiting.size() if waiting.size()>1 else "")
+	if not _load_complete:return "正在载入本机战场"
+	return "本机已载入    /    正在同步出生点" if _sync_attempts<2 else "本机已载入    /    正在自动重试同步"
 
 func draft():
 	g.roster_own.assign(_config.teams[0])
 	g.roster_enemy.assign(_config.teams[1])
 
-func _open_spawns(locked:=false):
+func _open_spawns(locked:=false,remaining:=PICK_MS):
+	_trace_stage("deploy")
 	state="deploying"
-	_stage_time=Time.get_ticks_msec()
+	_stage_time=Time.get_ticks_msec()-PICK_MS+clampi(remaining,0,PICK_MS)
+	_pending_pick=Vector2.INF
 	spawn_locked=locked
 	g.mode="insertion"
 	g.cursor=0
@@ -467,10 +511,10 @@ func _open_spawns(locked:=false):
 	g.fx.process_mode=Node.PROCESS_MODE_DISABLED
 	g.insertion.open(g)
 	Input.mouse_mode=Input.MOUSE_MODE_VISIBLE
-	status="等待其他车长部署" if locked else "选定出发位置，60 秒后自动部署"
+	status="等待其他车长部署" if locked else "选定出发位置，倒计时结束后自动部署"
 	if hosting:
 		for p in players:
-			if p.id!=1 and p.online:send(p.id,["deploy",false])
+			if p.id!=1 and p.online and _loaded.has(p.id):_send_map(p)
 
 func confirm_start():
 	if spawn_locked or state!="deploying":return
@@ -479,10 +523,59 @@ func confirm_start():
 	spawn_locked=true
 	status="等待其他车长部署"
 	if hosting:_place(player(1),Vector2(at.x,at.z))
-	else:send(1,["deploy",at.x,at.z])
+	else:
+		status="正在确认出生点"
+		_pending_pick=Vector2(at.x,at.z)
+		send(1,["deploy",at.x,at.z])
+
+func _send_map(p,repeat_map:=false):
+	# Recovery copies use the independent snapshot lane. Do not wait behind
+	# the same blocked reliable queue that carried the original invitation.
+	var left=maxi(0,PICK_MS-(Time.get_ticks_msec()-_stage_time))
+	send(p.id,["deploy",starts.has(p.code),left],repeat_map)
+	if starts.has(p.code):_send_lock(p,repeat_map)
+
+func _send_lock(p,retry:=false):
+	var point=starts[p.code]
+	send(p.id,["lock",true,"等待其他车长部署",point.position.x,point.position.z,point.target],retry)
+
+# A retry must never reattach a driver, reset ammunition or discard input.
+func _send_go(p):
+	_pending_go[p.id]=Time.get_ticks_msec()
+	if enhanced.has(p.id) and not _linked.has(p.id):send(p.id,["link",1])
+	send(p.id,["go",match_room.seats[p.code].round_kind])
+
+func _host_heartbeat(p,now:int):
+	if state in ["loading","deploying","battle"] and not _loaded.has(p.id):
+		# load is accepted in the lobby only. Remain on the reliable channel
+		# so it is ordered after the seat assignment on a fresh connection.
+		send(p.id,["load",_config])
+	elif state=="loading":
+		send(p.id,["ping",_loaded.size()])
+	elif state=="deploying":
+		# A Preview 2 guest must see the reliable link negotiation first.
+		_send_map(p,_linked.has(p.id))
+	elif state=="battle":
+		if not _pending_go.has(p.id):return
+		if now-_pending_go[p.id]>10000:
+			_pending_go.erase(p.id)
+			return
+		send(p.id,["go",match_room.seats[p.code].round_kind],_linked.has(p.id))
+	else:send(p.id,["ping"])
+
+func _guest_heartbeat():
+	if state=="loading" and _load_complete:
+		_sync_attempts+=1
+		if _sync_attempts in [2,5,15,30]:_trace_stage("waiting_for_deploy")
+		send(1,["loaded"])
+	elif state=="deploying" and _pending_pick.is_finite():
+		send(1,["deploy",_pending_pick.x,_pending_pick.y],enhanced.has(1))
+	else:send(1,["ping"])
 
 func _place(p,q:Vector2):
-	if starts.has(p.code):return
+	if starts.has(p.code):
+		if p.id!=1 and p.online:_send_lock(p)
+		return
 	var tank=match_room.units[p.code]
 	var north=p.team==1
 	var point=g.insertion.validate_start(g,tank,q,north) if q.is_finite() else {}
@@ -497,10 +590,12 @@ func _place(p,q:Vector2):
 		spawn_locked=locked
 		status=msg
 	elif p.online:
-		if locked:send(p.id,["lock",true,msg,point.position.x,point.position.z,point.target])
+		if locked:_send_lock(p)
 		else:send(p.id,["lock",false,msg])
 
 func _go():
+	_trace_stage("go")
+	_pending_pick=Vector2.INF
 	state="battle"
 	spawn_locked=false
 	g._enter_play()
@@ -513,7 +608,7 @@ func _go():
 			if p.id!=1 and p.online and _loaded.has(p.id):
 				_arrivals[p.id]=true
 				match_room.attach(p)
-				send(p.id,["go",match_room.seats[p.code].round_kind])
+				_send_go(p)
 			elif p.id!=1:
 				g.ops._dispatch(match_room.units[p.code],starts[p.code].target,false)
 		match_room.push(true)
@@ -529,6 +624,8 @@ func _host_packet(id:int,d:Array):
 			if d.size()==2 and d[1]==1 and state in ["loading","deploying","battle"] and not _loaded.has(id):
 				enhanced[id]=true
 				send(id,["link",1])
+		"linked":
+			if d.size()==1 and p.online and enhanced.has(id):_linked[id]=true
 		"leave":
 			_lost(id)
 			_kick_list[id]=Time.get_ticks_msec()+100
@@ -550,29 +647,31 @@ func _host_packet(id:int,d:Array):
 				send(id,["notice","对方编队已满，每队最多 4 名真人"])
 			_broadcast_room()
 		"deploy":
-			if state=="deploying" and _loaded.has(id) and d.size()==3 and d[1] is float and d[2] is float:
+			if state=="deploying" and p.online and _loaded.has(id) and d.size()==3 and d[1] is float and d[2] is float:
 				_place(p,Vector2(d[1],d[2]))
 		"loaded":
-			if state not in ["loading","deploying","battle"] or _loaded.has(id):return
+			if d.size()!=1 or not p.online or state not in ["loading","deploying","battle"] or _loaded.has(id):return
 			_loaded[id]=true
-			if state=="deploying":
-				send(id,["deploy",starts.has(p.code)])
-				if starts.has(p.code):
-					var point=starts[p.code]
-					send(id,["lock",true,"等待其他车长部署",point.position.x,point.position.z,point.target])
+			if state=="deploying":_send_map(p)
 			if state=="battle":
 				match_room.attach(p)
-				send(id,["go",match_room.seats[p.code].round_kind])
+				_send_go(p)
 				match_room.push(true)
 		"on_field":
-			if state=="battle" and _loaded.has(id) and d.size()==1:_arrivals.erase(id)
+			if state=="battle" and _loaded.has(id) and d.size()==1:
+				_arrivals.erase(id)
+				_pending_go.erase(id)
 		"action":
 			if state=="battle" and _loaded.has(id):match_room.action(p,d)
 
 func _guest_packet(d:Array):
 	match d[0]:
 		"link":
-			if state=="loading" and d.size()==2 and d[1]==1:enhanced[1]=true
+			if state in ["loading","deploying","battle"] and d.size()==2 and d[1]==1:
+				enhanced[1]=true
+				send(1,["linked"])
+		"ping":
+			if state=="loading" and d.size()==2 and d[1] is float:_reported_load=clampi(int(d[1]),0,players.size())
 		"bye":_fail(str(d[1]))
 		"swap_reply":
 			if state=="battle" and d.size()==2:g.switcher.notice(str(d[1]))
@@ -581,9 +680,13 @@ func _guest_packet(d:Array):
 				status=str(d[1])
 				if state=="battle":g.event(status)
 		"deploy":
-			if state=="loading":_open_spawns(bool(d[1]))
+			if state=="loading" and _load_complete and d.size()>=2 and d[1] is bool:
+				var remaining=int(d[2]) if d.size()==3 and d[2] is float else PICK_MS
+				_open_spawns(d[1],remaining)
 		"lock":
-			if state=="deploying":
+			if state=="deploying" and d.size() in [3,6] and d[1] is bool:
+				if not d[1] and not _pending_pick.is_finite():return
+				_pending_pick=Vector2.INF
 				spawn_locked=bool(d[1])
 				status=str(d[2])
 				if spawn_locked and d.size()==6:g.insertion.apply_start(g,g.field.pos(d[3],d[4]),int(d[5]))
@@ -613,6 +716,8 @@ func _guest_packet(d:Array):
 			if state in ["loading","deploying"] and d.size()==2 and d[1] in [0,1,0.,1.]:
 				g.round_kind=int(d[1])
 				_go()
+			elif state=="battle" and match_room.last_seq>=0:
+				send(1,["on_field"])
 		"site":
 			if state in ["loading","deploying","battle"] and match_room:match_room.receive_site(d)
 		"event":
@@ -699,26 +804,31 @@ func poll():
 		if not peer or state=="result":return
 	if not pending.is_empty():_receive(1,pending)
 	if not hosting:
+		# Heartbeats prove the link is alive, not that the phase advanced.
+		if (state=="loading" and now-_started>LOAD_WAIT_MS+SYNC_GRACE_MS) or (state=="deploying" and now-_stage_time>PICK_MS+SYNC_GRACE_MS):
+			_trace_stage("timeout_"+state)
+			_fail("部署同步超时，请用原昵称和地址重新加入")
+			return
 		var limit=40000 if state=="loading" else 10000
 		if now-_links.get(1,_started)>limit:
 			_fail("连接超时，核对双方共享权限、Preview 2 版本与房主 UDP 32445 入站")
 			return
 	elif state=="loading":
+		# The room's original deadline must not disconnect someone who
+		# has just rejoined. Late loaders get the remaining selection time.
 		var ready=true
 		for p in players:
-			if p.online and not _loaded.has(p.id):
-				if now-_started>35000:_drop(p.id)
-				else:ready=false
-		if ready:_open_spawns()
+			if p.online and not _loaded.has(p.id):ready=false
+		if ready or now-_started>=LOAD_WAIT_MS:_open_spawns()
 	elif state=="deploying":
 		var all_ready=true
 		for p in players:
 			if starts.has(p.code):continue
-			if not p.online or now-_stage_time>=60000:
+			if not p.online or now-_stage_time>=PICK_MS:
 				_place(p,Vector2.INF)
 			if not starts.has(p.code):all_ready=false
 		if all_ready:_go()
-		elif now-_stage_time>65000:
+		elif now-_stage_time>PICK_MS+5000:
 			_fail("战区没有安全部署点，请重新建房")
 			return
 	if now-_last_beat>1000:
@@ -728,8 +838,10 @@ func poll():
 				if _kick_list.has(id):continue
 				if now-_links[id]>(40000 if state=="loading" or (state in ["battle","deploying"] and not _loaded.has(id)) else 8000):
 					_drop(id)
-				elif player(id) and (state!="battle" or not _loaded.has(id)):send(id,["ping"])
-		elif _hello and state!="battle":send(1,["ping"])
+				elif state!="battle" or not _loaded.has(id) or _pending_go.has(id):
+					var p=player(id)
+					if p and p.online:_host_heartbeat(p,now)
+		elif _hello and state!="battle":_guest_heartbeat()
 	if hosting:
 		for id in _kick_list.keys():
 			if now>=_kick_list[id]:_drop(id)

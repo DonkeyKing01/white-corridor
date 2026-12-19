@@ -98,6 +98,7 @@ func choices(g):
 			items.append(GARAGE)
 			items.append("离开房间")
 			return items
+		"loading":return ["关闭房间" if g.net.hosting else "退出房间"]
 		_:return ["返回编队"]
 
 func _make_input(g,label:String,limit:int,index:int)->LineEdit:
@@ -706,8 +707,16 @@ func draw(ui,g):
 	ui.line(x,y+108,x+W,y+108)
 	if state=="idle":_setup(ui,g,x,y)
 	elif room:_lobby(ui,g,x,y)
+	elif state=="loading":
+		var elapsed=maxi(0,Time.get_ticks_msec()-net._started)
+		var loaded=net.loaded_count()
+		var total=net.players.size()
+		ui.text_at("正在同步出生点",ui.C.x,ui.C.y-48,32,ui.GOLD,ui.BOLD,1)
+		_text(ui,net.loading_hint(),ui.C.x,ui.C.y+1,830,21,ui.PAPER,names_font if net.hosting else ui.REG,1)
+		var detail="车组已载入  %d / %d"%[loaded,total] if loaded>0 else "等待房主确认"
+		ui.text_at(detail+"     /     已等待 %d 秒"%floori(elapsed*.001),ui.C.x,ui.C.y+54,18,ui.CYAN,ui.BOLD,1)
 	else:
-		ui.text_at("正在连接房间" if state=="connecting" else "正在准备战场",ui.C.x,ui.C.y-10,32,ui.GOLD,ui.BOLD,1)
+		ui.text_at("正在连接房间",ui.C.x,ui.C.y-10,32,ui.GOLD,ui.BOLD,1)
 		ui.text_at("请等待房主与其他玩家完成同步",ui.C.x,ui.C.y+38,19,ui.DULL,ui.REG,1)
 	var last=labels.size()-1
 	if room:
@@ -717,7 +726,10 @@ func draw(ui,g):
 		if paged:ui.text_at("PgUp / PgDn   我方翻页     + Shift   对方翻页",x+W,y+765,17,ui.DULL,ui.REG,2)
 	else:
 		_button(ui,g,last,Rect2(x,y+682,264,64),"Esc    "+labels[last])
-		_text(ui,_status(net),x+301,y+722,W-302.,19,ui.GOLD,ui.REG)
+		var msg=_status(net)
+		if state=="loading":
+			msg="系统会自动重试。关闭房间将断开所有玩家。" if net.hosting else "系统会自动重试。退出后可用原昵称和地址重新加入。"
+		_text(ui,msg,x+301,y+722,W-302.,19,ui.GOLD,ui.REG)
 
 func roster(ui,g):
 	var me=_me(g.net)

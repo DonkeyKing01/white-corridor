@@ -10,10 +10,10 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/DonkeyKing01/white-corridor/releases/tag/v2.6.0-preview.2"><img alt="2.6.0 Preview 2" src="https://img.shields.io/badge/Preview-2.6.0--preview.2-d19736"></a>
+  <a href="https://github.com/DonkeyKing01/white-corridor/releases/tag/v2.6.0-preview.2.1"><img alt="2.6.0 Preview 2.1" src="https://img.shields.io/badge/Preview-2.6.0--preview.2.1-d19736"></a>
   <a href="https://godotengine.org/download/archive/4.5.1-stable/"><img alt="Godot 4.5.1" src="https://img.shields.io/badge/Godot-4.5.1-478CBF?logo=godotengine&logoColor=white"></a>
-  <a href="https://github.com/DonkeyKing01/white-corridor/releases/download/v2.6.0-preview.2/WhiteCorridor-2.6.0-preview.2.zip"><img alt="Windows x64" src="https://img.shields.io/badge/Windows-x64-1667AB"></a>
-  <a href="https://github.com/DonkeyKing01/white-corridor/releases/download/v2.6.0-preview.2/WhiteCorridor-2.6.0-preview.2-macOS-Universal.zip"><img alt="macOS Universal 2" src="https://img.shields.io/badge/macOS-Universal%202-333333"></a>
+  <a href="https://github.com/DonkeyKing01/white-corridor/releases/download/v2.6.0-preview.2.1/WhiteCorridor-2.6.0-preview.2.1.zip"><img alt="Windows x64" src="https://img.shields.io/badge/Windows-x64-1667AB"></a>
+  <a href="https://github.com/DonkeyKing01/white-corridor/releases/download/v2.6.0-preview.2.1/WhiteCorridor-2.6.0-preview.2.1-macOS-Universal.zip"><img alt="macOS Universal 2" src="https://img.shields.io/badge/macOS-Universal%202-333333"></a>
   <a href="#modes"><img alt="2–8 players" src="https://img.shields.io/badge/PvP-2%E2%80%938-527450"></a>
   <a href="docs/说明与史料.md"><img alt="Simplified Chinese interface" src="https://img.shields.io/badge/Interface-zh--CN-525962"></a>
 </p>
@@ -33,11 +33,13 @@
 ---
 
 <a name="play"></a>
-## 2.6.0 Preview 2 · Multiplayer preview
+## 2.6.0 Preview 2.1 · Multiplayer preview
 
-[Download for Windows x64](https://github.com/DonkeyKing01/white-corridor/releases/download/v2.6.0-preview.2/WhiteCorridor-2.6.0-preview.2.zip) · [Download for macOS](https://github.com/DonkeyKing01/white-corridor/releases/download/v2.6.0-preview.2/WhiteCorridor-2.6.0-preview.2-macOS-Universal.zip) · [Release notes and checksums](https://github.com/DonkeyKing01/white-corridor/releases/tag/v2.6.0-preview.2)
+[Download for Windows x64](https://github.com/DonkeyKing01/white-corridor/releases/download/v2.6.0-preview.2.1/WhiteCorridor-2.6.0-preview.2.1.zip) · [Download for macOS](https://github.com/DonkeyKing01/white-corridor/releases/download/v2.6.0-preview.2.1/WhiteCorridor-2.6.0-preview.2.1-macOS-Universal.zip) · [Release notes and checksums](https://github.com/DonkeyKing01/white-corridor/releases/tag/v2.6.0-preview.2.1)
 
-Everyone needs **2.6.0-preview.2** and its `WC26.P2` protocol. This build saves progress separately. [Preview guide and vehicle list (中文)](docs/PREVIEW.zh-CN.md)
+Update everyone to **2.6.0-preview.2.1** for automatic deployment recovery. Preview 2 and 2.1 share the `WC26.P2` protocol. This build saves progress separately. [Preview guide and vehicle list (中文)](docs/PREVIEW.zh-CN.md)
+
+The host now repeats the deployment invitation and restores confirmed positions. Guests retry loading acknowledgements and spawn requests automatically. A timer shows how long the crew has been waiting.
 
 **G** opens the garage from the title, Skirmish or lobby. Inspect all 57 vehicles, compare ammunition with **Tab**, or test-drive against AI. Press **E** in battle for AP or HE. HE can damage nearby vehicles and cover within 6 m. **B** still changes vehicles. Hosts can adjust map, timer and budget in the lobby. Four drivers per side can play a 12 vs 12 battle with AI.
 
@@ -58,11 +60,11 @@ All 16 campaign chapters now include optional medals. In the British water tower
 
 ## Quick start
 
-**[Windows x64](https://github.com/DonkeyKing01/white-corridor/releases/download/v2.6.0-preview.2/WhiteCorridor-2.6.0-preview.2.zip)** · Extract the entire ZIP and run `WhiteCorridor.exe` for Godot’s default GPU selection. The first scene can take a few seconds to load.
+**[Windows x64](https://github.com/DonkeyKing01/white-corridor/releases/download/v2.6.0-preview.2.1/WhiteCorridor-2.6.0-preview.2.1.zip)** · Extract the entire ZIP and run `WhiteCorridor.exe` for Godot’s default GPU selection. The first scene can take a few seconds to load.
 
 **Windows ECO** · On a dual-GPU laptop with an Intel UHD, HD Graphics or Iris GPU and a 64-bit Vulkan driver, keep both executables together and run `WhiteCorridor-Stable.exe` as a standard user. Look for **ECO** in the main menu. It starts in a 1280 × 720 window at the low preset with a 45 FPS cap. Both launchers share your saves and store graphics settings separately.
 
-**[macOS Universal 2](https://github.com/DonkeyKing01/white-corridor/releases/download/v2.6.0-preview.2/WhiteCorridor-2.6.0-preview.2-macOS-Universal.zip)** · For Apple silicon and Intel Macs. Extract the ZIP and move `White Corridor Preview.app` to Applications. Some keyboards use Fn + F1 for the controls guide.
+**[macOS Universal 2](https://github.com/DonkeyKing01/white-corridor/releases/download/v2.6.0-preview.2.1/WhiteCorridor-2.6.0-preview.2.1-macOS-Universal.zip)** · For Apple silicon and Intel Macs. Extract the ZIP and move `White Corridor Preview.app` to Applications. Some keyboards use Fn + F1 for the controls guide.
 
 The Mac build uses an ad hoc signature and has no Apple Developer ID signature or notarization. [macOS may block the first launch](https://support.apple.com/guide/mac-help/mh40616/mac). Testing on a Mac is pending.
 
@@ -275,7 +277,7 @@ For macOS, replace the last three Windows commands with the following. Set the p
 ```powershell
 & $engine --headless --path game --export-release "macOS" "../build/WhiteCorridor-macOS.zip"
 python tools/macos/package_mac.py --rcodesign ./rcodesign.exe
-python tools/macos/verify_bundle.py build/WhiteCorridor-2.6.0-preview.2-macOS-Universal.zip
+python tools/macos/verify_bundle.py build/WhiteCorridor-2.6.0-preview.2.1-macOS-Universal.zip
 ```
 
 Python 3.9+ packages the export. Run `python tools/package.py --source-only` for a source archive. [Extended build and asset notes in Chinese](docs/BUILD.zh-CN.md) cover rebuilding fonts, terrain and vehicles.

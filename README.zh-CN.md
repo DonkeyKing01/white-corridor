@@ -10,10 +10,10 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/DonkeyKing01/white-corridor/releases/tag/v2.6.0-preview.2"><img alt="2.6.0 Preview 2" src="https://img.shields.io/badge/Preview-2.6.0--preview.2-d19736"></a>
+  <a href="https://github.com/DonkeyKing01/white-corridor/releases/tag/v2.6.0-preview.2.1"><img alt="2.6.0 Preview 2.1" src="https://img.shields.io/badge/Preview-2.6.0--preview.2.1-d19736"></a>
   <a href="https://godotengine.org/download/archive/4.5.1-stable/"><img alt="Godot 4.5.1" src="https://img.shields.io/badge/Godot-4.5.1-478CBF?logo=godotengine&logoColor=white"></a>
-  <a href="https://github.com/DonkeyKing01/white-corridor/releases/download/v2.6.0-preview.2/WhiteCorridor-2.6.0-preview.2.zip"><img alt="Windows x64" src="https://img.shields.io/badge/Windows-x64-1667AB"></a>
-  <a href="https://github.com/DonkeyKing01/white-corridor/releases/download/v2.6.0-preview.2/WhiteCorridor-2.6.0-preview.2-macOS-Universal.zip"><img alt="macOS Universal 2" src="https://img.shields.io/badge/macOS-Universal%202-333333"></a>
+  <a href="https://github.com/DonkeyKing01/white-corridor/releases/download/v2.6.0-preview.2.1/WhiteCorridor-2.6.0-preview.2.1.zip"><img alt="Windows x64" src="https://img.shields.io/badge/Windows-x64-1667AB"></a>
+  <a href="https://github.com/DonkeyKing01/white-corridor/releases/download/v2.6.0-preview.2.1/WhiteCorridor-2.6.0-preview.2.1-macOS-Universal.zip"><img alt="macOS Universal 2" src="https://img.shields.io/badge/macOS-Universal%202-333333"></a>
   <a href="#modes"><img alt="2–8 players" src="https://img.shields.io/badge/PvP-2%E2%80%938-527450"></a>
   <a href="docs/说明与史料.md"><img alt="Simplified Chinese interface" src="https://img.shields.io/badge/Interface-zh--CN-525962"></a>
 </p>
@@ -33,11 +33,13 @@
 ---
 
 <a name="play"></a>
-## 2.6.0 Preview 2 · 好友联机预览版
+## 2.6.0 Preview 2.1 · 好友联机预览版
 
-[下载 Windows x64 版](https://github.com/DonkeyKing01/white-corridor/releases/download/v2.6.0-preview.2/WhiteCorridor-2.6.0-preview.2.zip) · [下载 macOS 通用版](https://github.com/DonkeyKing01/white-corridor/releases/download/v2.6.0-preview.2/WhiteCorridor-2.6.0-preview.2-macOS-Universal.zip) · [更新说明与校验文件](https://github.com/DonkeyKing01/white-corridor/releases/tag/v2.6.0-preview.2)
+[下载 Windows x64 版](https://github.com/DonkeyKing01/white-corridor/releases/download/v2.6.0-preview.2.1/WhiteCorridor-2.6.0-preview.2.1.zip) · [下载 macOS 通用版](https://github.com/DonkeyKing01/white-corridor/releases/download/v2.6.0-preview.2.1/WhiteCorridor-2.6.0-preview.2.1-macOS-Universal.zip) · [更新说明与校验文件](https://github.com/DonkeyKing01/white-corridor/releases/tag/v2.6.0-preview.2.1)
 
-全员使用 **2.6.0-preview.2**，协议为 `WC26.P2`，进度单独保存。[预览版指南与车型表](docs/PREVIEW.zh-CN.md)
+建议全员更新至 **2.6.0-preview.2.1**，协议为 `WC26.P2`，进度单独保存。[预览版指南与车型表](docs/PREVIEW.zh-CN.md)
+
+**部署同步热修**　房主会补发选点和开战通知，客机自动重试载入确认和选点请求。等待页会显示同步进度，已确认的位置会保留。Preview 2 与本版可互连。
 
 **按 G 进车库**，筛选 57 种车辆、按 Tab 比较两种弹药、按 V 查看细节，或直接试驾。战斗中按 **E** 切换 AP 穿甲弹和 HE 高爆弹，高爆弹可波及 6 米范围内的车辆和掩体。**B** 保留换车。房主可在大厅改战区、时长和点数，每队最多 4 名真人，AI 补足编队，最多 12 对 12。
 
@@ -58,11 +60,11 @@
 
 ## 快速开始
 
-**[Windows x64](https://github.com/DonkeyKing01/white-corridor/releases/download/v2.6.0-preview.2/WhiteCorridor-2.6.0-preview.2.zip)**　完整解压 ZIP，双击 `WhiteCorridor.exe`，由 Godot 默认选择显卡。首次加载场景和着色器可能需要几秒钟。
+**[Windows x64](https://github.com/DonkeyKing01/white-corridor/releases/download/v2.6.0-preview.2.1/WhiteCorridor-2.6.0-preview.2.1.zip)**　完整解压 ZIP，双击 `WhiteCorridor.exe`，由 Godot 默认选择显卡。首次加载场景和着色器可能需要几秒钟。
 
 **Windows 核显模式**　双显卡笔记本配有 Intel UHD、HD Graphics 或 Iris 核显及 64 位 Vulkan 驱动时，以普通用户身份双击同目录的 `WhiteCorridor-Stable.exe`。主菜单右下角会显示 **ECO**，默认以 1280 × 720 窗口、流畅画质、45 FPS 上限运行。两个入口共用存档，显示设置分开保存。
 
-**[macOS 通用版](https://github.com/DonkeyKing01/white-corridor/releases/download/v2.6.0-preview.2/WhiteCorridor-2.6.0-preview.2-macOS-Universal.zip)**　适用于 Apple 芯片和 Intel Mac。解压后将 `White Corridor Preview.app` 拖入「应用程序」。部分键盘需按 Fn + F1 查看操作手册。
+**[macOS 通用版](https://github.com/DonkeyKing01/white-corridor/releases/download/v2.6.0-preview.2.1/WhiteCorridor-2.6.0-preview.2.1-macOS-Universal.zip)**　适用于 Apple 芯片和 Intel Mac。解压后将 `White Corridor Preview.app` 拖入「应用程序」。部分键盘需按 Fn + F1 查看操作手册。
 
 Mac 版使用临时签名，尚未取得 Apple Developer ID 签名和公证。[macOS 可能拦截首次启动](https://support.apple.com/guide/mac-help/mh40616/mac)。Mac 实机运行待验证。
 
@@ -275,7 +277,7 @@ python tools/package.py
 ```powershell
 & $engine --headless --path game --export-release "macOS" "../build/WhiteCorridor-macOS.zip"
 python tools/macos/package_mac.py --rcodesign ./rcodesign.exe
-python tools/macos/verify_bundle.py build/WhiteCorridor-2.6.0-preview.2-macOS-Universal.zip
+python tools/macos/verify_bundle.py build/WhiteCorridor-2.6.0-preview.2.1-macOS-Universal.zip
 ```
 
 最后一步用 Python 3.9 以上版本打包。单独生成源码包可执行 `python tools/package.py --source-only`。字体、地形和车辆资源的制作方法见[编译与资源重建](docs/BUILD.zh-CN.md)。

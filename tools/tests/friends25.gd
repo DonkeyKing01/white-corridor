@@ -1,6 +1,7 @@
 extends SceneTree
 ## One test process per player. Simulation clocks use real elapsed time.
 class NoisySession extends "res://friends.gd":
+	var missed_deploy:=false
 	var planned={}
 	var dropped_packets=0
 	var next_probe:=0
@@ -20,6 +21,10 @@ class NoisySession extends "res://friends.gd":
 			return
 		super._host_packet(id,d)
 	func _guest_packet(d:Array):
+		if not missed_deploy and nick=="QA_1" and d[0]=="deploy" and state=="loading" and OS.get_cmdline_user_args().has("miss_deploy"):
+			missed_deploy=true
+			print("MISS_DEPLOY QA_1")
+			return
 		if d[0]=="qa_rtt":
 			rtts.append(Time.get_ticks_msec()-int(d[1]))
 			return

@@ -15,4 +15,6 @@ Original code, artwork, audio and documentation are awaiting a licensing decisio
 | Anton-OFL.txt | Anton 字体原文件与游戏内字形资源 |
 | NotoSansSC-OFL.txt | Noto Sans SC 字体及其子集 FieldBook、FieldBold |
 
+「库尔斯克 · 苏贾」地图（game/border/ground.bin、game/border_layout.gd）由 OpenStreetMap 数据加工而成，© OpenStreetMap contributors，依 Open Database License (ODbL) 1.0 提供，见 https://www.openstreetmap.org/copyright 。高程数据来自 NASA SRTM。
+
 第三方内容继续适用各自的原有许可。项目说明中的史料链接用于标注参考来源，链接指向的外部内容由相应权利人管理。

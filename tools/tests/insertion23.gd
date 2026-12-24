@@ -60,7 +60,7 @@ func pixel(q:Vector2)->Vector2:
 func safe(p:Vector3,label:String):
 	if not check(p.is_finite(),label+" invalid position"):return
 	var q:=flat(p)
-	check(absf(q.x)<=450. and q.y>=65. and q.y<=570.,label+" outside friendly sector "+str(q))
+	check(absf(q.x)<=game.insertion.SIDE and q.y>=65. and q.y<=game.insertion.REAR,label+" outside friendly sector "+str(q))
 	if game.arena==5:check(p.x>=game.field.shore(p.z)+9.999,label+" beyond coast")
 	check(absf(game.field.h(p.x,p.z)-p.y)<.1,label+" off ground")
 	var cell:=Vector2i(roundi(p.x/3.),roundi(p.z/3.))
@@ -123,9 +123,10 @@ func exercise_ui():
 	key(KEY_LEFT)
 	check(plan.choice==1,"left arrow")
 	check(not plan.pick(game,-1) and not plan.pick(game,4) and plan.choice==1,"invalid preset")
-	for bad in [Vector2(-451,300),Vector2(451,300),Vector2(0,64),Vector2(0,571),Vector2(0,-250),Vector2.INF]:
+	for bad in [Vector2(-plan.SIDE-1.,300),Vector2(plan.SIDE+1.,300),Vector2(0,64),Vector2(0,plan.REAR+1.),Vector2(0,-250),Vector2.INF]:
 		rejected(bad)
 	if game.arena==5:rejected(Vector2(-380,260))
+	if game.arena==7:rejected(Vector2(0,280))
 	var before=[plan.choice,plan.position,plan.target]
 	click(pixel(Vector2(0,-340)))
 	check([plan.choice,plan.position,plan.target]==before and game.mode=="insertion","enemy half click")
@@ -189,7 +190,7 @@ func depart(method:int):
 func skirmishes():
 	game.free_setup={"own":2,"enemy":1,"map":0,"manual":true,"unlimited":true,"home":HOME,"away":AWAY,"seconds":180}
 	game.choose(game.choices().find("自由作战"))
-	for arena in 7:
+	for arena in game.MAPS.size():
 		if arena!=0:game.deployment(false)
 		if not check(game.mode=="deploy","missing deployment screen"):return
 		game.arena=arena
@@ -252,7 +253,7 @@ func run():
 	game.set_process_input(false)
 	check(game.mode=="menu","initial menu")
 	await skirmishes()
-	check(starts==9 and map_clicks==7,"incomplete map coverage")
+	check(starts==game.MAPS.size()+2 and map_clicks==game.MAPS.size(),"incomplete map coverage")
 	campaign()
 	print("INSERTION23 starts=",starts," custom_maps=",map_clicks," failures=",failures)
 	for player in game.sound.get_children():

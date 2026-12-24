@@ -1,6 +1,6 @@
 extends SceneTree
 const F=preload("res://fleet.gd")
-const EXPECTED=[[0,1,16],[2,3,6,17,19],[4,5,15,21],[7,8,18],[9,12,20],[10,13],[11,14]]
+const EXPECTED=[[0,1,16],[2,3,6,17,19],[4,5,15,21],[7,8,18],[9,12,20],[10,13],[11,14],[22,23,24],[25,26,27],[32,33],[34,35]]
 var errors:=0
 func check(ok:bool,detail:String):
 	if ok:return
@@ -11,7 +11,7 @@ func _initialize():
 	var samples:=0
 	var draws:=0
 	var all_seen={}
-	check(F.NAME.size()==22 and F.SIDES.size()==EXPECTED.size(),"Fleet or nation count")
+	check(F.NAME.size()==F.TOTAL and F.SIDES.size()==EXPECTED.size(),"Fleet or nation count")
 	for i in EXPECTED.size():
 		var pool=F.pool(i)
 		var expected=EXPECTED[i]
@@ -37,6 +37,10 @@ func _initialize():
 					samples+=1
 		print("Pool ",F.SIDES[i]," ",seen.keys())
 		check(seen.size()==expected.size(),"Unreachable profiles in "+F.SIDES[i])
-	check(all_seen.size()==22,"Unreachable models")
+	# Warships join their nations on the straits map only.
+	for side in [7,8]:
+		for n in 300:
+			for id in F.roster(side,2,n,-1,F.SEA):all_seen[id]=true
+	check(all_seen.size()==F.TOTAL,"Unreachable models")
 	print("ROSTER21 reachable=",all_seen.size()," random=",draws," reserved=",samples," errors=",errors)
 	quit(1 if errors else 0)

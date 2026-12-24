@@ -9,7 +9,7 @@ func _exercise() -> void:
 	var bank = preload("res://audio_bank.gd").new()
 	root.add_child(bank)
 	bank.setup()
-	assert(bank._samples.size() == bank.GAIN.size() + bank.LOOP_IDS.size())
+	assert(bank._samples.size() == bank.GAIN.size() + bank.LOOP_IDS.size() + bank.VICTORY.size())
 	assert(bank._voices.size() == 20)
 	var seen := {}
 	for profile in 6:
@@ -81,6 +81,8 @@ func _exercise() -> void:
 	await create_timer(.5).timeout
 	assert(bank._ending.playing and bank._ending.stream == bank._samples.loss)
 	print("Audio 1.5 passed | 6 profiles | 4 interior + exterior cues | spatial delay | 150-event queue | round reset")
+	# Let the audio mixer consume queued starts before releasing the voices.
+	await create_timer(.2).timeout
 	bank.queue_free()
 	await create_timer(.2).timeout
 	quit()

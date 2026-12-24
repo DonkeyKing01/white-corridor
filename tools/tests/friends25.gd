@@ -162,7 +162,8 @@ func run():
 	Engine.max_fps=60
 	g.deployment(false)
 	g.hard=false
-	g.arena=0
+	var taipei:=OS.has_environment("WC_TEST_TAIPEI")
+	g.arena=8 if taipei else 0
 	g.time_limit=180
 	g.points_mode=true
 	g.friendly_fire=false
@@ -252,11 +253,16 @@ func run():
 					for i in n.players:
 						var vehicle=m.units[i.code]
 						var rank=int(i.nick.right(1))
-						var x=-28.+floori(rank/2.)*15.
+						var x=(0. if taipei else -28.)+floori(rank/2.)*15.
 						g.redeploy(vehicle,g.field.pos(x,465. if rank%2==0 else 424.),0. if rank%2==0 else PI)
 						vehicle.cooldown=.25
 					start=g.hero.position
 					g.aim_yaw=0.
+			if taipei and role==0 and g.time>1. and g.field.city.sites[0].state==0:
+				var site=g.field.city.sites[0]
+				g.field.city.hit(g,g.field.blocks[site.block],{"owner":g.hero,"credited":true})
+			if taipei and g.time>3. and g.time<13.:
+				check(g.field.city.sites[0].state==2,"street closure")
 			if pulse:
 				probe(n,m,now,dt,round_start)
 				continue
@@ -338,6 +344,7 @@ func run():
 					if role==0:
 						check(not g.ops.team_orders[0].is_empty() and not g.ops.team_orders[1].is_empty(),"both captains gave orders")
 						check(n.match_room.max_packet<1100,"no fragmentation")
+				if taipei:check(g.field.city.sites[0].state==2,"street after reconnect")
 				check(g.mode in ["win","loss","draw"],"result while paused")
 				check(g.time>=length-.02 and g.ops.remaining<=.01,"final deadline")
 				check(g.hits==g.hit_tally.reduce(func(x,y):return x+y,0),"hit report")

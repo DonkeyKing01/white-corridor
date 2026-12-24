@@ -83,6 +83,8 @@ static func draw(ui,game):
 		ui.draw_circle(p,16.,pin)
 		ui.text_at("营" if key==1 else op.LETTERS[key-2],p.x,p.y+7.,19,ui.PAPER,ui.BOLD,1)
 	var hint:String=op.spawn_note
+	var next:int=game.switcher.pending(game,game.hero) if "switcher" in game else -1
+	if hint.is_empty() and game.sea and game.FleetData.naval(next if next>=0 else game.hero.profile):hint="舰艇统一从己方锚地重新出航，所选据点不影响位置。"
 	if hint.is_empty():
 		hint="按 0–5 或点击地图、列表选点。选定据点遇险时自动改选。"
 	ui.text_at(hint,x+24,y+517,19,ui.DULL if op.spawn_note.is_empty() else ui.GOLD,ui.REG)

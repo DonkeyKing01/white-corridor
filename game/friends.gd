@@ -1,7 +1,7 @@
 extends RefCounted
 ## Private games use their own ENet peer. No scene RPC or remote object decoding.
 const PORT=32445
-const VERSION="WC25.3"
+const VERSION="WC25.3-S3"
 const Draft=preload("res://room_rosters.gd")
 var budget:=1
 var spawn_locked:=false
@@ -301,7 +301,7 @@ func _accept(id:int,d:Array):
 	var side=1 if Draft.members(self,1).size()<Draft.members(self,0).size() else 0
 	var nation=g.enemy_side
 	for i in FLEET.GROUPS.size():
-		if recruit.profile in FLEET.pool(i):nation=i
+		if recruit.profile in FLEET.pool(i,arena):nation=i
 	if not Draft.recruit(self,recruit,side,nation,recruit.profile) and not Draft.recruit(self,recruit,1-side,nation,recruit.profile):
 		_deny(id,"队内没有空位，请队长先增加车辆")
 		return
@@ -312,10 +312,10 @@ func _accept(id:int,d:Array):
 func autofill(nation:int,profile:int):
 	if nation<0 or nation>=FLEET.GROUPS.size():return
 	var count=Draft.members(self,player(my_id).team).size()
-	var roster=FLEET.roster(nation,budget,randi(),profile)
+	var roster=FLEET.roster(nation,budget,randi(),profile,arena)
 	for i in 12:
 		if roster.size()>=count:break
-		roster=FLEET.roster(nation,budget,randi(),profile)
+		roster=FLEET.roster(nation,budget,randi(),profile,arena)
 	choose_team(nation,roster,false)
 
 func choose_team(nation:int,roster:Array,ready:bool):
@@ -487,9 +487,14 @@ func _host_packet(id:int,d:Array):
 			if state=="battle":
 				match_room.attach(p)
 				send(id,["go"])
+				if g.arena_loaded==8:send(id,["street",g.field.city.snapshot(),false])
 				match_room.push(true)
 		"action":
 			if state=="battle" and _loaded.has(id):match_room.action(p,d)
+
+func city_update(delta:Array):
+	for p in players:
+		if p.online and p.id!=1 and _loaded.has(p.id):send(p.id,["street",delta,true])
 
 func _guest_packet(d:Array):
 	match d[0]:
@@ -531,6 +536,9 @@ func _guest_packet(d:Array):
 			_load()
 		"go":
 			if state in ["loading","deploying"]:_go()
+		"street":
+			if state=="battle" and g.arena_loaded==8 and d.size()==3 and d[1] is Array:
+				g.field.city.apply(g,d[1],d[2]==true)
 		"event":
 			if state=="battle":match_room.effect(d)
 		"final":

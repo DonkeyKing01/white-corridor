@@ -39,7 +39,7 @@ func _observe(game, u) -> void:
 	var contact = null
 	var closest_report := RELAY * RELAY
 	var near := false
-	var observer: Vector3 = u.position + EYE
+	var observer: Vector3 = u.position + u.eye
 	for other in game.units:
 		if other == u or not other.alive:
 			continue
@@ -49,7 +49,9 @@ func _observe(game, u) -> void:
 				contact = other
 				closest_report = d2
 			continue
-		if d2 > SIGHT * SIGHT:
+		# Tall hulls on open water are visible from much farther away.
+		var reach: float = maxf(u.sight, 260.) if other.naval else u.sight
+		if d2 > reach * reach:
 			continue
 		near = true
 		var d := sqrt(d2)
@@ -62,7 +64,7 @@ func _observe(game, u) -> void:
 			weight -= 9.
 		if u.enemy and weight >= score and other != game.hero:
 			continue
-		if not game.clear_view(observer, other.position + CENTER, u, other):
+		if not game.clear_view(observer, other.position + other.core, u, other):
 			continue
 		if u.ally:
 			_mark(game, other)
@@ -194,8 +196,8 @@ func _plan(game, u) -> void:
 	if u.next_move > 0. or u.back_out > 0.:
 		return
 	var goal: Vector3 = u.station if u.hit_hold > 0. else _move_goal(game, u)
-	goal.x = clampf(goal.x, -475., 475.)
-	goal.z = clampf(goal.z, -615., 615.)
+	goal.x = clampf(goal.x, 5.-game.limits.x, game.limits.x-5.)
+	goal.z = clampf(goal.z, 5.-game.limits.y, game.limits.y-5.)
 	goal.y = game.field.h(goal.x, goal.z)
 	var follow: bool = u.ally and u.order == "follow"
 	var period := randf_range(.57,.92) if follow else randf_range(1.9,3.4)
@@ -311,13 +313,13 @@ func _engage(game, u, dt: float) -> void:
 	if game.skirmish and not game.ops.has_ammo(u):return
 	var rival = u.target
 	var d: float = u.position.distance_to(rival.position)
-	if d > SIGHT:
+	if d > (maxf(u.sight, 260.) if rival.naval else u.sight) + 6.:
 		u.line = false
 		u.watching = false
 		u.engaged = false
 		u.think_timer = 0.
 		return
-	var point: Vector3 = rival.position + CENTER
+	var point: Vector3 = rival.position + rival.core
 	point += rival.forward() * rival.speed * d * (.0039 if u.enemy or game.skirmish else .0033)
 	u.aim(point,dt)
 	u.ready_time += dt
@@ -333,17 +335,17 @@ func _engage(game, u, dt: float) -> void:
 	if (u.enemy or game.skirmish) and game.hard:
 		spread *= .86
 	var mark := point + Vector3(randfn(0.,spread),randfn(0.,spread*.55),randfn(0.,spread))
-	var start: Vector3 = u.model.muzzle.global_position
+	var start: Vector3 = u.model.lead_muzzle.global_position
 	# Recheck immediately before a shot. Moving teammates and newly deployed
 	# smoke can enter the line after the previous, lower frequency scan.
-	if not game.clear_view(u.model.gun.global_position, rival.position + CENTER, u, rival):
+	if not game.clear_view(u.model.lead.global_position, rival.position + rival.core, u, rival):
 		u.think_timer = 0.
 		u.ready_time = maxf(0.,delay-.36)
 		return
-	var corridor:=AABB(start,Vector3.ZERO).expand(mark).expand(u.model.gun.global_position).grow(6.4)
+	var corridor:=AABB(start,Vector3.ZERO).expand(mark).expand(u.model.lead.global_position).grow(6.4)
 	for friend in game.units:
-		if friend != u and friend.enemy == u.enemy and friend.alive and corridor.has_point(friend.position):
-			if friend.intersect(u.model.gun.global_position,start) != null or friend.intersect(start,mark) != null:
+		if friend != u and friend.enemy == u.enemy and friend.alive and (corridor.grow(friend.bulk-6.4) if friend.naval else corridor).has_point(friend.position):
+			if friend.intersect(u.model.lead.global_position,start) != null or friend.intersect(start,mark) != null:
 				u.ready_time = maxf(0.,delay-.35)
 				return
 	game.shoot(u,(mark-start).normalized())
@@ -392,5 +394,9 @@ func step(game, u, dt: float) -> void:
 			return
 		dt = minf(u.brain,.19)
 	u.brain = 0.
+	if u.naval and game.sea:
+		game.sea.helm(u,dt)
+		_engage(game,u,dt)
+		return
 	_drive(game,u,dt)
 	_engage(game,u,dt)

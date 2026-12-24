@@ -199,12 +199,12 @@ func title():
 	var y=C.y-450.
 	var w=447.
 	crest(Vector2(x+42,y+76),.97)
-	tracked("二战装甲作战",x+105,y+73,21,2.,PAPER,BOLD)
-	tracked("1939   /   1945",x+106,y+98,16,1.3,CYAN,mono)
+	tracked("海峡篇 · 装甲作战",x+105,y+73,21,2.,PAPER,BOLD)
+	tracked("STRAITS   /   03",x+106,y+98,16,1.3,CYAN,mono)
 	tracked("白色走廊",x-5,y+204,94,7.,PAPER,BOLD)
 	tracked("WHITE CORRIDOR",x,y+272,54,2.6,GOLD,DISPLAY)
 	panel(x+1,y+311,36,3,GOLD)
-	text_at("七个阵营     /     22 款战车     /     七张地图",x+54,y+320,18,PAPER,REG)
+	text_at("%d 个阵营     /     %d 款战车与舰艇     /     %d 张地图"%[Fleet.SIDES.size(),Fleet.TOTAL,game.MAPS.size()],x+54,y+320,18,PAPER,REG)
 	var names=game.choices()
 	var plan=game.free_setup
 	var own=clampi(plan.get("own",2),0,Fleet.SIDES.size()-1)
@@ -217,7 +217,7 @@ func title():
 	var index=mini(done,game.Chapters.count(side)-1)
 	var next_title=game.Chapters.get_mission(side,index).title
 	var tour="上次阵营    "+Fleet.SIDES[side]+"    /    第 %02d 章    "%[index+1]+next_title
-	var progress="已完成  %d / 16"%game.campaign_progress()
+	var progress="已完成  %d / %d"%[game.campaign_progress(),game.Chapters.total()]
 	_mode_entry(1,x,y+485,w,names[1],progress,"巡访、接应与防守     /     ★  勋章  %d"%game.medal_count(),tour)
 	for i in 4:
 		entry(i+2,x,y+626+i*46,w,45,names[i+2],"F1" if i==0 else "")
@@ -243,13 +243,13 @@ func team_panel(x,y,w,side,ids,tint):
 	var over=not unlimited and cost>budget
 	var price="%d / 不限"%cost if unlimited else "%d / %d"%[cost,budget]
 	text_at(price,x+w-18,y+38,18,RUST if over else PAPER,REG if unlimited else mono,2)
-	var pool=Fleet.pool(side)
+	var pool=Fleet.pool(side,game.theater())
 	var spacing=minf(35.,142./maxi(1,pool.size()-1))
 	for j in pool.size():
 		var id=pool[j]
 		var dy=y+69+spacing*j
 		var count=ids.count(id)
-		text_at(Fleet.CODE[id],x+19,dy,17,PAPER if count>0 else DULL,BOLD if id in [Fleet.MAUS,Fleet.MINI] else mono)
+		text_at(Fleet.CODE[id],x+19,dy,17,PAPER if count>0 else DULL,BOLD if id>=Fleet.STRAITS_FIRST or id in [Fleet.MAUS,Fleet.MINI] else mono)
 		if id==Fleet.MAUS:text_at("原型车",x+73,dy,15,GOLD,REG)
 		if id==Fleet.MINI:text_at("豆坦",x+88,dy,15,DULL,REG)
 		text_at(str(Fleet.COST[id]),x+w-94,dy,17,DULL,mono,2)
@@ -278,7 +278,7 @@ func deployment():
 	fade("left",0,0,W*.65,H,.98)
 	fade("up",0,H-357,W,357,.9)
 	fade("down",0,0,W,216,.84)
-	header("战役模式" if story else "自由作战","CAMPAIGN     /     16" if story else "SKIRMISH     /     PVE + LAN")
+	header("战役模式" if story else "自由作战","CAMPAIGN     /     %d"%game.Chapters.total() if story else "SKIRMISH     /     PVE + LAN")
 	if not story:
 		friends_button=Rect2(x+w-156,111,156,51)
 		var over_link=friends_button.has_point(get_local_mouse_position())
@@ -419,7 +419,7 @@ func book():
 	header("操作手册","FIELD  MANUAL     /     F1")
 	var rows=[
 		["W  S","前进 / 倒车"],["A  D","车体左转 / 右转"],["SPACE","制动"],["鼠标 / 按中键","瞄准 / 自由观察"],
-		["左键","开火，按住可连续射击"],["右键 / 滚轮","切换视野 / 调整倍率"],["C","视角转回车头"],
+		["左键 / G","开火 / 呼叫舰炮或无人机"],["右键 / 滚轮","切换视野 / 调整倍率"],["C","视角转回车头"],
 		["Q","释放烟幕"],["长按 R","停车 6 秒，恢复耐久上限的 43%"],["按住 TAB","战术地图"],["H","隐藏或恢复界面"],["ESC","暂停 / 继续"]]
 	for i in rows.size():
 		var x=left+(i%2)*544
@@ -448,7 +448,7 @@ func book():
 		var x=left+305+i*551
 		text_at("自由作战" if i==0 else "战役模式",x,H-163,22,GOLD,BOLD)
 		var lines=["自选编队和出发位置。积分模式按车价计分，误杀扣车价。",SITE_RULE,"纯击毁数只计击毁的敌车。误伤均不计个人命中。"] if i==0 else [
-			"七个阵营共 16 章，完成目标可开放本阵营下一章。","按 Esc 查看任务流程、当前阶段与战术建议。","★  勋章挑战可选，重打保留已获得的勋章。"]
+			"%d 个阵营共 %d 章，完成目标可开放本阵营下一章。"%[Fleet.SIDES.size(),game.Chapters.total()],"按 Esc 查看任务流程、当前阶段与战术建议。","★  勋章挑战可选，重打保留已获得的勋章。"]
 		for j in 3:text_at(lines[j],x,H-126+j*31,17,PAPER)
 	entry(0,left,H-139,269,56,"返回","ESC",true)
 
@@ -457,7 +457,7 @@ func vehicle_archive():
 	var ids=Fleet.pool(side)
 	var w=minf(W-2.*left,1490.)
 	var off=C.y-450.
-	header("战地档案","VEHICLE  REGISTER     /     22",off)
+	header("战地档案","VEHICLE  REGISTER     /     %d"%Fleet.TOTAL,off)
 	text_at("方向键或滚轮切换阵营",left+w,off+148,18,CYAN,REG,2)
 	var step=(w+8.)/Fleet.SIDES.size()
 	for i in Fleet.SIDES.size():
@@ -467,8 +467,8 @@ func vehicle_archive():
 		var hot=game.cursor==i
 		rects.append(Rect2(x,y,step-8,53))
 		panel(x,y,step-8,53,GOLD if active else Color(PAPER,.18 if hot else .075))
-		text_at(Fleet.SIDES[i],x+19,y+35,21,INK if active else PAPER,BOLD)
-		text_at("%02d"%Fleet.pool(i).size(),x+step-26,y+35,18,INK if active else CYAN,mono,2)
+		text_at(Fleet.SIDES[i],x+10,y+35,17,INK if active else PAPER,BOLD)
+		text_at("%02d"%Fleet.pool(i).size(),x+step-15,y+35,15,INK if active else CYAN,mono,2)
 		if hot and not active:panel(x,y+50,step-8,3,GOLD)
 	var right=left+w
 	var cols=[left+432,left+555,left+673,left+791,left+913]
@@ -484,8 +484,12 @@ func vehicle_archive():
 		var specs=["%.1f 吨"%Fleet.MASS[id],"%d 人"%Fleet.CREW[id],"%d km/h"%Fleet.SPEED[id],str(Fleet.HP[id]),str(Fleet.COST[id])]
 		for i in cols.size():text_at(specs[i],cols[i],y+2,18,CYAN if i>=2 else PAPER,REG,2)
 		text_at(Fleet.NOTE[id],left+970,y+2,17,DULL)
-	text_at("车重与车组取自车型资料。极速、耐久与编队点数为游戏数值。",right,off+755,18,CYAN,REG,2)
-	text_at("历史资料与参考来源见随附《说明与史料》。",right,off+793,17,DULL,REG,2)
+	if side>=9:
+		text_at("联军编组与朝鲜战车参战为虚构设定，性能为游戏数值。",right,off+755,18,CYAN,REG,2)
+		text_at("苏贾地图数据 © OpenStreetMap contributors（ODbL），高程 NASA SRTM。",right,off+793,17,DULL,REG,2)
+	else:
+		text_at("海峡篇采用跨年代编队，车重、车组及性能均为游戏设定。",right,off+755,18,CYAN,REG,2)
+		text_at("历史资料与参考来源见随附《说明与史料》。",right,off+793,17,DULL,REG,2)
 	entry(Fleet.SIDES.size(),left,off+738,269,56,"返回","ESC",true)
 
 # The pause screen and debrief use the score snapshot from the same operation.
@@ -561,6 +565,9 @@ func battle_result():
 	if game.campaign:header("任务完成" if won else "行动失利","CAMPAIGN   /   RESULT",dy)
 	else:header("平局" if op.draw else ("作战胜利" if won else "行动失利"),"SKIRMISH   /   RESULT",dy)
 	text_at(game.MAPS[game.arena],left,210+dy,23,DULL if op.draw else GOLD if won else RUST,BOLD)
+	var winner=game.own_side if won else game.enemy_side
+	if not op.draw and game.sound.has_anthem(winner):
+		text_at(Fleet.SIDES[winner]+"胜  ·  "+("《解放军进行曲》" if winner==7 else "《梅花》")+" 器乐",left,242+dy,18,PAPER,REG)
 	text_at("个人战绩    /    "+Fleet.CODE[game.hero.profile],left,279+dy,21,GOLD,BOLD)
 	var metrics=[["作战时间",timer_label(game.time)],["击毁敌车",str(game.kills)],["阵亡",str(op.deaths)],
 		["命中 / 发射","%d  /  %d"%[game.hits,game.fired]],["整车耐久",hull_points(game.hero)+" HP"]]

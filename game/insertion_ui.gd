@@ -4,6 +4,8 @@ extends RefCounted
 const Fleet=preload("res://fleet.gd")
 const ROWS=["A 点前沿","B 点前沿","中路集结","后方基地","自选位置"]
 const NORTH_ROWS=["C 点前沿","D 点前沿","中路集结","北侧基地","自选位置"]
+const SEA_ROWS=["A 点外海","B 点外海","中央航道","己方锚地","自选海域"]
+const NORTH_SEA_ROWS=["C 点外海","D 点外海","中央航道","北侧锚地","自选海域"]
 const WIDTH=646.
 const BLUE=Color("#146c9f")
 const RED=Color("#ae4329")
@@ -48,9 +50,18 @@ static func _draw_chart(ui,game,center:Vector2,scale1:float,current:Vector2,targ
 	else:
 		rim.append(center+Vector2(-state.SIDE,state.REAR*sign_z)*scale1)
 		rim.append(center+Vector2(-state.SIDE,state.FRONT*sign_z)*scale1)
-	ui.draw_colored_polygon(rim,Color(zone,.36))
-	rim.append(rim[0])
-	ui.draw_polyline(rim,zone,2.2,true)
+	if game.hero.naval:
+		ui.draw_colored_polygon(rim,Color(zone,.20))
+		game.field.draw_islands(ui,center,scale1)
+		rim.append(rim[0])
+		ui.draw_polyline(rim,zone,2.2,true)
+	elif game.arena==7:
+		game.field.draw_beaches(ui,center,scale1,state,zone)
+	else:
+		ui.draw_colored_polygon(rim,Color(zone,.36))
+		rim.append(rim[0])
+		ui.draw_polyline(rim,zone,2.2,true)
+	if game.arena==8:game.field.city.chart(ui,center,scale1)
 	var top:=paper.position
 	var north:=top+Vector2(34,42)
 	ui.text_at("N",north.x,north.y-9,20,INK,ui.BOLD,1)
@@ -94,6 +105,10 @@ static func _draw_sites(ui,game,center:Vector2,scale1:float,pin:Vector2):
 	var state=game.insertion
 	var op=game.ops
 	var occupied:Array[Rect2]=[]
+	if game.arena==8:
+		for s in [-1.,1.]:
+			var center_zone:Vector2=center+game.field.city.OFFICE*scale1*s
+			occupied.append(Rect2(center_zone-Vector2(36,14),Vector2(72,28)))
 	for p in state.pins:
 		if p.is_finite():occupied.append(Rect2(p-Vector2(25,25),Vector2(50,50)))
 	if state.choice==4 and pin.is_finite():occupied.append(Rect2(pin-Vector2(22,22),Vector2(44,44)))
@@ -131,6 +146,7 @@ static func _draw_orders(ui,game,corner:Vector2,distance:float):
 	var online:bool=game.net.state=="deploying"
 	var locked:bool=state.locked(game)
 	var rows:=NORTH_ROWS if state.north else ROWS
+	if game.hero.naval:rows=NORTH_SEA_ROWS if state.north else SEA_ROWS
 	var side:Color=ui.RUST if state.north else ui.CYAN
 	var first:=2 if state.north else 0
 	var x:=corner.x
@@ -150,6 +166,10 @@ static func _draw_orders(ui,game,corner:Vector2,distance:float):
 	ui.text_at("快捷部署",x,y+180,18,side,ui.BOLD)
 	ui.text_at("选点已锁定" if locked else "数字 1–4 或方向键切换",end,y+180,18,ui.DULL,ui.REG,2)
 	var tips=["靠近"+game.ops.NAMES[first],"靠近"+game.ops.NAMES[first+1],"向两翼机动","从后方跟进"]
+	if game.arena==7:tips[2]="入水自动展开浮具"
+	if game.hero.naval:tips=["掩护"+game.ops.NAMES[first]+"登陆","掩护"+game.ops.NAMES[first+1]+"登陆","截击敌方舰艇","编队出航"]
+	if game.arena==9:tips[2]="沿河谷公路推进"
+	if game.arena==8:tips[2]="车站前大道" if state.north else "总统府前大道"
 	for i in 4:
 		var box:=Rect2(x,y+196+i*67,WIDTH,59)
 		state.boxes[i]=box
@@ -176,7 +196,9 @@ static func _draw_orders(ui,game,corner:Vector2,distance:float):
 	ui.text_at("%d m"%roundi(distance) if is_finite(distance) else "—",end,y+561,29,ui.PAPER,ui.mono,2)
 	ui.panel(x,y+600,16,16,RED if state.north else BLUE)
 	var hint:="左键点击地图红色区域，自选出发位置。" if state.north else "左键点击地图蓝色区域，自选出发位置。"
+	if game.hero.naval:hint="左键点击有色海域，自选舰位。浮标网以内为锚地。"
 	if locked:hint="位置已确认，所有车组就绪后同时出发。"
+	elif game.arena==8:hint="绿区禁入　黄菱易爆　橙菱倒塌　红叉封路"
 	ui.text_at(hint,x+31,y+615,19,side)
 	var note:String=state.note
 	if locked:note=""

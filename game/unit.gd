@@ -19,7 +19,29 @@ const PROFILE_SIZES={
 	Fleet.MAUS:Vector3(1.28,1.36,1.32),
 	Fleet.MINI:Vector3(.68,.59,.77),
 	Fleet.KV2:Vector3(1.08,1.13,1.17),
+	22:Vector3(.945,1.,1.),23:Vector3(.983,1.,1.),24:Vector3(1.046,1.,1.03),
+	25:Vector3(.902,1.,1.),26:Vector3(.951,1.,1.),27:Vector3(1.08,1.,1.04),
+	28:Vector3(1.55,3.2,2.05),29:Vector3(2.1,5.4,3.0),30:Vector3(1.6,3.3,2.1),31:Vector3(2.1,5.5,3.05),
+	32:Vector3(1.10,1.13,1.10),33:Vector3(1.18,1.26,1.18),34:Vector3(1.14,1.18,1.14),35:Vector3(1.10,1.13,1.10),
 }
+const EYE=Vector3(0.,2.17,0.)
+const CORE=Vector3(0.,1.55,0.)
+# Warships steer by rudder, keep way on and never leave the water.
+var naval=false
+var eye=EYE
+var core=CORE
+var sight=180.
+var bulk=6.4
+var reach2=23.04
+var span=0.
+var beam=0.
+var broadside=false
+var aim_at=Vector3.ZERO
+var sink_age=0.
+var escorted=false
+var linked=false
+var link_check=0.
+var _swell=0.
 var hull_width=1.
 var hull_length=1.
 var framing=1.
@@ -225,12 +247,42 @@ func configure(id:int):
 	if not contact_cache.has(id):contact_cache[id]=Contact.new(id)
 	shape=contact_cache[id]
 	model.set_profile(id)
+	naval=Fleet.naval(id)
+	broadside=false
+	sink_age=0.
+	if naval:
+		var plan=preload("res://armory.gd").layout(id)
+		eye=Vector3(0.,plan.eye,0.)
+		core=Vector3(0.,plan.core,0.)
+		span=plan.length*.45
+		beam=plan.beam*.5
+		sight=300.
+		reach2=pow(plan.length*.5+3.,2.)
+		bulk=plan.length*.5+3.
+	else:
+		eye=EYE
+		core=CORE
+		span=0.
+		beam=0.
+		sight=180. if id<32 else 210.
+		reach2=34. if id==Fleet.MAUS else (27. if id>=32 else 23.04)
+		bulk=6.4
+	if floats:
+		floats.queue_free()
+		wake.queue_free()
+		floats=null
+		wake=null
 
 func forward():
 	return Vector3.FORWARD.rotated(Vector3.UP,yaw)
 
 func die():
 	alive=false
+	sink_age=0.
+	escorted=false
+	linked=false
+	broadside=false
+	if wake:wake.visible=false
 	model.rotation=Vector3.ZERO
 	hp=0.
 	speed=0.
@@ -240,6 +292,9 @@ func die():
 
 # The ground mesh is static. Keep exactly one sample per unit, valid only at
 # the same coordinates and heading. Body springs still advance on every tick.
+var floats:MeshInstance3D
+var wake:MeshInstance3D
+var afloat:=false
 var _terrain_id:=0
 var _terrain_xz:=Vector2.INF
 var _terrain_heading:=INF
@@ -247,7 +302,65 @@ var _terrain_pitch:=0.
 var _terrain_bank:=0.
 var _terrain_height:=0.
 
+# Hulls ride the swell and heel out of a turn. The model never touches the
+# sea bed: water movement keeps every hull point clear of the shoals.
+func _float(dt:float):
+	_swell+=dt
+	var phase=_swell*(.92 if span<12. else .61)+code*1.7
+	position.y=.045*sin(phase*1.13)*(1. if span<12. else .6)
+	var pitch=(.016 if span<12. else .007)*sin(phase)+minf(.030,absf(speed)*.0016)*signf(speed)+nod*.5+recoil*.006
+	var bank=(.024 if span<12. else .012)*sin(phase*.77+.9)-speed*turn*(.012 if span<12. else .008)
+	basis=Basis(Vector3.UP,yaw)*Basis(Vector3.RIGHT,lerpf(rotation.x,pitch,1.-exp(-dt*4.)))*Basis(Vector3.BACK,lerpf(rotation.z,bank,1.-exp(-dt*3.)))
+	afloat=true
+	if not wake:
+		wake=MeshInstance3D.new()
+		wake.mesh=PlaneMesh.new()
+		wake.mesh.size=Vector2(beam*11.,span*5.2)
+		wake.material_override=ShaderMaterial.new()
+		wake.material_override.shader=preload("res://ship_wake.gdshader")
+		wake.material_override.set_shader_parameter("hull",Vector2(beam/(beam*5.5),span*2.05/(span*5.2)))
+		wake.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		wake.visibility_range_end=520.
+		wake.top_level=true
+		add_child(wake)
+	wake.visible=alive and absf(speed)>.8
+	if wake.visible:
+		var heading=yaw+(PI if speed<0. else 0.)
+		wake.global_transform=Transform3D(Basis(Vector3.UP,heading),Vector3(position.x,.10,position.z)+Vector3.BACK.rotated(Vector3.UP,heading)*span*1.55)
+		wake.material_override.set_shader_parameter("strength",clampf(absf(speed)*.085,0.,1.))
+
+# A lost ship lists, settles by the stern and disappears before it returns.
+func founder(dt:float):
+	if not naval or alive:return
+	sink_age+=dt
+	var t=smoothstep(0.,9.,sink_age)
+	model.rotation.z=(.52 if code%2 else -.52)*smoothstep(.4,6.,sink_age)
+	model.rotation.x=-.24*t
+	model.position.y=-t*(beam*2.4+3.2)
+	if sink_age>9.4:model.visible=false
+
+func _springs(dt:float):
+	if bump_age<.82:
+		bump_age+=dt
+		var spring=sin(23.*bump_age)*exp(-6.6*bump_age) if bump_age<.82 else 0.
+		model.rotation=Vector3(push.x,0.,push.y)*spring*(.22 if naval else 1.)
+	if recoil_age<1.:
+		recoil_age+=dt
+		var age=recoil_age/Fleet.SETTLE[profile]
+		recoil=recoil_strength*exp(-age*2.55)*cos(age*3.4)
+		var slide=recoil_strength*.30*(1.-exp(-age*24.))*exp(-1.6*age)
+		if recoil_age>=1.:
+			recoil=0.
+			slide=0.
+		model.gun.position=model.gun_home+model.gun.basis.z*slide
+		if naval:model.aft_gun.position=model.gun_home+model.aft_gun.basis.z*(slide if broadside or model.lead==model.aft_gun else 0.)
+	nod=move_toward(nod,0.,.12*dt)
+
 func ground(field,dt:float,instant=false):
+	if naval and "is_sea" in field and field.is_sea:
+		_float(dt)
+		_springs(dt)
+		return
 	var p=position
 	var xz=Vector2(p.x,p.z)
 	var id:int=field.get_instance_id()
@@ -266,22 +379,71 @@ func ground(field,dt:float,instant=false):
 		_terrain_height=field.h(p.x,p.z)-.016
 	var rate=1. if instant else 1.-exp(-dt*9.)
 	position.y=_terrain_height
+	afloat=field.has_method("sand") and field.is_sea and _terrain_height<-.10
+	if afloat and not floats:
+		floats=MeshInstance3D.new()
+		floats.mesh=preload("res://straits_kit.gd").pontoons()
+		add_child(floats)
+		wake=MeshInstance3D.new()
+		wake.mesh=PlaneMesh.new()
+		wake.mesh.size=Vector2(11.,9.)
+		wake.material_override=ShaderMaterial.new()
+		wake.material_override.shader=preload("res://straits_wake.gdshader")
+		wake.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		wake.visibility_range_end=185.
+		add_child(wake)
+	if floats:
+		wake.visible=afloat and absf(speed)>1.
+		if wake.visible:
+			wake.position=Vector3(0.,-position.y+.095,signf(speed)*6.)
+			wake.rotation.y=PI if speed<0. else 0.
+			wake.material_override.set_shader_parameter("strength",clampf(absf(speed)*.21,0.,1.))
+		floats.visible=afloat
+		if afloat:
+			floats.scale=Vector3(hull_width,1.,hull_length)
+			floats.position.y=-position.y-.08
 	basis=Basis(Vector3.UP,yaw)*Basis(Vector3.RIGHT,lerpf(rotation.x,_terrain_pitch+nod+recoil*.04,rate))*Basis(Vector3.BACK,lerpf(rotation.z,_terrain_bank+roll,rate))
-	if bump_age<.82:
-		bump_age+=dt
-		var spring=sin(23.*bump_age)*exp(-6.6*bump_age) if bump_age<.82 else 0.
-		model.rotation=Vector3(push.x,0.,push.y)*spring
-	if recoil_age<1.:
-		recoil_age+=dt
-		var age=recoil_age/Fleet.SETTLE[profile]
-		recoil=recoil_strength*exp(-age*2.55)*cos(age*3.4)
-		model.gun.position=model.gun_home+model.gun.basis.z*recoil_strength*.30*(1.-exp(-age*24.))*exp(-1.6*age)
-		if recoil_age>=1.:
-			recoil=0.
-			model.gun.position=model.gun_home
-	nod=move_toward(nod,0.,.12*dt)
+	_springs(dt)
+
+# The forward mount cannot train through the bridge. The aft mount covers the
+# quarters, and both bear together only on a broad arc either side.
+const FORE_ARC=2.42
+const AFT_ARC=2.50
+func _aim_mounts(target:Vector3,dt:float)->float:
+	aim_at=target
+	var rate=deg_to_rad(30. if not remote_control and (enemy or (symmetric and ally)) else 43.)*Fleet.SLEW[profile]*slew_scale()*dt
+	var before=model.turret.rotation.y
+	var p=to_local(target)
+	var q=p-model.turret.position
+	var want=atan2(-q.x,-q.z)
+	swing=want
+	var fore=absf(want)<=FORE_ARC
+	model.turret.rotation.y=move_toward(before,clampf(want,-FORE_ARC,FORE_ARC),rate)
+	q=p-model.aft.position
+	var astern=wrapf(atan2(-q.x,-q.z)-PI,-PI,PI)
+	var stern_ready=absf(astern)<=AFT_ARC
+	var held=wrapf(model.aft.rotation.y-PI,-PI,PI)
+	model.aft.rotation.y=PI+move_toward(held,clampf(astern,-AFT_ARC,AFT_ARC),rate)
+	model.lead=model.gun if fore else model.aft_gun
+	model.lead_muzzle=model.muzzle if fore else model.aft_muzzle
+	outside_arc=not fore and not stern_ready
+	var before_x=model.gun.rotation.x
+	for pair in [[model.turret,model.gun],[model.aft,model.aft_gun]]:
+		var v=pair[0].to_local(target)-pair[1].position
+		var elev=clampf(atan2(v.y,Vector2(v.x,v.z).length()),-.30,.42)
+		pair[1].rotation.x=move_toward(pair[1].rotation.x,elev,dt*.45*slew_scale())
+	if remote_control or (not enemy and not ally):
+		var movement=absf(angle_difference(before,model.turret.rotation.y))+absf(model.gun.rotation.x-before_x)
+		var sweep=minf(1.,movement/maxf(.0001,dt))
+		bloom=lerpf(bloom,sweep,1.-exp(-dt/(.078 if sweep>bloom else Fleet.SETTLE[profile])))
+	azimuth=wrapf(yaw+(model.turret if fore else model.aft).rotation.y,-PI,PI)
+	deviation=(-model.lead.global_basis.z).angle_to(target-model.lead.global_position)
+	var other=model.aft_gun if fore else model.gun
+	broadside=fore and stern_ready and (-other.global_basis.z).angle_to(target-other.global_position)<.05
+	return deviation
 
 func aim(target:Vector3,dt:float)->float:
+	if naval and model.aft:return _aim_mounts(target,dt)
 	var turret=model.turret
 	var gun=model.gun
 	var p=turret.to_local(target)-model.gun_home if fixed else to_local(target)-turret.position
@@ -310,12 +472,67 @@ func aim(target:Vector3,dt:float)->float:
 	deviation=(-gun.global_basis.z).angle_to(target-gun.global_position)
 	return deviation
 
+# Twin screws give some turn at rest. Most of the helm needs way on, and a
+# ship glides on for a while after the engines stop.
+func _sail(dt:float,throttle:float,steer:float,brake:bool,game):
+	var grip=grip_scale()
+	var old=speed
+	var pace=.86 if symmetric and (enemy or ally) and not remote_control else 1.
+	var drive=clampf(throttle,-1.,1.)
+	var target=drive*(max_speed if drive>0. else max_speed*.36)*(0. if grip==0. else .35+.65*grip)*pace
+	var effort=4.1 if brake else (3.7 if target*speed<0. else (2.5 if absf(drive)>.01 else .95))
+	speed=move_toward(speed,0. if brake else target,dt*effort*response)
+	nod=clampf(nod+(speed-old)*.010,-.030,.030)
+	var way=.30+.70*clampf(absf(speed)/(max_speed*.42),0.,1.)
+	var omega=clampf(steer,-1.,1.)*Fleet.TURN[profile]*way*lerpf(1.,.78,absf(speed)/max_speed)*sqrt(maxf(.12,grip))
+	omega+=(wear[2]-wear[3])*.020*clampf(speed/6.,-1.,1.)
+	turn=move_toward(turn,omega,dt*.95*response*(1.25 if absf(omega)<absf(turn) else 1.))
+	yaw=wrapf(yaw+turn*dt,-PI,PI)
+	var move=forward()*speed*dt
+	var q=game.sea.sail(self,position+move,dt) if game.sea else position
+	blocked=Vector2(q.x-position.x,q.z-position.z).length_squared()<move.length_squared()*.12 and absf(speed)>.4
+	if blocked:
+		stuck+=dt
+		speed*=exp(-dt*3.)
+	else:stuck=maxf(0.,stuck-dt*.48)
+	position=q
+	ground(game.field,dt)
+	last_fx-=dt
+	if last_fx<0. and distance<260.:
+		last_fx=.10 if absf(speed)>2. else .34
+		game.fx.puff(to_global(preload("res://armory.gd").layout(profile).funnel),true)
+	_reload(dt,game)
+
+func _reload(dt:float,game):
+	stagger=move_toward(stagger,0.,dt)
+	blink=move_toward(blink,0.,dt)
+	if cooldown>0 and wear[0]<3:
+		cooldown=maxf(0.,cooldown-dt*(LINK_RATE if linked else 1.))
+		if not enemy and not ally:
+			if not reload_cue and cooldown<=1.1 and cooldown>0. and Fleet.CYCLE[profile]>2.:
+				reload_cue=true
+				game.sound.reload_stage(profile)
+			if cooldown<=0. and Fleet.CYCLE[profile]>2.:game.sound.play("load")
+
+# Allies of different nations fighting side by side load faster.
+const LINK_RATE=1.12
+
 func tick(dt:float,throttle:float,steer:float,brake:bool,game):
+	link_check-=dt
+	if link_check<=0.:
+		link_check=.41
+		escorted=afloat and not naval and game.sea!=null and game.sea.escorted(self)
+		linked=game.skirmish and game.arena_loaded==9 and game.partnered(self)
+	if naval and game.sea:
+		_sail(dt,throttle,steer,brake,game)
+		return
 	var offroad=game.field.lane_distance(position.x,position.z)>4.1 if game.large else absf(position.x-game.field.road(position.z))>4.1
 	var terrain_grip=.69
 	if offroad and game.arena_loaded>=4:
 		terrain_grip=.78 if game.arena_loaded==4 else (.65 if game.arena_loaded==5 else .83)
 	var grip=(terrain_grip if offroad else 1.)*grip_scale()
+	if afloat:grip=(.80 if escorted else .56)*grip_scale()
+	if game.arena_loaded==9 and offroad and game.field.shallow(position.x,position.z):grip=.52*grip_scale()
 	var old=speed
 	var pace=.83 if symmetric and (enemy or ally) else ((.66 if game.large else .57) if enemy else 1.)
 	if remote_control:pace=1.
@@ -360,29 +577,21 @@ func tick(dt:float,throttle:float,steer:float,brake:bool,game):
 			if not enemy:game.shake=maxf(game.shake,.23)
 	ground(game.field,dt)
 	model.animate_drive(speed-turn*1.3,speed+turn*1.3,dt)
-	if distance<78. and position.distance_squared_to(last_print)>.057:
+	if not afloat and distance<78. and position.distance_squared_to(last_print)>.057:
 		game.field.stamp(position,basis)
 		last_print=position
 	last_fx-=dt
 	if last_fx<0 and distance<96.:
 		last_fx=.12 if absf(speed)>1. else .39
-		if absf(speed)>1.:
+		if not afloat and absf(speed)>1.:
 			for j in [-1,1]:
 				game.fx.puff(to_global(Vector3(j*1.21,.16,2.26*signf(speed))))
 		game.fx.puff(to_global(Vector3(.84,1.12,2.96)),true)
-	stagger=move_toward(stagger,0.,dt)
-	blink=move_toward(blink,0.,dt)
-	if cooldown>0 and wear[0]<3:
-		cooldown=maxf(0.,cooldown-dt)
-		if not enemy and not ally:
-			if not reload_cue and cooldown<=1.1 and cooldown>0.:
-				reload_cue=true
-				game.sound.reload_stage(profile)
-			if cooldown<=0.:game.sound.play("load")
+	_reload(dt,game)
 
 func surface(a:Vector3,b:Vector3):
 	var center=position+global_basis.y*1.4
-	if Geometry3D.get_closest_point_to_segment(center,a,b).distance_squared_to(center)>(34. if profile==Fleet.MAUS else 23.04):return null
+	if Geometry3D.get_closest_point_to_segment(center,a,b).distance_squared_to(center)>reach2:return null
 	return shape.cast(model,a,b)
 
 func intersect(a:Vector3,b:Vector3):
@@ -471,6 +680,12 @@ func restore_at(p:Vector3,heading:float,field):
 	model.revive()
 	model.visible=true
 	model.rotation=Vector3.ZERO
+	model.position=Vector3.ZERO
+	sink_age=0.
+	escorted=false
+	linked=false
+	link_check=0.
+	broadside=false
 	hp=max_hp
 	alive=true
 	active=true

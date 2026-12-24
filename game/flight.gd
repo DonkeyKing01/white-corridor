@@ -1,6 +1,6 @@
 extends Node3D
 ## Short-lived presentation in game space. All emissions use the simulation clock.
-const LABELS={"sand":"沙地","grass":"草地","earth":"红土","beach":"沙滩","snow":"雪地","dirt":"路面","ice":"冰面","wall":"障碍物","wreck":"残骸","air":"落点未确认"}
+const LABELS={"sand":"沙地","grass":"草地","earth":"红土","beach":"沙滩","snow":"雪地","dirt":"路面","ice":"冰面","wall":"障碍物","wreck":"残骸","air":"落点未确认","water":"水面"}
 var marks
 var mesh=QuadMesh.new()
 var tracer_mode=0
@@ -116,6 +116,12 @@ func scenery(g,b,pair):
 	elif pair[3]!=null:
 		kind="wall"
 		normal=obstacle_normal(pair[3],p)
+	elif g.field.has_method("wet") and g.field.wet(p.x,p.z):
+		g.fx.splash(Vector3(p.x,.05,p.z),1.25 if g.FleetData.HIT[b.get("profile",b.owner.profile)]>.8 else .8)
+		g.sound.scenery("snow",dist,g.pan(p))
+		if dist<14.:g.shake=maxf(g.shake,.3*(1.-dist/14.))
+		if b.credited:note("water",p.distance_to(b.origin))
+		return
 	else:
 		kind=ground_kind(g,p)
 		normal=terrain_normal(g.field,p)

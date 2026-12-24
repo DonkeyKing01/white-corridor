@@ -3,8 +3,10 @@ extends RefCounted
 ## All coordinates are on the actual navigation grid. Picking a location never
 ## advances the match RNG or changes a relay's ownership.
 const FRONT=65.
-const REAR=570.
-const SIDE=450.
+const REAR_MARGIN=50.
+const SIDE_MARGIN=30.
+var REAR:=570.
+var SIDE:=450.
 const WATER_MARGIN=10.
 const CUSTOM=4
 const CONFIRM=5
@@ -23,13 +25,30 @@ var back:=Rect2()
 var hot:=-1
 var north:=false
 
-func _inside(game,q:Vector2,from_north:bool)->bool:
+func _measure(game):
+	REAR=game.limits.y-REAR_MARGIN
+	SIDE=game.limits.x-SIDE_MARGIN
+
+# The host also validates its guests, so test the vehicle that will deploy.
+func _inside(game,q:Vector2,from_north:bool,tank=null)->bool:
+	_measure(game)
 	var depth:float=-q.y if from_north else q.y
 	if not q.is_finite() or absf(q.x)>SIDE or depth<FRONT or depth>REAR:return false
+	if tank==null:tank=game.hero
+	if tank.naval and game.sea:return not game.sea.solid(q)
+	if game.arena==9 and game.field.wet(q.x,q.y):return false
+	if game.arena==8:return not game.field.city.protected(q)
+	if game.arena==7:return game.field.sand(q.x,q.y)>=WATER_MARGIN
 	return game.arena!=5 or q.x>=game.field.shore(q.y)+WATER_MARGIN
 
 func _clear(game,tank,q:Vector2,from_north:bool)->bool:
-	if not _inside(game,q,from_north):return false
+	if not _inside(game,q,from_north,tank):return false
+	if tank.naval and game.sea:
+		for u in game.units:
+			if u==tank or not u.naval:continue
+			var room:float=220. if u.enemy!=tank.enemy else 30.
+			if q.distance_squared_to(Vector2(u.position.x,u.position.z))<room*room:return false
+		return true
 	var cell:=Vector2i((q/3.).round())
 	# Reserve room for the hull, including the Maus, at every heading.
 	for x in range(cell.x-1,cell.x+2):
@@ -87,6 +106,13 @@ func _approach(game,tank,index:int,from_north:bool)->Vector3:
 	return first
 
 func _preset(game,tank,index:int,from_north:bool)->Vector3:
+	if tank.naval and game.sea:
+		var s:=-1. if from_north else 1.
+		var wanted:Vector2=Vector2([-300.,300.,0.,0.][index],[430.,430.,215.,game.sea.ANCHOR][index]*s)
+		wanted=game.sea.near_water(wanted)
+		return _find(game,tank,wanted,96,from_north)
+	if index==2 and game.arena==7:return _find(game,tank,Vector2(-300. if from_north else 300.,-372. if from_north else 372.),60,from_north)
+	if index==2 and game.arena==9:return _find(game,tank,game.ops._north.lerp(Vector2.ZERO,.42) if from_north else game.ops.BASE.lerp(Vector2.ZERO,.42),60,from_north)
 	if index<2:return _approach(game,tank,index+(2 if from_north else 0),from_north)
 	if index==2:return _find(game,tank,Vector2(0,-105 if from_north else 105),48,from_north)
 	return _find(game,tank,game.ops._north if from_north else game.ops.BASE,36,from_north)
@@ -127,6 +153,7 @@ func default_start(game,tank,from_north:bool,wanted:=Vector2.INF)->Dictionary:
 	return {}
 
 func open(game):
+	_measure(game)
 	north=game.net.state=="deploying" and game.net.match_room.red
 	choice=-1
 	position=Vector3.INF
@@ -174,8 +201,12 @@ func pick(game,index:int)->bool:
 
 func custom(game,q:Vector2)->bool:
 	if locked(game):return false
+	if game.arena==8 and game.field.city.protected(q):
+		note="非交战区不可部署"
+		return false
 	if not _inside(game,q,north):
 		note="请选择红色部署区内的陆地" if north else "请选择蓝色部署区内的陆地"
+		if game.hero.naval:note="请选择有色海域，避开岛屿与浅滩"
 		return false
 	var p:=_find(game,game.hero,q,15,north)
 	if not p.is_finite():

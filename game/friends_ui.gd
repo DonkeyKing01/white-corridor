@@ -31,10 +31,10 @@ func choices(g):
 			var items=["阵营" if me.get("captain",false) else "换队","我的座车","前往部署" if g.net.hosting else "准备","复制地址"]
 			if me.get("captain",false):
 				items.append_array(["自动编队","仅留玩家"])
-				for id in Fleet.pool(me.nation):
+				for id in Fleet.pool(me.nation,g.net.arena):
 					items.append_array(["驾驶"+Fleet.CODE[id],"减少","增加"])
 			elif not me.is_empty():
-				for id in Fleet.pool(me.nation):items.append("驾驶"+Fleet.CODE[id])
+				for id in Fleet.pool(me.nation,g.net.arena):items.append("驾驶"+Fleet.CODE[id])
 			items.append("离开房间")
 			return items
 		_:return ["返回编队"]
@@ -44,7 +44,7 @@ func _make_input(g,label:String,limit:int,index:int)->LineEdit:
 	edit.placeholder_text=label
 	edit.max_length=limit
 	edit.caret_blink=true
-	edit.add_theme_font_override("font",names_font if index==0 else g.ui.mono)
+	edit.add_theme_font_override("font",names_font if index==0 or OS.get_name()=="macOS" else g.ui.mono)
 	edit.add_theme_font_size_override("font_size",22)
 	edit.add_theme_color_override("font_color",g.ui.PAPER)
 	edit.add_theme_color_override("font_placeholder_color",Color(g.ui.DULL,.81))
@@ -75,9 +75,12 @@ func _submitted(_text:String,g,index:int):
 
 func _ensure_inputs(g):
 	if is_instance_valid(nick_edit) and nick_edit.get_parent()==g.ui:return
-	var font=SystemFont.new()
-	font.font_names=PackedStringArray(["Microsoft YaHei UI","Microsoft YaHei","PingFang SC","Noto Sans CJK SC","Arial"])
-	names_font=font
+	if OS.get_name()=="macOS":
+		names_font=g.ui.REG
+	else:
+		var font=SystemFont.new()
+		font.font_names=PackedStringArray(["Microsoft YaHei UI","Microsoft YaHei","PingFang SC","Noto Sans CJK SC","Arial"])
+		names_font=font
 	nick_edit=_make_input(g,"输入昵称",12,0)
 	address_edit=_make_input(g,"输入房主的 IPv4 地址",15,3)
 
@@ -164,7 +167,7 @@ func _free(net,p,slot:int)->bool:
 
 func _cycle_seat(net,p,step:int,profile:int=-1):
 	if p.captain:
-		var options=Fleet.pool(p.nation)
+		var options=Fleet.pool(p.nation,net.arena)
 		if profile<0:profile=options[posmod(options.find(p.profile)+step,options.size())]
 		if profile==p.profile:return
 		var team=p.roster.duplicate()
@@ -222,7 +225,7 @@ func _edit(g,index:int,step:int):
 	if _locked(net,me):
 		_notice("已锁定，请先取消准备")
 		return
-	var options=Fleet.pool(me.nation)
+	var options=Fleet.pool(me.nation,net.arena)
 	if index==COMPOSE:
 		if me.captain:
 			var nation=posmod(me.nation+step,Fleet.SIDES.size())
@@ -460,7 +463,7 @@ func _panel(ui,g,x,y,me,team:int):
 	else:
 		ui.text_at(Fleet.SIDES[nation],x+28,y+101,23,ui.PAPER,ui.BOLD)
 		ui.text_at("队长座车    /    "+Fleet.CODE[chief.profile],x+HALF-28,y+101,19,col,ui.BOLD,2)
-	var pool=Fleet.pool(nation)
+	var pool=Fleet.pool(nation,net.arena)
 	for i in pool.size():
 		var profile=pool[i]
 		var count=members.count(profile)

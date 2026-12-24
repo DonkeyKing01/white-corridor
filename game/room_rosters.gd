@@ -11,10 +11,15 @@ static func captain(n,team:int):
 static func members(n,team:int)->Array:
 	return n.players.filter(func(p):return p.team==team)
 
+# A room carries its map. Without one, only the land roster applies.
+static func _arena(n)->int:
+	var id=n.get("arena")
+	return -1 if id==null else int(id)
+
 static func valid(n,nation:int,roster:Array)->bool:
 	if nation<0 or nation>=F.GROUPS.size() or n.budget<0 or n.budget>=F.FUNDS.size() or roster.is_empty() or roster.size()>F.MAX_TEAM:return false
 	for id in roster:
-		if typeof(id) not in [TYPE_INT,TYPE_FLOAT] or id!=int(id) or int(id) not in F.pool(nation):return false
+		if typeof(id) not in [TYPE_INT,TYPE_FLOAT] or id!=int(id) or int(id) not in F.pool(nation,_arena(n)):return false
 	return F.spent(roster)<=F.FUNDS[n.budget]
 
 static func recruit(n,p,team:int,nation:int,lead:int,initial:Array=[])->bool:
@@ -23,8 +28,8 @@ static func recruit(n,p,team:int,nation:int,lead:int,initial:Array=[])->bool:
 	var team_roster:Array
 	var seat:=0
 	if not c:
-		if lead not in F.pool(nation):lead=F.pool(nation)[0]
-		team_roster=initial.duplicate() if valid(n,nation,initial) else F.roster(nation,n.budget,randi(),lead)
+		if lead not in F.pool(nation,_arena(n)):lead=F.pool(nation)[0]
+		team_roster=initial.duplicate() if valid(n,nation,initial) else F.roster(nation,n.budget,randi(),lead,_arena(n))
 	else:
 		nation=c.nation
 		team_roster=c.roster

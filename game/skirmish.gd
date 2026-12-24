@@ -1,6 +1,7 @@
 extends "res://operation.gd"
 ## The initial roster doubles as the respawn pool for the entire match.
 const REFILL := 4.
+# Tank stowage. Warships carry more, see FleetData.rounds and magazine.
 const LOAD := 12
 const PLAYER_LOAD := 30
 const RETURN_DELAY := 8.
@@ -42,7 +43,7 @@ var deaths := 0
 var draw := false
 var assisted := false
 var _random := RandomNumberGenerator.new()
-var home_marker:=BASE
+var home_marker:=Vector2(0.,510.)
 var _north := Vector2(0.,-510.)
 var _crews := {}
 var _marker := Vector3.ZERO
@@ -71,8 +72,11 @@ func setup(game):
 	ai=preload("res://platoon_ai.gd").new()
 	remaining=float(g.time_limit)
 	order="patrol"
+	BASE=g.field.home
+	_north=g.field.rival
+	home_marker=BASE
 	if g.arena>=4:
-		NAMES=g.field.PLACES[g.arena-4].duplicate()
+		NAMES=g.field.site_names.duplicate() if g.arena>=7 else g.field.PLACES[g.arena-4].duplicate()
 		SITES=g.field.hubs.slice(0,4)
 	elif g.arena==2:
 		NAMES=["西林场","南哨站","北货场","东村口"]
@@ -115,21 +119,30 @@ func setup(game):
 			else:
 				staging=SITES[home].lerp(SITES[away],_random.randf_range(.04,.20))
 			var target:=home if slot<2 else away
-			var p:=_space(staging,null)
+			var ship:bool=g.sea!=null and g.FleetData.naval(roster[j])
+			var p:Vector3=g.sea.berth(null,enemy) if ship else _space(staging,null)
 			if not p.is_finite():p=_space(_north if enemy else BASE,null)
 			var code:=61+j if enemy else 32+j
 			var u=g.spawn(p,PI if enemy else 0.,enemy,code,target,roster[j])
 			u.ally=not enemy
 			_crews[u]=Crew.new()
 			_dispatch(u,target,false)
-	if points_mode:
+	fires=preload("res://fires.gd").new(g)
+	if g.sea!=null and not g.campaign:
+		g.message("坦克渡海夺岛，舰艇护航并提供炮火。准星指向目标，按 G 呼叫舰炮支援。",7.)
+	elif g.arena==9:
+		g.message("准星指向目标，按 G 呼叫无人机。两国战车相距 70 米以内，装填加快。",7.)
+	elif points_mode:
 		g.message("击毁按车价计分。每处首占 +25，控制每 10 秒 +5，争夺暂停。",6.)
 	else:
 		g.message("限时对战，击毁数决定胜负。四处据点均可补给。按 7 让友军自主行动。",6.)
 
 
+# Off-map support on key G: naval gunfire or attack drones.
+var fires
+
 func _provision():
-	g.ammo=PLAYER_LOAD
+	g.ammo=g.FleetData.rounds(g.hero.profile)
 	g.supply=2
 	g.smoke_charges=3
 	g.smoke_cd=0.
@@ -147,7 +160,7 @@ func cycle():
 
 func command_side(p,key:int,site:int,at:Vector2):
 	if not p or not p.captain or key not in [1,2,3,7] or site<0 or site>=4:return
-	if not at.is_finite() or absf(at.x)>480. or absf(at.y)>612.:return
+	if not at.is_finite() or absf(at.x)>g.limits.x or absf(at.y)>g.limits.y-8.:return
 	var lead=g.net.match_room.units.get(p.code)
 	if not lead or not lead.alive:return
 	team_orders[p.team]={} if key==7 else {"key":key,"leader":lead,"at":SITES[site] if key==3 else at}
@@ -217,7 +230,7 @@ func support():
 		g.event("补给途中    %d s"%ceili(support_eta))
 	elif reinforcements<=0:
 		g.event("机动补给已用尽，前往己方据点")
-	elif g.supply>=2 and g.ammo>=PLAYER_LOAD and g.smoke_charges>=3:
+	elif g.supply>=2 and g.ammo>=g.FleetData.rounds(g.hero.profile) and g.smoke_charges>=3:
 		g.event("车内补给充足")
 	else:
 		reinforcements-=1
@@ -231,7 +244,8 @@ func supply_drop():
 
 
 func _refill():
-	g.ammo=mini(PLAYER_LOAD,g.ammo+10)
+	var full:int=g.FleetData.rounds(g.hero.profile)
+	g.ammo=mini(full,g.ammo+ceili(full/3.))
 	g.supply=mini(2,g.supply+1)
 	g.smoke_charges=mini(3,g.smoke_charges+1)
 
@@ -275,9 +289,10 @@ func _space(center:Vector2,returning) -> Vector3:
 	var phase:=_random.randf()*TAU
 	for i in 80:
 		var offset:=Vector2.from_angle(phase+2.4*i)*sqrt(float(i))*7.
-		var p:Vector3=free_pos((center+offset).clamp(Vector2(-470,-610),Vector2(470,610)))
+		var p:Vector3=free_pos((center+offset).clamp(Vector2(10,10)-g.limits,g.limits-Vector2(10,10)))
 		var cell:=Vector2i(roundi(p.x/3.),roundi(p.z/3.))
 		if g.grid.is_point_solid(cell):continue
+		if g.arena==7 and g.field.sand(p.x,p.z)<5.:continue
 		var valid:=true
 		for other in g.units:
 			if other!=returning and p.distance_squared_to(other.position)<64.:
@@ -351,8 +366,10 @@ func _staging(u)->Vector2:
 
 
 func _return(u):
-	var p:=_space(_staging(u),u)
-	if not p.is_finite():p=_space(_north if u.enemy else BASE,u)
+	var next:int=g.switcher.pending(g,u) if "switcher" in g else -1
+	var ship:bool=g.sea!=null and g.FleetData.naval(next if next>=0 else u.profile)
+	var p:Vector3=g.sea.berth(u,u.enemy) if ship else _space(_staging(u),u)
+	if not p.is_finite() and not ship:p=_space(_north if u.enemy else BASE,u)
 	if not p.is_finite():
 		respawns[u]=.5
 		return
@@ -385,6 +402,14 @@ func _dispatch(u,i:int,restock:bool):
 	u.waypoint=0
 	u.next_move=0.
 	u.think_timer=_random.randf_range(.02,.18)
+	if u.naval and g.sea:
+		var spot:Vector3=g.sea.post(u,i,90.) if i>=0 else g.sea.berth(u,u.enemy)
+		if not spot.is_finite():spot=Vector3(0.,0.,-g.sea.ANCHOR if u.enemy else g.sea.ANCHOR)
+		u.destination=spot
+		u.patrol=spot
+		state.check_pos=u.position
+		state.check_at=g.time+15.
+		return
 	var q:Vector2=SITES[i] if i>=0 else (_north if u.enemy else BASE)
 	var offset:=Vector2.from_angle(_random.randf()*TAU)*_random.randf_range(4.,18.)
 	u.destination=free_pos(q+offset)
@@ -402,7 +427,7 @@ func _choose(u,restock:bool) -> int:
 	var assigned:=Vector4i.ZERO
 	if not restock:
 		for v in _crews:
-			if v==u or v.remote_control or not v.alive or v.enemy!=u.enemy:continue
+			if v==u or v.remote_control or not v.alive or v.enemy!=u.enemy or v.naval!=u.naval:continue
 			var crew:Crew=_crews[v]
 			if crew.job>=0 and crew.job<4:assigned[crew.job]+=1
 	for i in 4:
@@ -420,10 +445,64 @@ func _choose(u,restock:bool) -> int:
 
 
 func has_ammo(u) -> bool:
-	return u.attack_count-_crews[u].first_shot<LOAD
+	return u.attack_count-_crews[u].first_shot<g.FleetData.magazine(u.profile)
+
+# Warships cannot take a relay. They screen crossings, cover contested
+# beaches and hold a firing position until the shore is secure.
+func _station(u)->int:
+	var side:=-1 if u.enemy else 1
+	var best:=INF
+	var picked:=0
+	for i in 4:
+		var cost:float=u.position.distance_to(locations[i])*.6+_random.randf_range(0.,120.)
+		if contested[i]:cost-=260.
+		elif owner[i]==side:cost+=240.
+		for v in g.units:
+			if v.naval and v!=u and v.alive and v.enemy==u.enemy and _crews.has(v) and _crews[v].job==i:cost+=190.
+			if not v.naval and v.alive and v.enemy==u.enemy and v.position.distance_squared_to(locations[i])<240.*240.:cost-=55. if v.afloat else 25.
+		if cost<best:
+			best=cost
+			picked=i
+	return picked
+
+func _captain(u,state:Crew):
+	var side:=-1 if u.enemy else 1
+	var spent:int=u.attack_count-state.first_shot
+	if state.returning:
+		if state.job>=0 and (owner[state.job]!=side or contested[state.job]):_dispatch(u,-1,true)
+		return
+	if spent>=g.FleetData.magazine(u.profile)-1 or u.hp<u.max_hp*.38:
+		_dispatch(u,-1 if u.hp<u.max_hp*.38 else _choose(u,true),true)
+		return
+	var cmd:Dictionary=team_orders[int(u.enemy)] if g.net.state=="battle" else {}
+	var goal:=Vector2.INF
+	if not cmd.is_empty() and cmd.leader!=u:
+		goal=cmd.at
+		if cmd.key==1 and cmd.leader.alive:goal=Vector2(cmd.leader.position.x,cmd.leader.position.z)
+	elif u==posted:goal=Vector2(assignment.x,assignment.z)
+	elif u.ally and assisted:
+		goal=Vector2(_marker.x,_marker.z)
+		if order=="follow" and g.hero.alive:goal=Vector2(g.hero.position.x,g.hero.position.z)
+	if goal.is_finite():
+		var slot:=Vector2.from_angle(u.code*2.4)*34.
+		var spot:Vector2=g.sea.near_water(goal+slot)
+		if state.job>=0 or u.destination.distance_squared_to(Vector3(spot.x,0.,spot.y))>45.*45.:
+			state.job=-1
+			u.destination=Vector3(spot.x,0.,spot.y)
+			u.next_move=0.
+		return
+	if state.job<0:
+		_dispatch(u,_station(u),false)
+		return
+	if state.hold_until==0.:
+		if u.position.distance_squared_to(u.destination)<40.*40.:state.hold_until=g.time+_random.randf_range(16.,30.)
+	elif g.time>=state.hold_until and not u.engaged:_dispatch(u,_station(u),false)
 
 
 func _decide(u,state:Crew):
+	if u.naval and g.sea:
+		_captain(u,state)
+		return
 	var side:=-1 if u.enemy else 1
 	var i:=state.job
 	if g.time>=state.check_at:
@@ -441,7 +520,7 @@ func _decide(u,state:Crew):
 			var next:=_choose(u,true)
 			if i!=next:_dispatch(u,next,true)
 		return
-	if u.attack_count-state.first_shot>=LOAD-1 or u.hp<u.max_hp*.40 and not u.engaged:
+	if u.attack_count-state.first_shot>=g.FleetData.magazine(u.profile)-1 or u.hp<u.max_hp*.40 and not u.engaged:
 		_dispatch(u,_choose(u,true),true)
 		return
 	if g.net.state=="battle" and not team_orders[int(u.enemy)].is_empty() and team_orders[int(u.enemy)].leader!=u:
@@ -554,6 +633,7 @@ func _score_site(i:int,acquired:bool,seconds:float)->bool:
 
 
 func _dock(u,circles:int) -> int:
+	if u.naval and g.sea:return g.sea.dock(u)
 	if not circles or u.stagger>0. or u.danger_left>0.:return -1
 	var side:=-1 if u.enemy else 1
 	for i in 4:
@@ -562,21 +642,25 @@ func _dock(u,circles:int) -> int:
 	return -1
 
 
+# A beach party can only patch a hull. The anchorage has a workshop.
+func _mend(u,spot:int)->float:
+	return .11 if u.naval and spot<4 else .22
+
 func _service(dt:float):
 	var h=g.hero
 	if h.alive:
 		var spot:=_dock(h,_hero_circles)
 		if spot!=supply_site:supply_time=0.
 		supply_site=spot
-		if spot>=0 and g.service<=0. and (h.hp<h.max_hp or h.damage!="" or g.ammo<PLAYER_LOAD or g.supply<2 or g.smoke_charges<3):
+		if spot>=0 and g.service<=0. and (h.hp<h.max_hp or h.damage!="" or g.ammo<g.FleetData.rounds(h.profile) or g.supply<2 or g.smoke_charges<3):
 			supply_time+=dt
 			if supply_time>=REFILL:
-				h.heal(.22)
+				h.heal(_mend(h,spot))
 				g.max_reload/=h.cycle_scale()
 				h.ready_gear()
 				_refill()
 				supply_time=0.
-				g.event("据点补给完成",1)
+				g.event("锚地补给完成" if spot==4 else "据点补给完成",1)
 		else:supply_time=0.
 	g.hostile_count=0
 	for u in _crews:
@@ -587,14 +671,14 @@ func _service(dt:float):
 		if u.remote_control:
 			g.net.match_room.service(g.net.match_room.remotes[u],spot,dt)
 			continue
-		if state.returning and state.job<0 and u.position.distance_squared_to(u.destination)<900. and u.stagger<=0. and u.danger_left<=0.:
+		if not u.naval and state.returning and state.job<0 and u.position.distance_squared_to(u.destination)<900. and u.stagger<=0. and u.danger_left<=0.:
 			spot=4
 		if spot!=state.dock:state.wait=0.
 		state.dock=spot
 		if spot>=0 and (state.returning or u.hp<u.max_hp or u.damage!="" or u.attack_count>state.first_shot):
 			state.wait+=dt
 			if state.wait>=REFILL:
-				u.heal(.22)
+				u.heal(_mend(u,spot))
 				u.ready_gear()
 				state.first_shot=u.attack_count
 				state.wait=0.
@@ -624,6 +708,7 @@ func update(dt):
 	if support_eta>0.:
 		support_eta=maxf(0.,support_eta-dt)
 		if support_eta<=0.:supply_drop()
+	fires.advance(dt)
 	_control(dt)
 	if spawn_choice>=2:_check_spawn()
 	_service(dt)

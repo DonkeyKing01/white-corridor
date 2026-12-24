@@ -3,7 +3,7 @@ extends RefCounted
 var NAMES=["西坡锯木场","东部补给站","教堂村","北山关口"]
 var SITES=[Vector2(-250,210),Vector2(245,135),Vector2(0,-100),Vector2(0,-465)]
 const LETTERS=["A","B","C","D"]
-const BASE=Vector2(0,510)
+var BASE:=Vector2(0,510)
 const ORDERS={"follow":"跟随","guard":"驻守","push":"推进","focus":"集火","patrol":"巡逻","hunter":"搜索"}
 const RADIUS=40.
 var g
@@ -239,7 +239,7 @@ func supply_drop():
 	var count=0
 	for i in mini(2,3-list.size()):
 		var off=Vector2(-14 if i==0 else 14,49).rotated(-h.yaw)
-		var unit=friend_at((q+off).clamp(Vector2(-466,-610),Vector2(466,610)),next_ally)
+		var unit=friend_at((q+off).clamp(Vector2(14,10)-g.limits,g.limits-Vector2(14,10)),next_ally)
 		next_ally+=1
 		unit.destination=locations[selected]
 		count+=1

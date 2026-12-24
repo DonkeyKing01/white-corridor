@@ -56,11 +56,15 @@ void vertex() {
         VERTEX.y += .136 * bend * sin(6.887*p.z+p.x);
         VERTEX.x += .069 * bend * sin(3.287*p.z+1.33);
         VERTEX.y -= .063 * smoothstep(1.85,2.28,p.y);
-        float tip_height = style == 19 || style == 21 ? 3.44 : 2.64;
+        float tip_height = style == 19 || style == 21 ? 3.44 : (style >= 28 ? (style < 32 ? 99. : 2.94) : 2.64);
         if (p.y > tip_height) {
             VERTEX.x += .79 * (p.y-tip_height);
             VERTEX.y -= .93 * (p.y-tip_height);
         }
+    }
+    // Remove the donor unit's fixed national marks, retaining its numbered stencils.
+    if (style >= 22 && UV2.x >= -.5 && COLOR.a > .625 && COLOR.a < .79) {
+        VERTEX = vec3(0.);
     }
     metal_normal = NORMAL;
 }
@@ -91,7 +95,8 @@ void fragment() {
     float noise = dot(fine.rgb, vec3(.27,.49,.24));
     float wipe = broad.r*.59 + fine.g*.26 + fine.b*.15;
     float dust = dot(micro.rgb,vec3(.39,.33,.28));
-    float mud = 1.0-smoothstep(.43,1.69,p.y+(.55-wipe)*1.68);
+    bool ship = style >= 28 && style < 32;
+    float mud = ship ? 0. : 1.0-smoothstep(.43,1.69,p.y+(.55-wipe)*1.68);
     float chips = smoothstep(.66,.77,.6*fine.g+.4*micro.a);
     float corrosion = smoothstep(.59,.78,broad.g*.33+fine.b*.46+micro.g*.21);
     float spill = smoothstep(.59,.68, .74*broad.b+.26*fine.b);
@@ -105,7 +110,45 @@ void fragment() {
         float fleck = smoothstep(.518, .562, .75*broad.b + .25*broad.r);
         float edge = 1.0 - smoothstep(.005,.016,abs(islands-.451));
         vec3 pigment = vec3(.32,.37,.235);
-        if (paint_id == 1) {
+        if (paint_id == 0 && style >= 28) {
+            if (style == 28 || style == 29) {
+                pigment = mix(vec3(.522,.573,.576),vec3(.590,.634,.630),field);
+            } else if (style == 30 || style == 31) {
+                pigment = mix(vec3(.418,.470,.503),vec3(.486,.534,.560),field);
+            } else if (style == 32) {
+                // Ukrainian digital pattern, squares in three greens and sand.
+                vec3 cell = floor(p * vec3(5.2, 6.6, 5.2));
+                float grain2 = fract(sin(dot(cell, vec3(17.13, 39.27, 61.91))) * 3911.7);
+                float mask = islands + .17 * (grain2 - .50);
+                pigment = mix(vec3(.236,.285,.196),vec3(.404,.438,.302),step(.450,mask));
+                pigment = mix(pigment,vec3(.585,.560,.420),step(.555,mask));
+            } else if (style == 33) {
+                // Three-tone NATO pattern.
+                pigment = mix(vec3(.262,.330,.214),vec3(.292,.238,.186),smoothstep(.478,.496,broad.r*.72+broad.g*.28));
+                pigment = mix(pigment,vec3(.128,.134,.126),smoothstep(.545,.560,broad.b*.80+broad.r*.20));
+            } else if (style == 34) {
+                pigment = mix(vec3(.330,.366,.248),vec3(.482,.452,.318),smoothstep(.470,.482,islands));
+                pigment = mix(pigment,vec3(.196,.215,.158),smoothstep(.560,.572,.7*broad.b+.3*broad.g));
+            } else {
+                pigment = mix(vec3(.520,.470,.318),vec3(.312,.352,.216),smoothstep(.455,.468,islands));
+                pigment = mix(pigment,vec3(.300,.206,.142),smoothstep(.548,.560,.66*broad.b+.34*broad.r));
+            }
+        } else if (paint_id == 5 || (paint_id == 0 && style >= 22 && style <= 24)) {
+            // Salt-faded blue-grey, ochre and reed green in hard edged patches.
+            vec3 cell = floor(p * vec3(3.4, 4.7, 3.4));
+            float salt = fract(sin(dot(cell, vec3(12.93, 44.51, 78.23))) * 4178.21);
+            float mask = islands + .14 * (salt - .50);
+            pigment = mix(vec3(.166,.255,.226), vec3(.398,.474,.304), step(.46,mask));
+            pigment = mix(pigment,vec3(.355,.483,.516), step(.545,mask));
+            pigment = mix(pigment,vec3(.731,.677,.441), step(.615,mask));
+        } else if (paint_id == 6 || (paint_id == 0 && style >= 25 && style < 28)) {
+            // Broad curved leaf bands stay in model coordinates as the turret slews.
+            float bands = .54*islands + .28*broad.b + .18*fine.b
+                + .076*sin(3.8*p.z + 2.4*p.x - 4.9*p.y + broad.r*5.);
+            pigment = mix(vec3(.175,.195,.149),vec3(.283,.348,.188),smoothstep(.394,.416,bands));
+            pigment = mix(pigment,vec3(.484,.346,.210),smoothstep(.516,.54,bands));
+            pigment = mix(pigment,vec3(.667,.594,.388),smoothstep(.596,.615,bands));
+        } else if (paint_id == 1) {
             pigment = mix(vec3(.179,.232,.178), vec3(.35,.411,.214),field);
             pigment = mix(pigment,vec3(.255,.302,.214),fleck);
         } else if (paint_id == 2) {
@@ -151,6 +194,7 @@ void fragment() {
             pigment = mix(vec3(.248,.298,.201),vec3(.344,.393,.267),field);
             pigment = mix(pigment,vec3(.214,.259,.169),fleck*.43);
         }
+        if (ship && paint_id > 0) { pigment = mix(vec3(.500,.545,.550), pigment, .62); }
         paint = mix(paint, pigment*value, enamel);
     } else if (field_wash && region<4) {
         float patch = smoothstep(.43,.59,broad.r*.54+fine.g*.18+wipe*.28);
@@ -176,20 +220,30 @@ void fragment() {
         vec3 wash = style == 2 ? vec3(1.43,1.72,2.41) : vec3(1.18,1.25,1.36);
         paint *= mix(vec3(1.0),wash,whitewash*enamel*(1.0-.68*distant));
     }
-    paint *= .595 + .43*broad.g + .19*fine.g + .25*micro.g;
+    // Navy grey is brushed on evenly; keep only a trace of the enamel mottling.
+    paint *= ship ? .93 + .10*broad.g + .05*fine.g + .06*micro.g : .595 + .43*broad.g + .19*fine.g + .25*micro.g;
     paint = mix(paint, vec3(.446,.396,.324), chips * (.9*enamel+lettering));
     paint = mix(paint, vec3(.32,.214,.147), corrosion * (enamel+.6*bare));
     paint *= 1.0-.22*spill;
-    float dirt = smoothstep(.21,.71,mud*.44+noise*.59+.18*broad.r);
+    if (ship) {
+        // Salt and rust run down the plating instead of road dirt.
+        vec2 run = vec2(p.z*.92+p.x*.31, p.y*.085);
+        float streak = smoothstep(.56,.77,texture(patina,run).g*.62+texture(patina,run*2.7).b*.38);
+        paint = mix(paint, vec3(.345,.190,.112), streak*(1.-upward)*enamel*.52);
+        paint = mix(paint, vec3(.70,.72,.70), smoothstep(.9,.05,p.y)*(1.-upward)*enamel*.24*wipe);
+    }
+    float dirt = ship ? 0. : smoothstep(.21,.71,mud*.44+noise*.59+.18*broad.r);
     paint = mix(paint, vec3(.298,.246,.21)*(.66+.65*dust), dirt*.53);
     float frost = smoothstep(.465,.562,upward*.46+wipe*.79+dust*.26-.47);
     frost *= smoothstep(.18,.91,p.y) * (.98-.75*lettering) * (1.-.40*distant);
     if(region>=4){
         vec3 soil = region==4 ? vec3(.674,.538,.379) : (region==5 ? vec3(.386,.236,.148) : vec3(.36,.29,.205));
         float grime=clamp((1.-smoothstep(.35,1.64,p.y))*(.05+.59*dust)+.21*frost,0.,.62);
+        if (ship) { grime = 0.; }
         paint=mix(paint,soil*(.58+.69*fine.g),grime);
         frost=0.;
     }
+    if (ship) { frost = 0.; }
     paint = mix(paint, vec3(.836,.87,.885)*(.74+micro.g*.41),frost*.87);
     float ash = smoothstep(.05,.75,broad.r*.51+fine.r*.27+dust*.22);
     if (charred) {

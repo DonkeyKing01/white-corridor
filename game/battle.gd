@@ -24,15 +24,19 @@ var arena=0
 var arena_loaded=0
 var roster_own:Array[int]=[]
 var roster_enemy:Array[int]=[]
-const MAPS=["山谷会战","维斯瓦河畔","暮色林场","双岭隘口","北非 · 沙海驿站","太平洋 · 椰林湾","诺曼底 · 树篱乡"]
-const LANDSCAPE=["雪谷与锯木场","冰河与铁路","林场与山路","山脊与隘口","沙石坡与铁路驿站","珊瑚海滩与热带密林","苹果园与树篱小径"]
-const THEATERS=["阿登山地","维斯瓦河","暮色林场","双岭隘口","埃及西部沙漠","关岛西海岸","法国西北部"]
+const MAPS=["山谷会战","维斯瓦河畔","暮色林场","双岭隘口","北非 · 沙海驿站","太平洋 · 椰林湾","诺曼底 · 树篱乡","金门 · 舰坦联合","台北巷战","库尔斯克 · 苏贾"]
+const LANDSCAPE=["雪谷与锯木场","冰河与铁路","林场与山路","山脊与隘口","沙石坡与铁路驿站","珊瑚海滩与热带密林","苹果园与树篱小径","离岛、航道与锚地","骑楼、街市与横巷","河谷城镇与边境公路"]
+const THEATERS=["阿登山地","维斯瓦河","暮色林场","双岭隘口","埃及西部沙漠","关岛西海岸","法国西北部","金门群岛海域","台北街区","俄乌边境"]
 func legal_team(team:Array,nation:int)->bool:
 	if team.is_empty() or team.size()>FleetData.MAX_TEAM:return false
-	var pool=FleetData.pool(nation)
+	var pool=FleetData.pool(nation,theater())
 	for id in team:
 		if id not in pool:return false
 	return manual_unlimited or FleetData.spent(team)<=FleetData.FUNDS[budget]
+
+# Warships join free battles on the straits. Campaign crews stay ashore.
+func theater()->int:
+	return -1 if campaign or mode=="chapter" else arena
 
 func draft():
 	if net.state=="loading":
@@ -43,13 +47,15 @@ func draft():
 		roster_own.assign(manual_own)
 		roster_enemy.assign(manual_enemy)
 		return
-	roster_own=FleetData.roster(own_side,budget,roster_seed,free_profile)
-	roster_enemy=FleetData.roster(enemy_side,budget,roster_seed^0x6dbcd72a)
+	roster_own=FleetData.roster(own_side,budget,roster_seed,free_profile,theater())
+	roster_enemy=FleetData.roster(enemy_side,budget,roster_seed^0x6dbcd72a,-1,theater())
 	if custom:return
 	var op=Chapters.get_mission(own_side,chapter)
-	if free_profile<0 and Chapters.STARTERS.has(op.kind):
+	# The authored columns name one army's vehicles. Skip them for other nations.
+	var native:=func(ids:Array,nation:int)->bool:return ids.all(func(id):return id in FleetData.pool(nation))
+	if free_profile<0 and Chapters.STARTERS.has(op.kind) and native.call(Chapters.STARTERS[op.kind],own_side):
 		roster_own.assign(Chapters.STARTERS[op.kind])
-	if enemy_side==op.enemy and Chapters.OPPOSITION.has(op.kind):
+	if enemy_side==op.enemy and Chapters.OPPOSITION.has(op.kind) and native.call(Chapters.OPPOSITION[op.kind],enemy_side):
 		roster_enemy.assign(Chapters.OPPOSITION[op.kind])
 
 var chosen=0
@@ -74,18 +80,21 @@ var kick_side=0.
 var hit_sway=0.
 var hit_timer=2.
 const ZONE_NAMES=["车体","炮塔","左履带","右履带"]
+const SHIP_ZONES=["舰体","主炮","左轮机","右轮机"]
 func zone_label(zone:int,facing:int,profile:int=-1)->String:
 	var side=Contact.FACE_LABEL[facing]
 	if zone>=2 and facing in [Contact.Face.LEFT,Contact.Face.RIGHT]:side="外侧"
+	if FleetData.naval(profile):return SHIP_ZONES[zone]+(side if zone==0 else "")
 	return ("战斗室" if zone==1 and profile in FleetData.FIXED else ZONE_NAMES[zone])+side
 
 func impairment(u,zone):
 	if u.wear[zone]==3:
+		if u.naval:return ["供弹中断","主炮失效","左轮机停机","右轮机停机"][zone]+"  %.1f s"%u.recover_left[zone]
 		return ["装填失效","瞄准失效","左履带失效","右履带失效"][zone]+"  %.1f s"%u.recover_left[zone]
 	if zone==0:return "装填时间 +%d%%"%roundi((u.cycle_scale()-1.)*100.)
 	if zone==1:return ("摆动速度 −%d%%" if u.fixed else "炮塔转速 −%d%%")%roundi((1.-u.slew_scale())*100.)
 	var pull="左偏" if u.wear[2]>u.wear[3] else ("右偏" if u.wear[3]>u.wear[2] else "双侧受损")
-	return pull+"   /   车速上限 −%d%%"%roundi((1.-u.grip_scale())*100.)
+	return pull+("   /   航速上限" if u.naval else "   /   车速上限")+" −%d%%"%roundi((1.-u.grip_scale())*100.)
 
 func reset_view_effects():
 	kick_timer=2.
@@ -169,6 +178,8 @@ var valley_loaded=false
 var ops
 var priority_target
 var limits=Field.EXTENT
+# Water navigation, present only on the straits.
+var sea=null
 var nearby={}
 # One float per cell (at most 518 KiB), invalidated only on terrain changes.
 var nav_heights:=PackedFloat32Array()
@@ -221,8 +232,12 @@ func build_world():
 
 func index_world():
 	grid=AStarGrid2D.new()
-	grid.region=Rect2i(-160,-206,321,413) if valley_loaded else Rect2i(-47,-63,95,127)
-	limits=Vector2(480,620) if valley_loaded else Field.EXTENT
+	limits=field.extent if valley_loaded else Field.EXTENT
+	sea=null
+	if valley_loaded and arena_loaded==7:sea=load("res://flotilla.gd").new(self)
+	camera.far=1500. if limits.x>500. else 900.
+	var span:=Vector2i(limits/3.)
+	grid.region=Rect2i(-span,span*2+Vector2i.ONE) if valley_loaded else Rect2i(-47,-63,95,127)
 	nearby.clear()
 	_nav_width=grid.region.size.x
 	_nav_origin=-grid.region.position.x-grid.region.position.y*_nav_width
@@ -237,6 +252,7 @@ func index_world():
 		for z in range(grid.region.position.y,grid.region.end.y):
 			var edge=ceili((field.shore(z*3.)+6.)/3.)
 			grid.fill_solid_region(Rect2i(grid.region.position.x,z,edge-grid.region.position.x,1),true)
+	if arena_loaded==9:field.route_cost(grid)
 	sector_bounds.clear()
 	sector_blocks.clear()
 	var groups={}
@@ -269,7 +285,9 @@ func select_field(big,preview=-1):
 	field.free()
 	valley_loaded=big
 	east_loaded=east
-	if which>=4:field=load("res://climate.gd").new(which)
+	if which==9:field=load("res://border.gd").new(which)
+	elif which>=7:field=load("res://straits.gd").new(which)
+	elif which>=4:field=load("res://climate.gd").new(which)
 	elif which>=2:field=load("res://frontier.gd").new(which)
 	else:field=load("res://eastern.gd" if east else "res://valley.gd").new() if big else Field.new()
 	add_child(field)
@@ -277,7 +295,24 @@ func select_field(big,preview=-1):
 	index_world()
 	field_changed()
 
+# Two allied nations fight side by side in the mixed columns.
+func partnered(u)->bool:
+	for v in units:
+		if v!=u and v.alive and v.enemy==u.enemy and v.profile!=u.profile and v.profile>=32 and v.position.distance_squared_to(u.position)<70.*70.:return true
+	return false
+
 func field_changed():pass
+
+func street_changed():
+	# City battles use respawns, so there are no permanent wreck cells.
+	index_world()
+	for u in units:
+		u.route.clear()
+		u.waypoint=0
+		u.next_move=0.
+	refresh_chart()
+
+func refresh_chart():pass
 
 func nearby_blocks(p):
 	return nearby.get(Vector2i(floori(p.x/18.),floori(p.z/18.)),[])
@@ -378,7 +413,7 @@ func redeploy(u,p:Vector3,heading:float):
 		aim_el=-.045
 		service=0.
 		under_fire=0.
-		ammo=30
+		ammo=FleetData.rounds(u.profile)
 		supply=2
 		smoke_cd=0.
 		smoke_charges=3
@@ -399,6 +434,9 @@ func prepare(title=false):
 	var preview=title and mode in ["chapter","deploy"]
 	if preview:east=arena==1
 	select_field(preview or east or (large and not title),arena if preview else -1)
+	if arena_loaded==8 and field.city.reset():
+		index_world()
+		refresh_chart()
 	seen_vehicle=null
 	report={}
 	report_timer=0.
@@ -427,11 +465,16 @@ func prepare(title=false):
 	field.dusk(defense and not title)
 	var start=field.pos(field.road(163.),163.)
 	if defense and not title:start=field.pos(1.,-45.)
-	if large and not title:start=field.pos(-78.,-524.) if german() else field.pos(0.,510.)
+	if large and not title:start=field.pos(-78.,-524.) if german() else field.pos(field.home.x,field.home.y)
 	if title and east:start=field.pos(38.,15.)
-	elif preview:start=field.pos(0.,510.)
+	elif preview:start=field.pos(field.home.x,field.home.y)
 	hero=spawn(start,2.41 if title else (PI if german() else .024),false,32,-1)
 	hero.model.turret.rotation.y=-.27 if title and not hero.fixed else 0.
+	if hero.naval and sea and (not title or preview):
+		var berth:Vector3=sea.berth(hero,false)
+		hero.position=berth
+		hero.origin=berth
+		hero.ground(field,.01,true)
 	if title:
 		if not east and not preview:fx.fire(field.pos(14.,97.),1.12)
 		return
@@ -536,7 +579,7 @@ func _line_clear(a:Vector3,b:Vector3,src,target)->bool:
 		if field.h(point.x,point.z)>point.y:return false
 	var bounds=AABB(a,Vector3.ZERO).expand(b).grow(6.4)
 	for u in units:
-		if u!=src and u!=target and bounds.has_point(u.position) and u.intersect(a,b)!=null:return false
+		if u!=src and u!=target and (bounds.grow(u.bulk-6.4) if u.naval else bounds).has_point(u.position) and u.intersect(a,b)!=null:return false
 	return true
 
 const BUMP_STATIONS=[1.,0.,-1.]
@@ -561,6 +604,9 @@ func try_move(u:Unit,p:Vector3)->Vector3:
 	var front:Vector3=dir*(1.26*u.hull_length)
 	for v:Unit in units:
 		if v==u:continue
+		if v.naval:
+			if sea and p.distance_squared_to(v.position)<v.reach2+90.:p=sea.fend(u,p,v,v.position)
+			continue
 		var center:=v.position
 		if p.distance_squared_to(center)>72.:continue
 		var back:Vector3=v.forward()*(1.26*v.hull_length)
@@ -573,6 +619,7 @@ func try_move(u:Unit,p:Vector3)->Vector3:
 				var distance:=d.length()
 				if distance<gap:p+=d.normalized()*(gap-distance)
 	if arena_loaded==5:p.x=maxf(p.x,field.shore(p.z)+5.2)
+	if arena_loaded==9:p=field.hold(p,2.3)
 	return p
 
 # Segment sweep against the terrain and animated vehicles, independent of frame rate.
@@ -588,7 +635,7 @@ func trace(a:Vector3,b:Vector3,source,check_ground=true):
 		wall=contact[1]
 	var bounds=AABB(a,Vector3.ZERO).expand(end).grow(6.4)
 	for u in units:
-		if u==source or not bounds.has_point(u.position):continue
+		if u==source or not (bounds.grow(u.bulk-6.4) if u.naval else bounds).has_point(u.position):continue
 		var q=u.surface(a,end)
 		if q!=null:
 			surface_hit=q
@@ -629,6 +676,7 @@ func change_zoom(level):
 
 func camera_origin():
 	var p=hero.position
+	if zoom>0 and hero.naval:return p+Vector3.UP*(hero.eye.y+.7)+Vector3.FORWARD.rotated(Vector3.UP,aim_yaw)*2.
 	if zoom>0:return p+Vector3.UP*(2.02 if hero.fixed else 2.46*hero.framing)+Vector3.FORWARD.rotated(Vector3.UP,aim_yaw)*.56
 	var pivot=p+Vector3.UP*2.6*hero.framing
 	var height=2.09*hero.framing-clampf((aim_el+.04)*6.,-2.4,2.43)
@@ -646,10 +694,10 @@ func aim_camera(dt):
 	reticle=pair[0]
 	target_in_view=pair[1]!=null and pair[1].alive
 	seen_vehicle=pair[1] if target_in_view else null
-	aim_range=reticle.distance_to(hero.model.gun.global_position)
+	aim_range=reticle.distance_to(hero.model.lead.global_position)
 	hero.aim(held_aim if scanning else reticle,dt)
-	var shot_p=hero.model.gun.global_position
-	var shot_dir=-hero.model.gun.global_basis.z
+	var shot_p=hero.model.lead.global_position
+	var shot_dir=-hero.model.lead.global_basis.z
 	actual_hit=shot_p+shot_dir*maxf(3.,shot_p.distance_to(reticle))
 	# Camera impulses decay in time. Camera motion never changes the command vector.
 	var k=kick_timer/FleetData.SETTLE[hero.profile]
@@ -671,18 +719,16 @@ func pan(p):
 	return (p-camera.position).normalized().dot(camera.global_basis.x)
 
 func shoot(u,dir):
-	var p=u.model.muzzle.global_position
-	var start=u.model.gun.global_position
-	var node=flight.take()
-	var velocity=236. if u==hero or u.remote_control else 179.
-	if not skirmish and u.ally:velocity=236.
-	if net.hosting and net.state=="battle":
-		var room=net.match_room
-		room.emit(["fired",u.code,room._vec(p),room._vec(dir),velocity])
-	flight.pose_tracer(node,p,Vector3.ZERO)
-	# A crew may change tanks while this round is still in flight.
-	missiles.append({"node":node,"last":start,"origin":start,"vel":dir*velocity,"age":0.,"owner":u,"profile":u.profile,"credited":u==hero,"passed":false})
-	fx.cannon(p,dir,FleetData.IMPULSE[u.profile])
+	_discharge(u,dir,u.model.lead,u.model.lead_muzzle)
+	if u.broadside:
+		# The second mount fires with the same error as the directing mount,
+		# plus a little dispersion of its own.
+		var astern:bool=u.model.lead==u.model.gun
+		var mount=u.model.aft_gun if astern else u.model.gun
+		var error:Vector3=dir+u.model.lead.global_basis.z
+		var way:Vector3=-mount.global_basis.z+error+Vector3(randfn(0.,.0024),randfn(0.,.0016),randfn(0.,.0024))
+		_discharge(u,way.normalized(),mount,u.model.aft_muzzle if astern else u.model.muzzle)
+	var p=u.model.lead_muzzle.global_position
 	u.kick()
 	sound.cannon(u.profile,u.position.distance_to(hero.position),pan(p),u==hero)
 	if u!=hero:
@@ -702,13 +748,27 @@ func shoot(u,dir):
 		max_reload=FleetData.CYCLE[hero.profile]*(1.06 if hard else 1.)*hero.cycle_scale()
 		hero.cooldown=max_reload
 
+func _discharge(u,dir:Vector3,mount,tip):
+	var p=tip.global_position
+	var start=mount.global_position
+	var node=flight.take()
+	var velocity=236. if u==hero or u.remote_control else 179.
+	if not skirmish and u.ally:velocity=236.
+	if net.hosting and net.state=="battle":
+		var room=net.match_room
+		room.emit(["fired",u.code,room._vec(p),room._vec(dir),velocity])
+	flight.pose_tracer(node,p,Vector3.ZERO)
+	# A crew may change tanks while this round is still in flight.
+	missiles.append({"node":node,"last":start,"origin":start,"vel":dir*velocity,"age":0.,"owner":u,"profile":u.profile,"credited":u==hero,"passed":false})
+	fx.cannon(p,dir,FleetData.IMPULSE[u.profile])
+
 func fire_player():
 	if not hero.alive or hero.outside_arc:return
 	if hero.wear[0]==3 or hero.cooldown>0. or service>0. or hero.suppress>0.:return
 	if ammo<=0:
 		event("弹药耗尽",2)
 		return
-	var dir=-hero.model.gun.global_basis.z
+	var dir=-hero.model.lead.global_basis.z
 	var dispersion=hero.aim_spread()
 	dir=(dir+Vector3(randfn(0,dispersion),randfn(0,dispersion),randfn(0,dispersion))).normalized()
 	shoot(hero,dir)
@@ -728,7 +788,12 @@ func process_shells(dt):
 			if pair[1]!=null and pair[1].alive:
 				if net.state!="battle" or net.hosting:impact(pair[1],b.owner,at,pair[2],b.vel,b.origin.distance_to(at),b.credited,b.get("profile",-1))
 			else:
-				flight.scenery(self,b,pair)
+				if arena_loaded==8 and pair[3]!=null and pair[3] in field.city.zones:
+					if b.credited:event("非交战区，炮弹已拦截",2)
+				else:
+					flight.scenery(self,b,pair)
+					if arena_loaded==8 and pair[3]!=null and (net.state!="battle" or net.hosting):
+						field.city.hit(self,pair[3],b)
 			flight.store_tracer(b.node)
 		elif b.age>2.32:
 			if b.credited:flight.note("air",-1.)
@@ -893,7 +958,8 @@ func eliminate(victim,source,credited,special):
 	else:
 		fx.blast(p,"kill")
 		sound.spatial("boom",p.distance_to(hero.position),pan(p))
-	fx.fire(p,1.15 if special else .86,true)
+	fx.fire(p,1.15 if special else .86,true,8.5 if victim.naval and sea else 0.)
+	if victim.naval and sea and not special:secondaries.append({"at":victim.to_global(Vector3(0.,2.4,victim.span*.4)),"left":1.1})
 	if skirmish:
 		if victim==hero:
 			hero.model.visible=true
@@ -935,15 +1001,22 @@ func smoke():
 	if smoke_charges<=0 or smoke_cd>0:
 		event("烟幕已用尽" if smoke_charges<=0 else "烟幕准备中")
 		return
-	var p=hero.position+Vector3.FORWARD.rotated(Vector3.UP,aim_yaw)*6.5
-	p.y=field.h(p.x,p.z)
-	fx.smoke(p)
-	if net.hosting and net.state=="battle":net.match_room.emit(["smoke",hero.code,net.match_room._vec(p)])
-	clouds.append({"pos":p+Vector3.UP*2.,"t":12.})
+	screen(hero,aim_yaw)
 	smoke_charges-=1
 	smoke_cd=16.
 	sound.play("far",-5.,.73)
 	event("烟幕展开   /   12 s")
+
+# A tank drops one cloud ahead of the gun. A warship lays a wide curtain.
+func screen(u,heading:float):
+	var ahead:=Vector3.FORWARD.rotated(Vector3.UP,heading)
+	for i in (3 if u.naval else 1):
+		var p:Vector3=u.position+ahead*(u.span+9. if u.naval else 6.5)
+		if u.naval:p+=ahead.cross(Vector3.UP)*(i-1)*11.5
+		p.y=maxf(field.h(p.x,p.z),0. if u.naval else -9.)
+		fx.smoke(p)
+		if net.hosting and net.state=="battle":net.match_room.emit(["smoke",u.code,net.match_room._vec(p)])
+		clouds.append({"pos":p+Vector3.UP*(3.4 if u.naval else 2.),"t":12.})
 
 func maintain(dt,held):
 	if held and supply>0 and (hero.hp<hero.max_hp or hero.damage!="") and absf(hero.speed)<.36 and under_fire<=0. and hero.danger_left<=0.:
@@ -1074,7 +1147,7 @@ func finish_battle(win,reason):
 	zoom=0
 	hero.model.visible=true
 	show_map=false
-	sound.play("radio" if mode=="draw" else mode)
+	sound.result(mode,(own_side if win else enemy_side) if skirmish else -1)
 	Input.mouse_mode=Input.MOUSE_MODE_VISIBLE
 
 func simulation(dt,gas,steer,brake,trigger,repair,emergency=false):
@@ -1083,6 +1156,7 @@ func simulation(dt,gas,steer,brake,trigger,repair,emergency=false):
 		var left:float=float(time_limit)-time
 		if dt+ops.TIME_EPSILON>=left:dt=maxf(0.,left)
 	time+=dt
+	if arena_loaded==8 and not field.city.pending.is_empty():field.city.settle(self)
 	kick_timer+=dt
 	hit_timer+=dt
 	advance_feedback(dt)
@@ -1103,7 +1177,7 @@ func simulation(dt,gas,steer,brake,trigger,repair,emergency=false):
 		maintain(dt,repair)
 		aim_camera(dt)
 	else:
-		camera.position=hero.position+Vector3.UP*7.+Vector3.BACK.rotated(Vector3.UP,aim_yaw)*12.
+		camera.position=hero.position+(Vector3.UP*7.+Vector3.BACK.rotated(Vector3.UP,aim_yaw)*12.)*(2.6 if hero.naval else 1.)
 		camera.look_at(hero.position+Vector3.UP*1.2)
 		camera.fov=51.
 	if hero.alive and trigger and not scanning:
@@ -1113,6 +1187,7 @@ func simulation(dt,gas,steer,brake,trigger,repair,emergency=false):
 		fire_player()
 	trigger_held=trigger
 	for u in units:
+		if not u.alive and u.naval:u.founder(dt)
 		if not u.alive or u==hero:continue
 		u.recover_parts(dt)
 		if u.remote_control:net.match_room.drive(u,dt)

@@ -191,8 +191,8 @@ func shutdown():
 	preload("res://ground_marks.gd")._art.clear()
 	preload("res://village.gd").masonry=null
 	preload("res://climate.gd").art.clear()
-	preload("res://straits.gd").terrain_cache.clear()
-	preload("res://border.gd").terrain_cache.clear()
+	preload("res://kinmen.gd").ground.clear()
+	preload("res://kinmen.gd").zones.clear()
 	preload("res://border.gd").ground.clear()
 	preload("res://flotilla.gd").shoals=PackedByteArray()
 	preload("res://armory.gd").cache.clear()
@@ -236,6 +236,7 @@ func load_settings():
 		tour_side=clampi(config.get_value("play","tour_side",7),0,FleetData.SIDES.size()-1)
 		var plan=config.get_value("play","free_setup",free_setup)
 		if plan is Dictionary:free_setup=plan
+		insertion.plan.decode(free_setup.get("plan"))
 		records=config.get_value("play","records",{})
 		if config.get_value(video_section,"fullscreen",false):DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN)
 	apply_settings()
@@ -383,7 +384,11 @@ func remember_team():
 	free_setup={"own":own_side,"enemy":enemy_side,"profile":free_profile,"map":arena,
 		"paint":paint,"rival_paint":rival_paint,"budget":budget,"seconds":time_limit,
 		"friendly":friendly_fire,"points":points_mode,"manual":manual_enabled,"unlimited":manual_unlimited,
-		"home":manual_own.duplicate(),"away":manual_enemy.duplicate()}
+		"home":manual_own.duplicate(),"away":manual_enemy.duplicate(),"plan":insertion.plan.encode(false)}
+
+func remember_plan():
+	free_setup["plan"]=insertion.plan.encode(false)
+	save_settings()
 
 # 2.0 allowed Maus and Type 94 in every army. Keep the valid seats in order.
 func migrate_team(team:Array[int],side:int):
@@ -449,7 +454,7 @@ func refresh_team():
 	if mode=="chapter":tour_pick=free_profile
 	else:remember_team()
 	draft()
-	if not valley_loaded or arena_loaded!=arena or east_loaded!=(arena==1):
+	if not valley_loaded or arena_loaded!=arena or east_loaded!=(arena==1) or arena==7 and field.inverted!=_mainland():
 		prepare(true)
 	var opposing=mode=="deploy" and cursor in [3,6]
 	hero.configure(roster_enemy[0] if opposing else roster_own[0])
@@ -463,7 +468,7 @@ func refresh_team():
 func _moor(u):
 	if not sea:return
 	u.position=sea.berth(u,false) if u.naval else field.pos(field.home.x,field.home.y)
-	u.yaw=.024
+	u.yaw=field.facing(false)+.024
 	u.rotation=Vector3(0.,u.yaw,0.)
 	u.ground(field,.01,true)
 	if u.wake:u.wake.visible=false
@@ -897,6 +902,8 @@ func _input(e):
 				KEY_ESCAPE:pause_game()
 				KEY_1,KEY_2,KEY_3,KEY_4,KEY_5,KEY_6,KEY_7,KEY_8:
 					if large and ops:ops.issue(e.keycode-KEY_0)
+				KEY_X,KEY_T,KEY_Z:
+					if skirmish and ops.staff:ops.staff.key(e.keycode)
 				KEY_Q:
 					if not show_map:smoke()
 				KEY_G:
@@ -959,8 +966,9 @@ func _input(e):
 				if skirmish and e.pressed and e.button_index==MOUSE_BUTTON_LEFT:
 					ops.choose_spawn(ops.spawn_at(e.position))
 				return
-			if show_map and large and e.pressed and e.button_index in [MOUSE_BUTTON_LEFT,MOUSE_BUTTON_RIGHT]:
-				ui.map_click(e.position,e.button_index==MOUSE_BUTTON_RIGHT)
+			if show_map and large and e.button_index in [MOUSE_BUTTON_LEFT,MOUSE_BUTTON_RIGHT]:
+				if skirmish:ui.map_pointer(e)
+				elif e.pressed:ui.map_click(e.position,e.button_index==MOUSE_BUTTON_RIGHT)
 				return
 			if e.button_index==MOUSE_BUTTON_MIDDLE:
 				free_look(e.pressed and not show_map)
@@ -1022,6 +1030,7 @@ func _process(dt):
 			firing=false
 			pressed_for=0.
 			free_look(false)
+		if skirmish and ops and ops.staff:ops.staff.tick(dt)
 		fx.set_process(not show_map or hard or not hero.alive or net.state=="battle")
 		var gas=float(Input.is_key_pressed(KEY_W))-float(Input.is_key_pressed(KEY_S))
 		var steer=float(Input.is_key_pressed(KEY_A))-float(Input.is_key_pressed(KEY_D))

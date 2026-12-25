@@ -47,6 +47,7 @@ func setup(game):
 			if u.ally:
 				marked_unit=u
 				_field_order(u,0,remaining,-1,true)
+				staff.dismiss(u)
 				break
 	elif kind=="station":_wingman(1,70.)
 	elif kind=="rally":_wingman(_recommended(SOUTH),70.)

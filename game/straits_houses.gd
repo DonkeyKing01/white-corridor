@@ -8,7 +8,7 @@ var variant:int
 func install(models:Dictionary):
 	if models.has("quay"):return
 	var mat=models.farm.surface_get_material(0)
-	for key in ["quay","beacon","shrine","spire","stalls","pier","float","buoy"]:
+	for key in ["quay","beacon","shrine","spire","stalls","pier","float","spikes","buoy"]:
 		if key=="buoy":
 			for tone in ["red","green"]:
 				variant=0 if tone=="red" else 1
@@ -50,6 +50,12 @@ func _pier():
 	_box(2.,3.6,0,.3,4.8,.3,0x8f7a35,METAL)
 	_box(4.1,5.9,0,4.6,.22,.22,0x8f7a35,METAL)
 	_box(6.2,4.9,0,.07,2.,.07,DARK,METAL)
+
+# Steel rails set in concrete, slanted at the sea.
+func _spikes():
+	_box(0,.1,0,9.4,.5,1.5,0x8f8b7d,STONE)
+	for i in 6:
+		_box(-4.+i*1.6,.95,.55,.17,2.1,.2,0x6f4630,METAL,Basis(RIGHT,.72))
 
 func _float():
 	_frustum(0,0,-.2,.42,.55,.4,0xc55a26,METAL,8)

@@ -1,4 +1,5 @@
 extends "res://front.gd"
+const Command=preload("res://staff_ui.gd")
 
 const FOG=Color("#e0e2d7")
 const MAP_BG=Color("#d6d1b9")
@@ -424,8 +425,11 @@ func vehicle_status(u):
 	if compact:text_at("%d km/h"%roundi(u.speed*3.6),right,H-42,16,DULL,mono,2)
 	elif u.naval:
 		if u.broadside:text_at("侧舷齐射",right,H-42,16,GOLD,BOLD,2)
+		elif game.skirmish and game.ops.convoy:text_at("补给物资  %d"%game.ops.convoy.load_of(u),right,H-42,16,CYAN if game.ops.convoy.load_of(u)>0 else DULL,REG,2)
 	elif u.afloat:text_at("护航渡海" if u.escorted else "渡海中",right,H-42,16,CYAN if u.escorted else GOLD,BOLD,2)
 	elif u.linked:text_at("同盟协同",right,H-42,16,CYAN,BOLD,2)
+	elif u==game.hero and game.skirmish and game.ops.convoy and absf(u.speed)>=1.5 and game.ops.convoy.patch(u)>.005 and game.ops.convoy.tender(u):
+		text_at("停车可由舰艇抢修",right,H-42,16,GOLD,BOLD,2)
 	if u.damage!="":
 		var tint=PART_TINT[u.wear.max()]
 		panel(36,H-258,w,34,Color(DEEP,.87))
@@ -489,7 +493,7 @@ func marker_visible(v):
 	if game.zoom>0:return v.distance_to(C)<optic_radius()-36.
 	if game.campaign and v.x<505. and v.y<(235. if game.ops.defending else 205.):return false
 	if v.x<224. and v.y<213. and friendly_fire_on():return false
-	if game.skirmish and v.x>W-390. and v.y<210.:return false
+	if game.skirmish and v.x>W-390. and v.y<strip_bottom+22.:return false
 	return v.x>492. or v.y<H-270.
 
 func _mission_snapshot():
@@ -548,7 +552,8 @@ func _order_pointer():
 	var edge=game.camera.is_position_behind(p) or q.x<75. or q.x>W-75.
 	if edge:q=Vector2(77 if a>0. else W-77,C.y)
 	q.y=clampf(q.y-52.,196. if q.x<411. else 139.,C.y-87.)
-	if (q.x<224. and friendly_fire_on()) or (game.skirmish and q.x>W-410.):q.y=maxf(232.,q.y)
+	if q.x<224. and friendly_fire_on():q.y=maxf(232.,q.y)
+	if game.skirmish and q.x>W-410.:q.y=maxf(strip_bottom+44.,q.y)
 	if game.zoom==0 and (not game.defense or game.zone_range>26.):
 		var col=GOLD
 		draw_circle(q,21.,Color(DEEP,.68))
@@ -862,12 +867,18 @@ func arena_order():
 	var supply="机动补给  %d"%op.reinforcements
 	if op.support_eta>0:supply="补给  %d s"%ceili(op.support_eta)
 	panel(x-326,142,326,37,Color(DEEP,.57))
-	text_at("自主行动" if not op.assisted else op.ORDERS.get(op.order,"行动中"),x-307,167,17,DULL)
+	var staff=op.staff
+	if staff.scope!=staff.ALL:text_at("指挥  "+staff.title(),x-307,167,17,GOLD,BOLD)
+	else:text_at("全排  "+staff.platoon(),x-307,167,17,DULL)
 	text_at(supply,x-17,167,17,DULL,REG,2)
 	if op.supply_site>=0 and game.hero.alive and op.supply_time>0. and game.service<=0.:
-		text_at(("锚地" if op.supply_site>=4 else op.LETTERS[op.supply_site])+"    "+("舰艇补给" if game.hero.naval else "据点补给")+"    %.1f s"%maxf(0.,4.-op.supply_time),C.x,H-192,17,CYAN,BOLD,1,4)
+		var whole:float=op.refill_time(op.supply_site)
+		var where:String="锚地" if op.supply_site==4 else "己舰" if op.supply_site==5 else op.LETTERS[op.supply_site]
+		var what:="舰艇抢修" if op.supply_site==5 else "舰艇补给" if game.hero.naval else "据点补给"
+		text_at(where+"    "+what+"    %.1f s"%maxf(0.,whole-op.supply_time),C.x,H-192,17,CYAN,BOLD,1,4)
 		panel(C.x-95,H-178,190,4,Color(DEEP,.79))
-		panel(C.x-95,H-178,190.*op.supply_time/4.,4,CYAN)
+		panel(C.x-95,H-178,190.*op.supply_time/whole,4,CYAN)
+	if not game.show_map:Command.strip(self,game)
 
 func large_order():
 	if game.skirmish:
@@ -936,15 +947,33 @@ func platoon_symbols():
 		if v.y!=anchor.y:line(v.x,v.y+2,v.x,anchor.y,Color(CYAN,.42))
 		shown.append(v)
 		var tint:=GOLD if game.campaign and op.marked_unit==u else CYAN
-		text_at("+"+str(u.code),v.x,v.y-7,16,tint,BOLD,1,4)
+		var label:="+"+str(u.code)
+		if game.skirmish and op.staff.squads.has(u):
+			var staff=op.staff
+			tint=Command.TINT[staff.squads[u]]
+			label=staff.TAGS[staff.squads[u]]+str(u.code)
+			if staff.scope!=staff.ALL and u in staff.crew():
+				tint=GOLD
+				var bar:=Rect2(v.x-24,v.y-24,48,28)
+				draw_rect(bar,Color(GOLD,.9),false,1.6)
+		text_at(label,v.x,v.y-7,16,tint,BOLD,1,4)
 		panel(v.x-15,v.y-3,30*hull_fraction(u),3,tint)
 
-func map_click(p,right_click):
+var strip_bottom:=186.
+
+func map_pointer(e):
+	Command.pointer(self,game,e)
+
+func map_click(p,right_click,append:=false):
 	var off=p-origin
 	var q=off/map_scale
 	if absf(q.x)>game.limits.x or absf(q.y)>game.limits.y:return
 	var op=game.ops
+	var staff=op.staff if game.skirmish else null
 	if right_click:
+		if staff and staff.scope!=staff.ALL:
+			staff.issue(2,Vector3(q.x,0.,q.y),append)
+			return
 		if game.arena_loaded==5 and q.x<game.field.shore(q.y)+5.:return
 		op.issue(2,op.free_pos(q))
 	else:
@@ -957,7 +986,9 @@ func map_click(p,right_click):
 				best=d
 		if i>=0:
 			op.select_site(i)
+			if staff and staff.issue(3,null,append):return
 			if op.selected==i and (game.net.state!="battle" or game.net.player(game.net.my_id).captain):op.issue(3)
+		elif staff:staff.select([])
 
 # World position under the pointer while the big map is open.
 func map_point():
@@ -1079,16 +1110,12 @@ func _mission_map_panel():
 		panel(x+238,py-10,133*absf(op.control[j])/8.,5,CYAN if op.control[j]>0 else RUST)
 		text_at("争夺中" if op.contested[j] else ["中立","我方补给","对方控制"][op.owner[j]],right,py,18,tone,REG,2)
 	line(x,y+541,right,y+541)
-	if op.defending:
-		text_at("橙红箭头指示来袭方向，金色虚线指向任务目标。",x,y+573,17,RUST,BOLD)
-	else:
-		text_at("金色虚线指向任务目标，白色标记为备选据点。",x,y+573,17,GOLD,BOLD)
-	text_at("左键点据点下令推进，右键派车驻守。",x,y+608,18,PAPER)
-	text_at("1 跟随    2 驻守    3 推进    4 集火",x,y+643,17,PAPER)
-	text_at("5 换指令点    6 补给    7 自主行动",x,y+674,17,PAPER)
+	Command.cards(self,game,x,y+552.,width,78.)
+	text_at("左键  点队卡、点车或框选，再点据点推进      Shift  追加",x,y+655,16,PAPER)
+	text_at("右键  前往驻守      1 跟随  2 驻守  3 推进  4 集火  7 自主",x,y+681,16,PAPER)
 	var terrain="方块为友车，红菱形为敌车最后目击位置。"
 	if game.arena_loaded>=4:
-		terrain=["棕色块是岩脊，北部铁路沿线可通行","蓝色海域为边界，西岸沙滩可通行","深绿线是树篱，留白处可通行","舰艇开路护航，坦克渡海夺岛","绿区禁入，黄菱易爆，橙菱倒塌，红叉封路","深色河道走桥梁，浅色溪流可涉水"][game.arena_loaded-4]
+		terrain=["棕色块是岩脊，北部铁路沿线可通行","蓝色海域为边界，西岸沙滩可通行","深绿线是树篱，留白处可通行","舰艇独占虚线圈内水道即取得制海权","绿区禁入，黄菱易爆，橙菱倒塌，红叉封路","深色河道走桥梁，浅色溪流可涉水"][game.arena_loaded-4]
 	text_at(terrain,x,y+707,17,DULL)
 	text_at("松开地图键返回   /   "+("战斗继续" if game.hard or game.net.state=="battle" else "战斗暂停"),x,y+744,18,GOLD,BOLD)
 
@@ -1117,16 +1144,19 @@ func big_map():
 		if u.naval:
 			draw_set_transform(q,-u.yaw)
 			draw_colored_polygon(_ship_plan(13.,5.),PAPER)
-			draw_colored_polygon(_ship_plan(11.,3.6),MAP_RED if u.enemy else MAP_BLUE)
+			draw_colored_polygon(_ship_plan(11.,3.6),MAP_RED if u.enemy else Command.tint(game,u,MAP_BLUE))
 		else:
 			draw_set_transform(q,PI*.25 if u.enemy else 0.)
-			draw_rect(Rect2(-5,-5,10,10),MAP_RED if u.enemy else MAP_BLUE)
+			draw_rect(Rect2(-5,-5,10,10),MAP_RED if u.enemy else Command.tint(game,u,MAP_BLUE))
 		draw_set_transform(Vector2.ZERO)
 		if not u.enemy:
 			var left_side=u.position.x<game.hero.position.x
 			var px=q.x+(-10 if left_side else 10)
 			var py=q.y+(-4 if u.position.z<game.hero.position.z else 15)
-			text_at(str(u.code),px,py,15,MAP_BLUE,mono,2 if left_side else 0)
+			text_at(Command.tag(game,u)+str(u.code),px,py,15,Command.tint(game,u,MAP_BLUE),BOLD,2 if left_side else 0)
+	if game.skirmish:
+		Command.waters(self,game)
+		Command.routes(self,game)
 	if game.skirmish and game.ops.fires:game.ops.fires.draw_map(self,origin,map_scale)
 	draw_set_transform(hero_pos,-game.hero.yaw)
 	draw_colored_polygon(PackedVector2Array([Vector2(0,-13),Vector2(-10,11),Vector2(0,6),Vector2(10,11)]),Color("#087fa3"))
@@ -1148,31 +1178,39 @@ func big_map():
 		text_at(Fleet.SIDES[game.enemy_side],x+350,183+dy,19,RUST,BOLD,2)
 		text_at(timer_label(ceili(op.remaining)),x+475,184+dy,24,GOLD,mono,2)
 		line(x,209+dy,x+475,209+dy)
+		var sea1:bool=op.convoy!=null and op.convoy.active
+		if sea1:Command.water_rows(self,game,x,407+dy)
 		for j in 4:
-			var py=254+j*47+dy
+			var py=(244+j*38 if sea1 else 254+j*47)+dy
 			var tone=CYAN if op.owner[j]>0 else (RUST if op.owner[j]<0 else DULL)
 			text_at(op.LETTERS[j]+"    "+op.NAMES[j],x,py,21,GOLD if j==op.selected else PAPER,BOLD)
 			panel(x+180,py-10,132,4,hair)
 			panel(x+180,py-10,132*absf(op.control[j])/8.,4,CYAN if op.control[j]>0 else RUST)
 			text_at("争夺中" if op.contested[j] else ["中立","我方补给","对方控制"][op.owner[j]],x+470,py,19,tone,REG,2)
 		line(x,432+dy,x+475,432+dy)
-		text_at(POINTS_RULE+"    /    击毁加车价" if op.points_mode else KILLS_RULE+"    /    击毁敌车多者胜",x,468+dy,20,GOLD,BOLD)
-		text_at(SITE_RULE if op.points_mode else "据点可补给和复活，占领不计分。",x,497+dy,17,PAPER)
-		if friendly_fire_on():text_at("友军伤害开启    /    "+fire_rule(op.points_mode),x,526+dy,17,RUST,BOLD)
-		if game.net.state=="battle":
-			text_at("阵亡按 0–5 选复活点。",x,558+dy,18,DULL)
-			text_at("队长左键点据点推进，右键标记驻守。",x,599+dy,18,PAPER)
-			text_at("1 跟随    2 驻守    3 推进    7 自主",x,645+dy,18,GOLD)
-			text_at("N 车组    B 换车    6 补给    Q 烟幕",x,683+dy,18,GOLD)
+		text_at(POINTS_RULE+"    /    击毁加车价" if op.points_mode else KILLS_RULE+"    /    击毁敌车多者胜",x,462+dy,19,GOLD,BOLD)
+		if friendly_fire_on():text_at("友军伤害开启    /    "+fire_rule(op.points_mode),x,488+dy,16,RUST,BOLD)
+		else:text_at(SITE_RULE if op.points_mode else "据点可补给和复活，占领不计分。",x,488+dy,16,PAPER)
+		var online:bool=game.net.state=="battle"
+		var alone:bool=op.staff.squads.is_empty()
+		var leads:bool=op.staff.leads()
+		Command.cards(self,game,x,506+dy,475.,84.)
+		if alone:
+			text_at("单车出战，没有可指挥的友车。",x,548+dy,18,DULL)
+			text_at("左键点据点设为目标。B 换车，阵亡按 0–5 选复活点。",x,618+dy,16,PAPER)
+		elif not leads:
+			text_at("友军由队长指挥。左键点据点设为自己的目标。",x,618+dy,16,PAPER)
+			text_at("B 换车，阵亡按 0–5 选复活点。",x,644+dy,16,DULL)
 		else:
-			text_at("B 换车，阵亡按 0–5 选复活点。",x,558+dy,18,DULL)
-			text_at("左键点据点下令推进，右键派车驻守。",x,599+dy,18,PAPER)
-			text_at("1 跟随    2 驻守    3 推进    4 集火",x,645+dy,18,GOLD)
-			text_at("5 换目标    6 补给    7 自主行动",x,683+dy,18,GOLD)
-		if game.ops.fires and game.ops.fires.kind()>=0:
-			text_at("G 舰炮支援" if game.ops.fires.kind()==0 else "G 无人机",x+330,683+dy,18,GOLD)
+			text_at("左键  点队卡、点车或框选来指定对象，再点据点推进",x,618+dy,16,PAPER)
+			text_at("右键  前往该处驻守，未指定时派最近一辆",x,644+dy,16,PAPER)
+			text_at("Shift  追加下一步      右键队卡  把所选车编入该队",x,670+dy,16,PAPER)
+		var line1:="1 跟随   2 驻守   3 推进   4 集火   5 选点   6 补给   7 自主"
+		if online:line1="1 跟随   2 驻守   3 推进   7 自主   6 补给   N 车组   B 换车" if leads else "5 选点   6 补给   N 车组   B 换车   Q 烟幕"
+		if game.ops.fires and game.ops.fires.kind()>=0:line1+="   G 舰炮" if game.ops.fires.kind()==0 else "   G 无人机"
+		text_at(line1,x,699+dy,16,GOLD)
 		if game.arena_loaded>=4:
-			text_at(["棕色块是岩脊，北部铁路沿线可通行","蓝色海域为边界，西岸沙滩可通行","深绿线是树篱，留白处可通行","舰艇开路护航，坦克渡海夺岛","绿区禁入，黄菱易爆，橙菱倒塌，红叉封路","深色河道走桥梁，浅色溪流可涉水"][game.arena_loaded-4],x,726+dy,18,DULL)
+			text_at(["棕色块是岩脊，北部铁路沿线可通行","蓝色海域为边界，西岸沙滩可通行","深绿线是树篱，留白处可通行","舰艇独占虚线圈内水道即取得制海权","绿区禁入，黄菱易爆，橙菱倒塌，红叉封路","深色河道走桥梁，浅色溪流可涉水"][game.arena_loaded-4],x,726+dy,18,DULL)
 		text_at("松开地图键返回   /   "+("战斗继续" if game.hard or game.net.state=="battle" else "战斗暂停"),x,768+dy,18,PAPER)
 		return
 	text_at("维斯瓦河畔" if game.east else "山谷会战",x,136,45,PAPER,BOLD)

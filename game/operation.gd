@@ -173,6 +173,18 @@ func post_guard(p,announce=true):
 	posted.waypoint=0
 	if announce:g.message("%d 号车单独驻守。按 1 召回全排。"%posted.code,3.)
 
+# The spotted enemy closest to the line of sight.
+func aimed_foe():
+	var target=null
+	var angle=.18
+	for foe in g.units:
+		if not foe.enemy or not foe.alive or foe.spotted<=0.:continue
+		var a=g.view_dir().angle_to(foe.position+Vector3.UP*1.4-g.camera.position)
+		if a<angle:
+			target=foe
+			angle=a
+	return target
+
 func issue(key,marker=null):
 	if key in [7,8]:
 		post_guard(locations[selected])
@@ -191,14 +203,7 @@ func issue(key,marker=null):
 	var destination=locations[selected] if key==3 else g.hero.position
 	if marker!=null:destination=marker
 	if key==4:
-		var target=null
-		var angle=.18
-		for foe in g.units:
-			if not foe.enemy or not foe.alive or foe.spotted<=0.:continue
-			var a=g.view_dir().angle_to(foe.position+Vector3.UP*1.4-g.camera.position)
-			if a<angle:
-				target=foe
-				angle=a
+		var target=aimed_foe()
 		if target==null:
 			g.event("将准星移向已发现的敌车")
 			return

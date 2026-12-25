@@ -20,6 +20,15 @@ const EXTENT=Vector2(142,191)
 var extent:=Vector2(480,620)
 var home:=Vector2(0,510)
 var rival:=Vector2(0,-510)
+# True when the first team starts in the north.
+var inverted:=false
+
+# An assembly point on dry land, moved towards the objective if need be.
+func ashore(q:Vector2,_site:Vector2)->Vector2:
+	return q
+
+func facing(foe:bool)->float:
+	return PI if foe!=inverted else 0.
 const DEST=[Vector3(-5,0,55), Vector3(0,0,-47), Vector3(3,0,-150)]
 
 func road(z):

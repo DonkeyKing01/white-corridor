@@ -25,8 +25,8 @@ var arena_loaded=0
 var roster_own:Array[int]=[]
 var roster_enemy:Array[int]=[]
 const MAPS=["山谷会战","维斯瓦河畔","暮色林场","双岭隘口","北非 · 沙海驿站","太平洋 · 椰林湾","诺曼底 · 树篱乡","金门 · 舰坦联合","台北巷战","库尔斯克 · 苏贾"]
-const LANDSCAPE=["雪谷与锯木场","冰河与铁路","林场与山路","山脊与隘口","沙石坡与铁路驿站","珊瑚海滩与热带密林","苹果园与树篱小径","离岛、航道与锚地","骑楼、街市与横巷","河谷城镇与边境公路"]
-const THEATERS=["阿登山地","维斯瓦河","暮色林场","双岭隘口","埃及西部沙漠","关岛西海岸","法国西北部","金门群岛海域","台北街区","俄乌边境"]
+const LANDSCAPE=["雪谷与锯木场","冰河与铁路","林场与山路","山脊与隘口","沙石坡与铁路驿站","珊瑚海滩与热带密林","苹果园与树篱小径","真实海岸线、岛屿与水道","骑楼、街市与横巷","河谷城镇与边境公路"]
+const THEATERS=["阿登山地","维斯瓦河","暮色林场","双岭隘口","埃及西部沙漠","关岛西海岸","法国西北部","金门与厦门之间海域","台北街区","俄乌边境"]
 func legal_team(team:Array,nation:int)->bool:
 	if team.is_empty() or team.size()>FleetData.MAX_TEAM:return false
 	var pool=FleetData.pool(nation,theater())
@@ -230,6 +230,11 @@ func build_world():
 	sound.setup()
 	index_world()
 
+# China fights the Kinmen battle from the mainland, so the map stays north-up
+# and either side starts from its own shore.
+func _mainland()->bool:
+	return own_side==7 or enemy_side==8
+
 func index_world():
 	grid=AStarGrid2D.new()
 	limits=field.extent if valley_loaded else Field.EXTENT
@@ -252,7 +257,7 @@ func index_world():
 		for z in range(grid.region.position.y,grid.region.end.y):
 			var edge=ceili((field.shore(z*3.)+6.)/3.)
 			grid.fill_solid_region(Rect2i(grid.region.position.x,z,edge-grid.region.position.x,1),true)
-	if arena_loaded==9:field.route_cost(grid)
+	if arena_loaded in [7,9]:field.route_cost(grid)
 	sector_bounds.clear()
 	sector_blocks.clear()
 	var groups={}
@@ -280,13 +285,15 @@ func index_world():
 func select_field(big,preview=-1):
 	var which=preview if preview>=0 else (arena if skirmish and big else 0)
 	sound.set_climate(which)
-	if big==valley_loaded and east_loaded==east and arena_loaded==which:return
+	var swap:=which==7 and _mainland()
+	if big==valley_loaded and east_loaded==east and arena_loaded==which and field.inverted==swap:return
 	arena_loaded=which
 	field.free()
 	valley_loaded=big
 	east_loaded=east
 	if which==9:field=load("res://border.gd").new(which)
-	elif which>=7:field=load("res://straits.gd").new(which)
+	elif which==7:field=load("res://kinmen.gd").new(which,swap)
+	elif which==8:field=load("res://straits.gd").new(which)
 	elif which>=4:field=load("res://climate.gd").new(which)
 	elif which>=2:field=load("res://frontier.gd").new(which)
 	else:field=load("res://eastern.gd" if east else "res://valley.gd").new() if big else Field.new()
@@ -468,7 +475,7 @@ func prepare(title=false):
 	if large and not title:start=field.pos(-78.,-524.) if german() else field.pos(field.home.x,field.home.y)
 	if title and east:start=field.pos(38.,15.)
 	elif preview:start=field.pos(field.home.x,field.home.y)
-	hero=spawn(start,2.41 if title else (PI if german() else .024),false,32,-1)
+	hero=spawn(start,2.41 if title else (PI if german() else field.facing(false)+.024),false,32,-1)
 	hero.model.turret.rotation.y=-.27 if title and not hero.fixed else 0.
 	if hero.naval and sea and (not title or preview):
 		var berth:Vector3=sea.berth(hero,false)
@@ -525,7 +532,7 @@ func apply_resets():
 	shake=0.
 	flash=0.
 	under_fire=0.
-	aim_yaw=PI if german() else 0.
+	aim_yaw=PI if german() else field.facing(false)
 	aim_el=-.043
 	zoom=0
 	feedback_time=0.

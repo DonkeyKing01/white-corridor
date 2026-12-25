@@ -1,11 +1,13 @@
 extends RefCounted
 ## Private games use their own ENet peer. No scene RPC or remote object decoding.
 const PORT=32445
-const VERSION="WC25.3-S3"
+const VERSION="WC25.3-S4"
 const Draft=preload("res://room_rosters.gd")
 var budget:=1
 var spawn_locked:=false
 var starts:={}
+# Opening plan of either captain, by team.
+var plans:={}
 var _stage_time:=0
 const MAX_PLAYERS=4
 const RECLAIM_SILENCE_MS=1800
@@ -195,6 +197,7 @@ func close():
 	hosting=false
 	players.clear()
 	starts.clear()
+	plans.clear()
 	spawn_locked=false
 	_links.clear()
 	_keys.clear()
@@ -394,11 +397,31 @@ func _open_spawns(locked:=false):
 	g.hide_ui=false
 	g.fx.process_mode=Node.PROCESS_MODE_DISABLED
 	g.insertion.open(g)
+	var me=player(my_id)
+	g.insertion.leads=me!=null and me.captain
+	if g.insertion.leads and not locked:share_plan()
 	Input.mouse_mode=Input.MOUSE_MODE_VISIBLE
 	status="等待其他车长部署" if locked else "选定出发位置，60 秒后自动部署"
 	if hosting:
 		for p in players:
 			if p.id!=1 and p.online:send(p.id,["deploy",false])
+
+# A plan reaches the host on every change, so the countdown never discards it.
+func share_plan():
+	var me=player(my_id)
+	if state!="deploying" or not me or not me.captain:return
+	var data=g.insertion.plan.encode()
+	if hosting:_take_plan(me,data)
+	else:send(1,["plan",data])
+
+func _take_plan(p,data):
+	var draft=g.insertion.Plan.new()
+	if not p.captain or starts.has(p.code) or not draft.decode(data):return
+	plans[p.team]=draft
+	for mate in players:
+		if mate.team!=p.team or mate.id==p.id or not mate.online:continue
+		if mate.id==1:g.insertion.adopt(g,data)
+		elif _loaded.has(mate.id):send(mate.id,["plan",data])
 
 func confirm_start():
 	if spawn_locked or state!="deploying":return
@@ -440,6 +463,8 @@ func _go():
 				send(p.id,["go"])
 			elif p.id!=1:
 				g.ops._dispatch(match_room.units[p.code],starts[p.code].target,false)
+		for p in players:
+			if p.captain and plans.has(p.team):g.ops.staff.launch(plans[p.team],p.team,match_room.units[p.code].position)
 		match_room.push(true)
 
 func _host_packet(id:int,d:Array):
@@ -476,11 +501,14 @@ func _host_packet(id:int,d:Array):
 		"deploy":
 			if state=="deploying" and _loaded.has(id) and d.size()==3 and d[1] is float and d[2] is float:
 				_place(p,Vector2(d[1],d[2]))
+		"plan":
+			if state=="deploying" and d.size()==2:_take_plan(p,d[1])
 		"loaded":
 			if state not in ["loading","deploying","battle"] or _loaded.has(id):return
 			_loaded[id]=true
 			if state=="deploying":
 				send(id,["deploy",starts.has(p.code)])
+				if plans.has(p.team):send(id,["plan",plans[p.team].encode()])
 				if starts.has(p.code):
 					var point=starts[p.code]
 					send(id,["lock",true,"等待其他车长部署",point.position.x,point.position.z,point.target])
@@ -514,6 +542,12 @@ func _guest_packet(d:Array):
 				spawn_locked=bool(d[1])
 				status=str(d[2])
 				if spawn_locked and d.size()==6:g.insertion.apply_start(g,g.field.pos(d[3],d[4]),int(d[5]))
+		"plan":
+			if state=="deploying" and d.size()==2:g.insertion.adopt(g,d[1])
+		"sea":
+			if state=="battle" and g.ops.convoy:g.ops.convoy.receive(d)
+		"staff":
+			if state=="battle":g.ops.staff.receive(d)
 		"room":
 			if d.size()!=6 or not d[3] is Array:return
 			_formation_id=int(d[5])

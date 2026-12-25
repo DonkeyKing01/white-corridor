@@ -8,6 +8,10 @@ const SIGHT := 180.
 const RELAY := 124.
 const SLOTS := [Vector2(-12., 10.), Vector2(12., 10.), Vector2(-12., -11.),Vector2(12.,-11.),Vector2(0.,-23.),Vector2(0.,22.),Vector2(24.,0.),Vector2(-24.,0.),Vector2(24.,-22.),Vector2(-24.,-22.),Vector2(24.,22.),Vector2(-24.,22.)]
 const POSTS := [Vector3(-11.,0.,-6.),Vector3(11.,0.,-6.),Vector3(0.,0.,10.),Vector3(12.,0.,12.),Vector3(-12.,0.,12.),Vector3(0.,0.,-17.),Vector3(23.,0.,0.),Vector3(-23.,0.,0.),Vector3(21.,0.,-16.),Vector3(-21.,0.,-16.),Vector3(22.,0.,19.),Vector3(-22.,0.,19.)]
+# Indexed by stance. The middle value is the standard behaviour.
+const REACH := [105., 61., 30.]
+const STANDOFF := [92., 56., 30.]
+const FRAGILE := [.50, .34, .18]
 var _path_frame := -1.0
 var _paths_left := 2
 
@@ -168,9 +172,9 @@ func _move_goal(game, u) -> Vector3:
 		return post
 	if u.order == "guard" and gap > maxf(10., u.leash*.65):
 		return post
-	if u.order == "push" and (not u.line or d > 61.) and gap > 15.:
+	if u.order == "push" and (not u.line or d > REACH[u.stance]) and gap > 15.:
 		return post
-	if u.hp < .34*u.max_hp and u.line and d < 42.:
+	if u.hp < FRAGILE[u.stance]*u.max_hp and u.line and d < 42.:
 		return u.position - dir*13. + side*6.
 	if not u.line:
 		if u.order == "hunter" or u.order == "focus":
@@ -185,7 +189,7 @@ func _move_goal(game, u) -> Vector3:
 		return post + side*shift if u.attack_count%2 == 1 else post
 	if d < 25.:
 		return u.position
-	var approach := clampf(d-56., 0., 49.)
+	var approach := clampf(d-STANDOFF[u.stance], 0., 49.)
 	var slide := 13. if u.attack_count%2 == 0 else -7.
 	return u.position + dir*approach + side*slide
 
@@ -240,15 +244,15 @@ func _drive(game, u, dt: float) -> void:
 	var halt := false
 	var gap: float = u.position.distance_to(u.goal)
 	var reform: bool = u.ally and u.order == "follow" and u.distance > 47.
-	var committing: bool = u.order == "push" and gap > 20.
+	var committing: bool = u.order == "push" and gap > 20. and u.stance > 0
 	if u.line and not reform and u.cooldown < 1.22 and u.ready_time > .75:
-		halt = not committing or u.deviation < .22
+		halt = not committing or u.deviation < .22 and u.stance < 2
 	if u.back_out > 0.:
 		u.back_out -= dt
 		turn = .82 * u.compass
 		gas = -.92
 		halt = false
-	elif u.line and u.hp < .34*u.max_hp and u.position.distance_to(u.last_known) < 32. and u.cooldown > 1.2:
+	elif u.line and u.hp < FRAGILE[u.stance]*u.max_hp and u.position.distance_to(u.last_known) < 32. and u.cooldown > 1.2:
 		gas = -.88
 		halt = false
 	else:

@@ -439,10 +439,11 @@ func book():
 	var dx=left+1072
 	text_at("装甲排命令",dx,216,24,GOLD,BOLD)
 	for j in 7:
-		text_at(str(j+1)+"   "+["全排跟随","就地驻守","推进至选定据点","集火选定敌车","切换目标据点","呼叫机动补给","恢复自主行动"][j],dx,261+j*37,20,PAPER)
-	text_at("地图左键选点，右键派驻",dx,531,19,GOLD)
-	text_at("标准难度打开地图暂停战斗",dx,570,18,DULL)
-	text_at("老兵难度打开地图战斗继续",dx,605,18,DULL)
+		text_at(str(j+1)+"   "+["跟随","就地驻守","推进至选定据点","集火选定敌车","切换目标据点","呼叫机动补给","恢复自主行动"][j],dx,250+j*29,18,PAPER)
+	text_at("默认指挥全排，也可先选对象",dx,464,18,GOLD,BOLD)
+	for j in 3:text_at(["X   依次选甲、乙、丙队","T   选准星所指友车，再按选全队","Z   切换稳健、均衡、强攻"][j],dx,492+j*26,17,PAPER)
+	text_at("地图上点选、框选车辆，Shift 追加步骤",dx,576,17,PAPER)
+	text_at("标准难度打开地图时战斗暂停",dx,605,17,DULL)
 	line(left,H-206,W-left,H-206)
 	for i in 2:
 		var x=left+305+i*551
@@ -489,7 +490,7 @@ func vehicle_archive():
 		text_at("苏贾地图数据 © OpenStreetMap contributors（ODbL），高程 NASA SRTM。",right,off+793,17,DULL,REG,2)
 	else:
 		text_at("海峡篇采用跨年代编队，车重、车组及性能均为游戏设定。",right,off+755,18,CYAN,REG,2)
-		text_at("历史资料与参考来源见随附《说明与史料》。",right,off+793,17,DULL,REG,2)
+		text_at("金门地图数据 © OpenStreetMap contributors（ODbL），高程 NASA SRTM。" if side>=7 else "历史资料与参考来源见随附《说明与史料》。",right,off+793,17,DULL,REG,2)
 	entry(Fleet.SIDES.size(),left,off+738,269,56,"返回","ESC",true)
 
 # The pause screen and debrief use the score snapshot from the same operation.

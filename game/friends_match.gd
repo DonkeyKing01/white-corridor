@@ -116,6 +116,7 @@ func setup(session):
 			g.enemy_side=g.own_side
 			g.own_side=nation
 			op.select_site(2)
+			op.staff.side=1
 			op.home_marker=op._north
 		g.priority_target=null
 		g.hostile_count=g.roster_own.size() if red else g.roster_enemy.size()
@@ -132,6 +133,7 @@ func clear():
 	op=null
 
 func attach(p):
+	op.staff.dirty=true
 	var pilot=seats[p.code]
 	var u=pilot.tank
 	u.remote_control=true
@@ -209,6 +211,9 @@ func action(p,d:Array):
 			if not d[i] is float or not is_finite(d[i]):return
 		op.command_side(p,int(d[2]),int(d[3]),Vector2(d[4],d[5]))
 		return
+	if d[1]=="part":
+		op.staff.request(p,d)
+		return
 	if d[1]=="strike":
 		if d.size()!=4 or not d[2] is float or not d[3] is float or not is_finite(d[2]) or not is_finite(d[3]):return
 		if absf(d[2])>g.limits.x or absf(d[3])>g.limits.y:return
@@ -240,13 +245,16 @@ func service(pilot,spot:int,dt:float):
 	var u=pilot.tank
 	if pilot.dock!=spot:pilot.refill=0.
 	pilot.dock=spot
-	if spot>=0 and pilot.fixing<=0. and (u.hp<u.max_hp or u.damage!="" or pilot.ammo<g.FleetData.rounds(u.profile) or pilot.supply<2 or pilot.smoke<3):
+	if spot>=0 and pilot.fixing<=0. and (u.damage!="" or pilot.ammo<g.FleetData.rounds(u.profile) or (op._mend(u,spot)>.005 if spot==5 else u.hp<u.max_hp or pilot.supply<2 or pilot.smoke<3)):
 		pilot.refill+=dt
-		if pilot.refill>=op.REFILL:
+		if pilot.refill>=op.refill_time(spot):
 			u.heal(op._mend(u,spot))
 			pilot.reload_time/=u.cycle_scale()
 			u.ready_gear()
+			var kits:int=pilot.supply
 			_fill(pilot)
+			if spot==5:pilot.supply=kits
+			op._served(u,spot)
 			pilot.refill=0.
 	else:pilot.refill=0.
 
@@ -351,6 +359,8 @@ func after_step(dt):
 	if interval>=1./HZ:
 		interval=fmod(interval,1./HZ)
 		push(false)
+		op.staff.brief()
+		if op.convoy:op.convoy.brief()
 
 func _world()->PackedFloat32Array:
 	sequence+=1

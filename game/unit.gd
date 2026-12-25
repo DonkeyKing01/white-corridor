@@ -57,6 +57,8 @@ var think_timer=0.
 var patrol=Vector3.ZERO
 var engaged=false
 var leash=75.
+# 0 careful, 1 balanced, 2 bold. Only the player's side changes it.
+var stance:=1
 var last_known=Vector3.ZERO
 var signal_time=0.
 var squad=0

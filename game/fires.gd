@@ -91,7 +91,7 @@ func call_in(caller,at:Vector3,credited:=false)->String:
 	m.credited=credited
 	if m.kind==NAVAL:
 		var ship=_battery(caller,at)
-		ready[ship]=COOLDOWN[NAVAL]
+		ready[ship]=COOLDOWN[NAVAL]*(g.ops.convoy.battery(caller.enemy) if g.ops.convoy else 1.)
 		m.heavy=ship.profile in F.HEAVY_SHIPS
 		m.from=ship.position+Vector3.UP*4.
 		m.delay=4.6

@@ -24,6 +24,19 @@ var confirm:=Rect2()
 var back:=Rect2()
 var hot:=-1
 var north:=false
+# The opening plan. Only a captain edits it. Teammates see the captain's copy.
+const Plan=preload("res://plan.gd")
+var plan:=Plan.new()
+var shown=null
+var leads:=true
+var active:=0
+var chips:Array[Rect2]=[]
+var cards:Array[Rect2]=[]
+var task_boxes:Array[Rect2]=[]
+var stance_boxes:Array[Rect2]=[]
+var site_boxes:Array=[]
+var seats:Array=[]
+var hot_order:=[]
 
 func _measure(game):
 	REAR=game.limits.y-REAR_MARGIN
@@ -33,9 +46,12 @@ func _measure(game):
 func _inside(game,q:Vector2,from_north:bool,tank=null)->bool:
 	_measure(game)
 	var depth:float=-q.y if from_north else q.y
-	if not q.is_finite() or absf(q.x)>SIDE or depth<FRONT or depth>REAR:return false
+	if not q.is_finite() or absf(q.x)>SIDE:return false
+	if game.arena==7:
+		if absf(q.y)>REAR or not game.field.territory(q,from_north):return false
+	elif depth<FRONT or depth>REAR:return false
 	if tank==null:tank=game.hero
-	if tank.naval and game.sea:return not game.sea.solid(q)
+	if tank.naval and game.sea:return not game.sea.solid(q,from_north)
 	if game.arena==9 and game.field.wet(q.x,q.y):return false
 	if game.arena==8:return not game.field.city.protected(q)
 	if game.arena==7:return game.field.sand(q.x,q.y)>=WATER_MARGIN
@@ -107,11 +123,10 @@ func _approach(game,tank,index:int,from_north:bool)->Vector3:
 
 func _preset(game,tank,index:int,from_north:bool)->Vector3:
 	if tank.naval and game.sea:
-		var s:=-1. if from_north else 1.
-		var wanted:Vector2=Vector2([-300.,300.,0.,0.][index],[430.,430.,215.,game.sea.ANCHOR][index]*s)
-		wanted=game.sea.near_water(wanted)
+		var wanted:Vector2=game.sea.home(from_north) if index==3 else game.field.station(from_north,index)
+		wanted=game.sea.near_water(wanted,from_north)
 		return _find(game,tank,wanted,96,from_north)
-	if index==2 and game.arena==7:return _find(game,tank,Vector2(-300. if from_north else 300.,-372. if from_north else 372.),60,from_north)
+	if index==2 and game.arena==7:return _find(game,tank,game.field.forward(from_north),60,from_north)
 	if index==2 and game.arena==9:return _find(game,tank,game.ops._north.lerp(Vector2.ZERO,.42) if from_north else game.ops.BASE.lerp(Vector2.ZERO,.42),60,from_north)
 	if index<2:return _approach(game,tank,index+(2 if from_north else 0),from_north)
 	if index==2:return _find(game,tank,Vector2(0,-105 if from_north else 105),48,from_north)
@@ -125,7 +140,8 @@ func _objective(game,q:Vector2,from_north:bool)->int:
 	for i in 4:
 		var site:Vector2=game.ops.SITES[i]
 		var distance:=site.distance_squared_to(q)
-		var behind:=site.y<q.y if from_north else site.y>q.y
+		# Kinmen is fought from east to west as well, so allow some depth.
+		var behind:=(site.y-q.y)*(-1. if from_north!=game.field.inverted else 1.)>(45. if game.arena==7 else 0.)
 		if behind and distance>game.ops.RADIUS*game.ops.RADIUS:continue
 		if distance<best:
 			nearest=i
@@ -139,7 +155,7 @@ func validate_start(game,tank,q:Vector2,from_north:bool)->Dictionary:
 	var p:Vector3=game.field.pos(q.x,q.y)
 	var site:=_objective(game,q,from_north)
 	var delta:Vector3=game.ops.locations[site]-p
-	var heading:=atan2(-delta.x,-delta.z) if delta.length_squared()>100. else (PI if from_north else 0.)
+	var heading:float=atan2(-delta.x,-delta.z) if delta.length_squared()>100. else game.field.facing(from_north)
 	return {"position":p,"heading":heading,"target":site}
 
 func default_start(game,tank,from_north:bool,wanted:=Vector2.INF)->Dictionary:
@@ -154,6 +170,11 @@ func default_start(game,tank,from_north:bool,wanted:=Vector2.INF)->Dictionary:
 
 func open(game):
 	_measure(game)
+	shown=null
+	leads=true
+	active=0
+	hot_order=[]
+	for list in [chips,cards,task_boxes,stance_boxes,site_boxes,seats]:list.clear()
 	north=game.net.state=="deploying" and game.net.match_room.red
 	choice=-1
 	position=Vector3.INF
@@ -167,6 +188,9 @@ func open(game):
 	points.clear()
 	for i in 4:
 		points.append(_preset(game,game.hero,i,north))
+	if game.ops.staff:
+		plan.fit(game.roster_enemy if north else game.roster_own)
+		game.ops.staff.enroll(plan,int(north))
 	for i in points.size():
 		if points[i].is_finite():
 			_select_point(game,points[i],i)
@@ -179,6 +203,64 @@ func _select_point(game,p:Vector3,index:int):
 	note=""
 	var q:=Vector2(p.x,p.z)
 	target=index if index in [0,1] and game.net.state!="deploying" else _objective(game,q,north)
+	plan.aim(plan.seen(target,int(north))&1)
+
+# The plan on screen: this player's own, or the one the captain is preparing.
+func orders():
+	return plan if leads or shown==null else shown
+
+func _changed(game):
+	game.ops.staff.enroll(plan,int(north))
+	game.sound.play("click")
+	if game.net.state=="deploying":game.net.share_plan()
+
+func use_plan(game,index:int)->bool:
+	if locked(game) or not leads:return false
+	plan.use(posmod(index,5))
+	_changed(game)
+	return true
+
+func adopt(game,data):
+	var next=Plan.new()
+	if not next.decode(data):return
+	shown=next
+	game.ops.staff.enroll(next,int(north))
+	game.ui.queue_redraw()
+
+# What lies under the pointer: [kind, squad or preset, relay or vehicle].
+func hit_order(p:Vector2)->Array:
+	for i in chips.size():
+		if chips[i].has_point(p):return ["plan",i,0]
+	for k in cards.size():
+		if not cards[k].has_point(p):continue
+		if task_boxes[k].has_point(p):return ["task",k,0]
+		if stance_boxes[k].has_point(p):return ["stance",k,0]
+		for i in 4:
+			if site_boxes[k][i].has_point(p):return ["site",k,i]
+		for seat in seats:
+			if seat[0].has_point(p):return ["seat",k,seat[1]]
+		return ["squad",k,0]
+	return []
+
+func change(game,what:Array,step:=1)->bool:
+	if what.is_empty() or locked(game):return false
+	if not leads:
+		note="作战方案由队长制定"
+		return false
+	note=""
+	match what[0]:
+		"plan":return use_plan(game,what[1])
+		"task":plan.cycle_task(what[1],step)
+		"stance":plan.cycle_stance(what[1],step)
+		"site":plan.toggle_site(what[1],plan.seen(what[2],int(north)))
+		"seat":
+			var u=what[2]
+			var staff=game.ops.staff
+			plan.moves[staff.rank(u)]=posmod(staff.squads[u]+step,3)
+		"squad":pass
+	active=what[1]
+	_changed(game)
+	return true
 
 func locked(game)->bool:
 	return game.net.state=="deploying" and game.net.spawn_locked
@@ -222,9 +304,13 @@ func commit(game)->bool:
 		note="位置受阻，请重新选点"
 		return false
 	var delta:Vector3=game.ops.locations[target]-position
-	var heading:=atan2(-delta.x,-delta.z) if delta.length_squared()>100. else 0.
+	var heading:float=atan2(-delta.x,-delta.z) if delta.length_squared()>100. else game.field.facing(false)
 	game.redeploy(game.hero,position,heading)
 	game.ops.select_site(target)
+	game.remember_plan()
+	game.ops.staff.launch(plan,0,position)
+	if plan.preset!=0 and not game.ops.staff.squads.is_empty():
+		game.message("方案  "+plan.NAMES[plan.preset]+"。按 X 选分队，T 选单车，再按 1–7 下令。",7.)
 	return true
 
 func hit(p:Vector2)->int:
@@ -235,6 +321,13 @@ func hit(p:Vector2)->int:
 	for i in pins.size():
 		if p.distance_squared_to(pins[i])<=PIN_RADIUS*PIN_RADIUS:return i
 	return CUSTOM if paper.has_point(p) else -1
+
+func _site_at(game,p:Vector2)->int:
+	var q:Vector2=(p-paper.get_center())/(game.ui.map_scale*paper.size.y/game.ui.cartography.size.y)
+	var best:=0
+	for i in 4:
+		if q.distance_squared_to(game.ops.SITES[i])<q.distance_squared_to(game.ops.SITES[best]):best=i
+	return best
 
 func _cycle(game,step:int):
 	var start:=choice if choice in [0,1,2,3] else (-1 if step==1 else 0)
@@ -262,15 +355,29 @@ func handle(game,e):
 			KEY_DOWN,KEY_RIGHT,KEY_S,KEY_D:_cycle(game,1)
 			KEY_1,KEY_2,KEY_3,KEY_4:pick(game,e.keycode-KEY_1)
 			KEY_KP_1,KEY_KP_2,KEY_KP_3,KEY_KP_4:pick(game,e.keycode-KEY_KP_1)
+			KEY_Q,KEY_E:
+				var step:=1 if e.keycode==KEY_E else -1
+				change(game,["plan",posmod(plan.preset+step,5) if plan.preset<5 else 0,0])
 			_:return
 	elif e is InputEventMouseMotion:
 		var index:=hit(e.position)
-		if hot==index:return
+		var order:=hit_order(e.position)
+		if hot==index and hot_order==order:return
 		hot=index
+		hot_order=order
 	elif e is InputEventMouseButton and e.pressed:
 		if e.button_index==MOUSE_BUTTON_WHEEL_DOWN:_cycle(game,1)
 		elif e.button_index==MOUSE_BUTTON_WHEEL_UP:_cycle(game,-1)
+		elif e.button_index==MOUSE_BUTTON_RIGHT:
+			var what:=hit_order(e.position)
+			if not what.is_empty():change(game,what,-1)
+			elif paper.has_point(e.position):change(game,["site",active,_site_at(game,e.position)])
 		elif e.button_index==MOUSE_BUTTON_LEFT:
+			var what:=hit_order(e.position)
+			if not what.is_empty():
+				change(game,what)
+				game.ui.queue_redraw()
+				return
 			var index:=hit(e.position)
 			match index:
 				CONFIRM:game.choose(0)

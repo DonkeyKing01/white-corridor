@@ -60,7 +60,7 @@ func pixel(q:Vector2)->Vector2:
 func safe(p:Vector3,label:String):
 	if not check(p.is_finite(),label+" invalid position"):return
 	var q:=flat(p)
-	check(absf(q.x)<=game.insertion.SIDE and q.y>=65. and q.y<=game.insertion.REAR,label+" outside friendly sector "+str(q))
+	check(absf(q.x)<=game.insertion.SIDE and q.y<=game.insertion.REAR and (game.field.territory(q,false) if game.arena==7 else q.y>=65.),label+" outside friendly sector "+str(q))
 	if game.arena==5:check(p.x>=game.field.shore(p.z)+9.999,label+" beyond coast")
 	check(absf(game.field.h(p.x,p.z)-p.y)<.1,label+" off ground")
 	var cell:=Vector2i(roundi(p.x/3.),roundi(p.z/3.))
@@ -123,10 +123,10 @@ func exercise_ui():
 	key(KEY_LEFT)
 	check(plan.choice==1,"left arrow")
 	check(not plan.pick(game,-1) and not plan.pick(game,4) and plan.choice==1,"invalid preset")
-	for bad in [Vector2(-plan.SIDE-1.,300),Vector2(plan.SIDE+1.,300),Vector2(0,64),Vector2(0,plan.REAR+1.),Vector2(0,-250),Vector2.INF]:
+	for bad in [Vector2(-plan.SIDE-1.,300),Vector2(plan.SIDE+1.,300),Vector2(0,game.field.median(0.)+20.) if game.arena==7 else Vector2(0,64),Vector2(0,plan.REAR+1.),Vector2(0,-250),Vector2.INF]:
 		rejected(bad)
 	if game.arena==5:rejected(Vector2(-380,260))
-	if game.arena==7:rejected(Vector2(0,280))
+	if game.arena==7:rejected(game.sea.home(false))
 	var before=[plan.choice,plan.position,plan.target]
 	click(pixel(Vector2(0,-340)))
 	check([plan.choice,plan.position,plan.target]==before and game.mode=="insertion","enemy half click")

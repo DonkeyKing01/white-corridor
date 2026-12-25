@@ -10,6 +10,8 @@ class Fixture extends "res://main.gd":
 var g
 var failures:=0
 var checks:=0
+# The release engine ends a failing function without a word, so count the ends.
+var finished:=0
 func _initialize():run.call_deferred()
 func check(ok:bool,label:String):
 	checks+=1
@@ -33,25 +35,39 @@ func straits():
 	var sea=g.sea
 	check(sea!=null and g.hero.naval,"player commands a ship")
 	for u in g.units:check(u.naval==g.field.wet(u.position.x,u.position.z),"start surface %d"%u.profile)
-	for s in [-1.,1.]:
+	check(g.field.inverted and g.ops.BASE.y<0. and g.ops.NAMES[0]=="澳头","China starts on the mainland")
+	for foe in [false,true]:
+		check(sea.berths[int(foe)].size()>=12,"berths")
 		for site in g.ops.SITES:
-			var path=sea.path(Vector3(0,0,sea.ANCHOR*s),g.field.pos(site.x,site.y))
+			var port:Vector2=sea.home(foe)
+			var path=sea.path(Vector3(port.x,0,port.y),g.field.pos(site.x,site.y),foe)
 			check(path.size()>1,"sea route")
-			for p in path:check(g.field.sand(p.x,p.z)<0.,"route aground "+str(p))
+			for p in path:
+				check(g.field.sand(p.x,p.z)<0.,"route aground "+str(p))
+				check(Vector2(p.x,p.z).distance_to(sea.home(not foe))>sea.GUARD,"route through the nets "+str(p))
 	# A ship never takes an island, and a hull never climbs a beach.
 	var ship=g.hero
-	ship.position=Vector3(-300,0,436)
+	ship.position=Vector3(200,0,-120)
 	ship.yaw=0.
 	for i in 400:ship.tick(.05,1.,0.,false,g)
 	check(g.field.wet(ship.position.x,ship.position.z),"ship stopped by the shore")
-	check(g.ops.owner[0]!=1,"ship captured an island")
+	var beach:float=g.field.sand(ship.position.x,ship.position.z)
+	check(beach<-3. and beach>-26. and ship.position.z<-150.,"ship did not reach the beach "+str(ship.position))
+	check(1 not in g.ops.owner,"ship captured an island")
+	# The nets turn a hostile ship away.
+	var net:Vector2=sea.home(true)
+	ship.position=Vector3(net.x,0,net.y-sea.GUARD-60.)
+	ship.yaw=PI
+	ship.speed=8.
+	for i in 300:ship.tick(.05,1.,0.,false,g)
+	check(Vector2(ship.position.x,ship.position.z).distance_to(net)>sea.GUARD-1.5,"ship inside the enemy anchorage")
 	# Escort.
 	var tank=g.units.filter(func(u):return not u.naval and not u.enemy)[0]
 	for u in g.units:
-		if u.naval and not u.enemy and u!=ship:u.position=Vector3(560,0,330)
+		if u.naval and not u.enemy and u!=ship:u.position=Vector3(600,0,-300)
 	for near in [false,true]:
-		g.redeploy(tank,g.field.pos(0,440),0.)
-		ship.position=Vector3(45,0,400) if near else Vector3(-560,0,330)
+		g.redeploy(tank,g.field.pos(190,40),0.)
+		ship.position=Vector3(240,0,0) if near else Vector3(600,0,-300)
 		tank.link_check=0.
 		for i in 120:tank.tick(.05,1.,0.,false,g)
 		check(tank.afloat and tank.escorted==near,"escort state "+str(near))
@@ -59,8 +75,9 @@ func straits():
 	# Fire support.
 	var fires=g.ops.fires
 	var foe=g.units.filter(func(u):return u.enemy and not u.naval)[0]
-	g.redeploy(foe,g.field.pos(-300,270),0.)
-	ship.position=Vector3(-140,0,430)
+	var spot:Vector2=g.ops.SITES[2]
+	g.redeploy(foe,g.field.pos(spot.x,spot.y),0.)
+	ship.position=Vector3(-250,0,60)
 	var hp=foe.hp
 	check(fires.kind()==0 and fires.call_in(ship,foe.position,true)=="","naval mission accepted")
 	for i in 200:
@@ -71,6 +88,7 @@ func straits():
 	for u in g.units:
 		if u.naval and not u.enemy:u.alive=false
 	check(fires.refusal(tank,foe.position)!="","support without ships")
+	finished+=1
 	g.open_menu()
 
 func sudzha():
@@ -133,6 +151,7 @@ func sudzha():
 		harm.append(hp-foe.hp)
 	check(harm[0]>10. and harm[1]<harm[0]*.5,"smoke against drones "+str(harm))
 	check(fires.refusal(a,foe.position)!="" ,"drone timer")
+	finished+=1
 	print("Sudzha blocks ",f.blocks.size()," bridges ",f._decks.size()," drone ",harm)
 
 func rosters():
@@ -154,6 +173,7 @@ func run():
 	straits()
 	await process_frame
 	sudzha()
+	check(finished==2,"a section stopped early")
 	print("JOINT27 checks=",checks," failures=",failures)
 	g.queue_free()
 	await create_timer(.3).timeout

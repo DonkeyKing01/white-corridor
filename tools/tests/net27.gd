@@ -52,6 +52,8 @@ func run():
 	var saw_own:=false
 	var saw_foe:=false
 	var struck:=false
+	var stage:=0
+	var wait:=0.
 	var travelled:=0.
 	var before:=Vector3.ZERO
 	var done:=false
@@ -76,6 +78,8 @@ func run():
 		elif n.state=="deploying":
 			if not n.spawn_locked:
 				check(g.insertion.position.is_finite(),"spawn picker")
+				check(g.insertion.leads,"captain plans")
+				g.insertion.use_plan(g,1+role*2)
 				n.confirm_start()
 		elif n.state=="battle":
 			var m=n.match_room
@@ -101,10 +105,31 @@ func run():
 				else:saw_own=true
 			n.advance(dt,.7 if g.time>1. and g.time<12. else 0.,.12,false,false,false,false)
 			if g.under_fire>0.:struck=true
+			# The opening plan runs on the host. Then either captain redirects one
+			# squad, and the guest sees the result of its own request.
+			var staff=g.ops.staff
+			if stage==0 and g.time>1.5:
+				stage=1
+				check(staff.status(0).text==["推进 A → C","驻守 C"][role],"opening plan "+staff.status(0).text)
+				check(staff.members(0)[0].stance==(1 if role==0 else 0) or role==1,"opening stance")
+			elif stage==1 and g.time>3. and g.hero.alive:
+				stage=2
+				wait=g.time+2.5
+				staff.select(staff.members(1))
+				staff.scope=1
+				g.ops.select_site(3)
+				check(staff.issue(3),"squad order")
+				staff.key(KEY_Z)
+			elif stage==2 and g.time>wait:
+				stage=3
+				check(staff.status(1).text=="推进 D","squad order arrived "+staff.status(1).text)
+				check(staff.status(1).stance!=(1 if role==0 else 0),"squad stance arrived %d"%staff.status(1).stance)
+				if sea:check(g.ops.convoy.active and g.ops.convoy.stores.size()>=(0 if role==0 else 2),"sea control shared")
 		if n.state=="result":
 			if not done:
 				done=true
 				finish=now+900
+				check(stage==3,"command stage %d"%stage)
 				check(saw_own and saw_foe,"missions seen own=%s foe=%s"%[saw_own,saw_foe])
 				check(travelled>6.,"vehicle did not move %.1f"%travelled)
 				check(n.match_room.max_packet<1100,"packet %d"%n.match_room.max_packet)

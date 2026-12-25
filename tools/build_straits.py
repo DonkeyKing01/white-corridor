@@ -49,7 +49,7 @@ def configure(data, test):
         'application/config/name': '白色走廊 · 海峡篇',
         'application/config/name.macos': '白色走廊 · 海峡篇',
         'application/config/custom_user_dir_name': 'WhiteCorridor44_Straits' + ('_Test' if test else ''),
-        'application/config/version': '2.5.0-b3 · S3',
+        'application/config/version': '2.5.0-b3 · S4',
     }
     src = io.BytesIO(data)
     out = io.BytesIO()

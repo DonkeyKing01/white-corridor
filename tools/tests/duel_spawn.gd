@@ -81,7 +81,7 @@ func inspect_team(north:bool,blue,red,ally):
 		var q:=flat(p)
 		var depth:=q.y*sign_z
 		check(p.is_finite() and panel.choice==i and panel.points[i]==p,"shortcut %d"%i)
-		check(absf(q.x)<=panel.SIDE and depth>=65 and depth<=panel.REAR,"team boundary")
+		check(absf(q.x)<=panel.SIDE and (game.field.territory(q,north) if game.arena==7 else depth>=65) and depth<=panel.REAR,"team boundary")
 		check(panel.paper.has_point(panel.pins[i]),"map projection")
 		if game.arena==5:check(q.x>=game.field.shore(q.y)+10.,"water margin")
 		if i<2:check(panel.target==first+i,"preset objective")
@@ -97,17 +97,19 @@ func inspect_team(north:bool,blue,red,ally):
 		click(panel.pins[i])
 		check(panel.choice==i,"map click")
 	var previous:Vector3=panel.position
-	for q in [Vector2.INF,Vector2(NAN,0),Vector2(0,64*sign_z),Vector2(0,(panel.REAR+1.)*sign_z),
+	for q in [Vector2.INF,Vector2(NAN,0),Vector2(0,game.field.median(0.)+20.*sign_z) if game.arena==7 else Vector2(0,64*sign_z),Vector2(0,(panel.REAR+1.)*sign_z),
 			Vector2(-panel.SIDE-1.,300*sign_z),Vector2(panel.SIDE+1.,300*sign_z),Vector2(0,-300*sign_z)]:
 		check(not panel.custom(game,q) and panel.position==previous,"illegal custom point")
 		check(panel.validate_start(game,tank,q,north).is_empty(),"server rejected boundary")
 	if game.arena==5:
 		check(not panel.custom(game,Vector2(-450,222*sign_z)),"water")
 	if game.arena==7:
-		check(not panel.custom(game,Vector2(0,270*sign_z)),"strait is navigable but not a start")
-		check(panel.validate_start(game,tank,Vector2(0,270*sign_z),north).is_empty(),"server accepted offshore spawn")
+		var sea_point:Vector2=game.sea.home(north)
+		check(not panel.custom(game,sea_point),"strait is navigable but not a start")
+		check(panel.validate_start(game,tank,(sea_point/3.).round()*3.,north).is_empty(),"server accepted offshore spawn")
 	for x in [173.,-195.,100.,325.]:
-		var q:=Vector2(x,(660 if game.arena==7 else 366)*sign_z)
+		var q:=Vector2(x,366*sign_z)
+		if game.arena==7:q=game.field.hubs[5 if north else 4]+Vector2(x*.2,-30*sign_z)
 		click(panel.paper.get_center()+q*game.ui.map_scale)
 		if panel.choice==4:break
 	check(panel.choice==4,"custom point")

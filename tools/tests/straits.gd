@@ -12,6 +12,7 @@ class Fixture extends "res://main.gd":
 var g
 var failures:=0
 var checks:=0
+var finished:=0
 
 func _initialize():run.call_deferred()
 func check(ok:bool,label:String):
@@ -51,20 +52,21 @@ func inspect_field():
 		for j in i:
 			if b.intersects(f.blocks[j]):check(false,"overlap "+str(b)+" "+str(f.blocks[j]))
 	if f.is_sea:
-		check(not g.insertion.custom(g,Vector2(0,276)),"offshore insertion")
+		check(not g.insertion.custom(g,g.sea.home(false)),"offshore insertion")
 		# Escorts change the wading pace. Keep them away, joint27.gd covers both.
 		for ship in g.units:
-			if ship.naval:ship.position=Vector3(600.,0.,330.*(-1. if ship.enemy else 1.))
+			if ship.naval:ship.position=Vector3(600.,0.,-300.)
 		for id in F.TOTAL:
 			if F.naval(id):continue
 			var u=g.hero
 			u.configure(id)
-			g.redeploy(u,f.pos(0.,440.),0.)
+			g.redeploy(u,f.pos(195.,45.),0.)
 			check(u.afloat and u.floats.visible,"missing flotation "+str(id))
 			for i in 100:u.tick(.1,1.,0.,false,g)
 			check(u.afloat and is_equal_approx(u.speed,u.max_speed*.56),"water speed "+str(id))
-			g.redeploy(u,f.pos(0.,660.),0.)
+			g.redeploy(u,f.pos(f.home.x,f.home.y),0.)
 			check(not u.afloat and not u.floats.visible and not u.wake.visible,"land recovery")
+	finished+=1
 	print("Field ",g.MAPS[g.arena]," grid routes 30, blocks ",f.blocks.size())
 
 func run():
@@ -96,6 +98,7 @@ func run():
 		inspect_field()
 		g.open_menu()
 		await process_frame
+	check(finished==2,"a section stopped early")
 	print("STRAITS checks=",checks," failures=",failures)
 	g.queue_free()
 	await create_timer(.3).timeout

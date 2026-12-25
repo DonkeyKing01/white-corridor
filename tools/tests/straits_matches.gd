@@ -45,23 +45,30 @@ func sample(arena:int,side:int,trial:int):
 	g.hero.visible=false
 	lead.ally=true
 	op._crews[lead]=Skirmish.Crew.new()
+	# The opposing first vehicle starts forward, and so does a player's.
+	if arena!=8 and not lead.naval:
+		var spot:Vector3=op._space(g.field.ashore(op.SITES[trial%2].lerp(op.SITES[trial%2^2],.12),op.SITES[trial%2]),lead)
+		if spot.is_finite():g.redeploy(lead,spot,g.field.facing(false))
 	# Start each opposing pair in rotationally symmetric positions.
 	for i in 6:
 		var friend=g.units[i]
 		var foe=g.units[i+6]
 		var p:Vector3=friend.position
 		var target:int=(i+trial)%2+(2 if i>=3 else 0)
-		# The surveyed Sudzha field has no symmetry: keep its own start lines.
-		if arena!=9 and not foe.naval:g.redeploy(foe,g.field.pos(-p.x,-p.z),PI)
+		# The surveyed fields have no symmetry: keep their own start lines.
+		if arena==8 and not foe.naval:g.redeploy(foe,g.field.pos(-p.x,-p.z),PI)
 		op._dispatch(friend,target,false)
 		op._dispatch(foe,3-target,false)
 	var water=0
+	var sway:=[0,0]
 	for t in 3601:
 		if g.mode!="play":break
 		g.simulation(.05,0.,0.,true,false,false)
 		if t%20==0:
 			for u in g.units:
 				if u.alive and u.afloat:water+=1
+			if op.convoy:
+				for i in 2:sway[i]+=op.convoy.count(1-2*i)
 			g.fx._process(.1)
 			await process_frame
 	var points:Array=op.score.duplicate()
@@ -69,6 +76,7 @@ func sample(arena:int,side:int,trial:int):
 	if side in [8,10]:
 		points.reverse()
 		kills.reverse()
+	if op.convoy:print("SEA lane seconds ",sway," loads ",op.convoy.served)
 	var winner:int=0 if points[0]>points[1] else (1 if points[1]>points[0] else 2)
 	result[winner]+=1
 	for i in 2:totals[i]+=points[i]

@@ -3,7 +3,7 @@ extends RefCounted
 var NAMES=["西坡锯木场","东部补给站","教堂村","北山关口"]
 var SITES=[Vector2(-250,210),Vector2(245,135),Vector2(0,-100),Vector2(0,-465)]
 const LETTERS=["A","B","C","D"]
-const BASE=Vector2(0,510)
+var BASE:=Vector2(0,510)
 const ORDERS={"follow":"跟随","guard":"驻守","push":"推进","focus":"集火","patrol":"巡逻","hunter":"搜索"}
 const RADIUS=40.
 var g
@@ -173,6 +173,18 @@ func post_guard(p,announce=true):
 	posted.waypoint=0
 	if announce:g.message("%d 号车单独驻守。按 1 召回全排。"%posted.code,3.)
 
+# The spotted enemy closest to the line of sight.
+func aimed_foe():
+	var target=null
+	var angle=.18
+	for foe in g.units:
+		if not foe.enemy or not foe.alive or foe.spotted<=0.:continue
+		var a=g.view_dir().angle_to(foe.position+Vector3.UP*1.4-g.camera.position)
+		if a<angle:
+			target=foe
+			angle=a
+	return target
+
 func issue(key,marker=null):
 	if key in [7,8]:
 		post_guard(locations[selected])
@@ -191,14 +203,7 @@ func issue(key,marker=null):
 	var destination=locations[selected] if key==3 else g.hero.position
 	if marker!=null:destination=marker
 	if key==4:
-		var target=null
-		var angle=.18
-		for foe in g.units:
-			if not foe.enemy or not foe.alive or foe.spotted<=0.:continue
-			var a=g.view_dir().angle_to(foe.position+Vector3.UP*1.4-g.camera.position)
-			if a<angle:
-				target=foe
-				angle=a
+		var target=aimed_foe()
 		if target==null:
 			g.event("将准星移向已发现的敌车")
 			return
@@ -239,7 +244,7 @@ func supply_drop():
 	var count=0
 	for i in mini(2,3-list.size()):
 		var off=Vector2(-14 if i==0 else 14,49).rotated(-h.yaw)
-		var unit=friend_at((q+off).clamp(Vector2(-466,-610),Vector2(466,610)),next_ally)
+		var unit=friend_at((q+off).clamp(Vector2(14,10)-g.limits,g.limits-Vector2(14,10)),next_ally)
 		next_ally+=1
 		unit.destination=locations[selected]
 		count+=1

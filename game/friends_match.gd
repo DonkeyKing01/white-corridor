@@ -51,6 +51,7 @@ class Driver:
 	var tap_aim:=Vector3.ZERO
 	var last:=0
 	var ammo:=30
+	var strikes:=0
 	var supply:=2
 	var smoke:=3
 	var smoke_cd:=0.
@@ -74,7 +75,7 @@ class Driver:
 	var faces:=[0,0,0,0,0]
 	var full:=[0,0,0,0,0]
 	func reset():
-		ammo=30
+		ammo=tank.Fleet.rounds(tank.profile)
 		supply=2
 		smoke=3
 		smoke_cd=0.
@@ -115,6 +116,7 @@ func setup(session):
 			g.enemy_side=g.own_side
 			g.own_side=nation
 			op.select_site(2)
+			op.staff.side=1
 			op.home_marker=op._north
 		g.priority_target=null
 		g.hostile_count=g.roster_own.size() if red else g.roster_enemy.size()
@@ -131,6 +133,7 @@ func clear():
 	op=null
 
 func attach(p):
+	op.staff.dirty=true
 	var pilot=seats[p.code]
 	var u=pilot.tank
 	u.remote_control=true
@@ -208,6 +211,16 @@ func action(p,d:Array):
 			if not d[i] is float or not is_finite(d[i]):return
 		op.command_side(p,int(d[2]),int(d[3]),Vector2(d[4],d[5]))
 		return
+	if d[1]=="part":
+		op.staff.request(p,d)
+		return
+	if d[1]=="strike":
+		if d.size()!=4 or not d[2] is float or not d[3] is float or not is_finite(d[2]) or not is_finite(d[3]):return
+		if absf(d[2])>g.limits.x or absf(d[3])>g.limits.y:return
+		var caller=seats[p.code].tank
+		var reason=op.fires.call_in(caller,g.field.pos(d[2],d[3]))
+		if reason!="":n.send(p.id,["notice",reason])
+		return
 	if d[1]=="smoke":
 		if d.size()!=3 or not d[2] is float or not is_finite(d[2]):return
 	elif d.size()!=2:return
@@ -215,19 +228,16 @@ func action(p,d:Array):
 	var u=pilot.tank
 	if not u.alive:return
 	if d[1]=="smoke" and pilot.smoke>0 and pilot.smoke_cd<=0.:
-		var pos=u.position+Vector3.FORWARD.rotated(Vector3.UP,d[2])*6.5
-		pos.y=g.field.h(pos.x,pos.z)
 		pilot.smoke-=1
 		pilot.smoke_cd=16.
-		g.fx.smoke(pos)
-		g.clouds.append({"pos":pos+Vector3.UP*2.,"t":12.})
-		emit(["smoke",u.code,_vec(pos)])
-	elif d[1]=="supply" and pilot.drops>0 and pilot.support<=0. and (pilot.ammo<30 or pilot.supply<2 or pilot.smoke<3):
+		g.screen(u,d[2])
+	elif d[1]=="supply" and pilot.drops>0 and pilot.support<=0. and (pilot.ammo<g.FleetData.rounds(u.profile) or pilot.supply<2 or pilot.smoke<3):
 		pilot.drops-=1
 		pilot.support=12.
 
 func _fill(pilot):
-	pilot.ammo=mini(30,pilot.ammo+10)
+	var full:int=g.FleetData.rounds(pilot.tank.profile)
+	pilot.ammo=mini(full,pilot.ammo+ceili(full/3.))
 	pilot.smoke=mini(3,pilot.smoke+1)
 	pilot.supply=mini(2,pilot.supply+1)
 
@@ -235,13 +245,16 @@ func service(pilot,spot:int,dt:float):
 	var u=pilot.tank
 	if pilot.dock!=spot:pilot.refill=0.
 	pilot.dock=spot
-	if spot>=0 and pilot.fixing<=0. and (u.hp<u.max_hp or u.damage!="" or pilot.ammo<30 or pilot.supply<2 or pilot.smoke<3):
+	if spot>=0 and pilot.fixing<=0. and (u.damage!="" or pilot.ammo<g.FleetData.rounds(u.profile) or (op._mend(u,spot)>.005 if spot==5 else u.hp<u.max_hp or pilot.supply<2 or pilot.smoke<3)):
 		pilot.refill+=dt
-		if pilot.refill>=op.REFILL:
-			u.heal(.22)
+		if pilot.refill>=op.refill_time(spot):
+			u.heal(op._mend(u,spot))
 			pilot.reload_time/=u.cycle_scale()
 			u.ready_gear()
+			var kits:int=pilot.supply
 			_fill(pilot)
+			if spot==5:pilot.supply=kits
+			op._served(u,spot)
 			pilot.refill=0.
 	else:pilot.refill=0.
 
@@ -273,7 +286,7 @@ func drive(u,dt):
 	else:pilot.fixing=0.
 	if (tapped or _held(pilot,2)) and u.cooldown<=0. and u.wear[0]<3 and pilot.ammo>0 and u.suppress<=0. and pilot.fixing<=0. and not u.outside_arc:
 		var a=u.aim_spread()
-		var dir=(-u.model.gun.global_basis.z+Vector3(randfn(0,a),randfn(0,a),randfn(0,a))).normalized()
+		var dir=(-u.model.lead.global_basis.z+Vector3(randfn(0,a),randfn(0,a),randfn(0,a))).normalized()
 		pilot.ammo-=1
 		pilot.fired+=1
 		pilot.reload_time=g.FleetData.CYCLE[u.profile]*(1.06 if g.hard else 1.)*u.cycle_scale()
@@ -319,8 +332,8 @@ func _spot():
 			seen.erase(target)
 			continue
 		for viewer in g.units:
-			if viewer.enemy==target.enemy or not viewer.alive or viewer.position.distance_squared_to(target.position)>250.*250.:continue
-			if g.clear_view(viewer.position+Vector3.UP*2.1,target.position+Vector3.UP*1.4,viewer,target):
+			if viewer.enemy==target.enemy or not viewer.alive or viewer.position.distance_squared_to(target.position)>(320.*320. if target.naval or viewer.naval else 250.*250.):continue
+			if g.clear_view(viewer.position+viewer.eye,target.position+target.core,viewer,target):
 				var expiry=g.time+3.2
 				if seen.has(target):expiry=maxf(expiry,seen[target][0])
 				seen[target]=[expiry,target.position]
@@ -346,6 +359,8 @@ func after_step(dt):
 	if interval>=1./HZ:
 		interval=fmod(interval,1./HZ)
 		push(false)
+		op.staff.brief()
+		if op.convoy:op.convoy.brief()
 
 func _world()->PackedFloat32Array:
 	sequence+=1
@@ -357,7 +372,7 @@ func _world()->PackedFloat32Array:
 	for u in g.units:
 		var mark=seen.get(u)
 		var known=mark!=null and g.time<mark[0]
-		a.append_array(PackedFloat32Array([u.position.x,u.position.z,u.yaw,u.speed,u.turn,u.model.turret.rotation.y,u.model.gun.rotation.x,u.model.gun.rotation.y,u.hp,mark[0]-g.time if known else 0.,mark[1].x if known else 0.,mark[1].z if known else 0.,u.profile]))
+		a.append_array(PackedFloat32Array([u.position.x,u.position.z,u.yaw,u.speed,u.turn,u.model.turret.rotation.y,u.model.gun.rotation.x,u.model.swing(),u.hp,mark[0]-g.time if known else 0.,mark[1].x if known else 0.,mark[1].z if known else 0.,u.profile]))
 	return a
 
 func push(reliable:bool):
@@ -460,8 +475,7 @@ func receive_world(bytes:PackedByteArray):
 			u.position=at
 			u.yaw=a[j+2]
 			u.ground(g.field,.01,true)
-			u.model.turret.rotation.y=a[j+5]
-			u.model.gun.rotation=Vector3(a[j+6],a[j+7],0.)
+			u.model.pose_guns(a[j+5],a[j+6],a[j+7])
 			if not alive and u.alive:u.die()
 			if u==g.hero and new_life:
 				tap_sequence=-100
@@ -537,6 +551,7 @@ func _pose(dt):
 	var lead=clampf(pose_clock-a[2]+.035,0.,.175)
 	var j=HEADER
 	for u in g.units:
+		if not u.alive and u.naval:u.founder(dt)
 		if u.alive:
 			var own=u==g.hero
 			var blend=1.-exp(-dt*(31. if own else 34.))
@@ -551,16 +566,14 @@ func _pose(dt):
 			u.position=u.position.lerp(pos,blend)
 			u.yaw=lerp_angle(u.yaw,yaw+u.turn*future,blend)
 			u.ground(g.field,dt)
-			u.model.animate_drive(u.speed-u.turn*1.3,u.speed+u.turn*1.3,dt)
+			if not u.naval:u.model.animate_drive(u.speed-u.turn*1.3,u.speed+u.turn*1.3,dt)
 			if u!=g.hero:
-				u.model.turret.rotation.y=lerp_angle(u.model.turret.rotation.y,a[j+5],blend)
-				u.model.gun.rotation.x=lerpf(u.model.gun.rotation.x,a[j+6],blend)
-				u.model.gun.rotation.y=lerpf(u.model.gun.rotation.y,a[j+7],blend)
+				u.model.pose_guns(a[j+5],a[j+6],a[j+7],blend)
 			u.distance=u.position.distance_to(g.hero.position)
-			if u.distance<78. and u.position.distance_squared_to(u.last_print)>.057:
+			if not u.afloat and u.distance<78. and u.position.distance_squared_to(u.last_print)>.057:
 				g.field.stamp(u.position,u.basis)
 				u.last_print=u.position
-			if absf(u.speed)>.1:g.field.crush(u.position)
+			if absf(u.speed)>.1 and not u.naval:g.field.crush(u.position)
 		j+=STRIDE
 
 func present(dt,gas,steer,brake,trigger,repair,save):
@@ -579,9 +592,10 @@ func present(dt,gas,steer,brake,trigger,repair,save):
 	g.feedback_time=maxf(0.,g.feedback_time-dt)
 	_pose(dt)
 	g.process_shells(dt)
+	op.fires.advance(dt,false)
 	if g.hero.alive:g.aim_camera(dt)
 	else:
-		g.camera.position=g.hero.position+Vector3.UP*7.+Vector3.BACK.rotated(Vector3.UP,g.aim_yaw)*12.
+		g.camera.position=g.hero.position+(Vector3.UP*7.+Vector3.BACK.rotated(Vector3.UP,g.aim_yaw)*12.)*(2.6 if g.hero.naval else 1.)
 		g.camera.look_at(g.hero.position+Vector3.UP*1.2)
 		g.camera.fov=51.
 	if since_snap>1.:g.message("同步中，等待房主信号",1.)
@@ -667,12 +681,21 @@ func effect(d:Array):
 			g.fx.blast(pos,"hit" if d[4] else "kill")
 			if d[4]:g.secondaries.append({"at":pos,"left":.38})
 			else:g.sound.spatial("boom",pos.distance_to(g.hero.position),g.pan(pos))
-			g.fx.fire(pos,1.15 if d[4] else .86,true)
+			g.fx.fire(pos,1.15 if d[4] else .86,true,8.5 if u.naval else 0.)
 			if int(d[3])==g.hero.code and u.enemy:
 				if g.report.get("id",-1)==u.code:
 					g.report.down=true
 					g.report.effect="弹药殉爆" if d[4] else "击毁"
 				g.event("击毁   /   "+g.FleetData.CODE[u.profile],1)
+		"strike":op.fires.mirror(d)
+		"struck":
+			u.blink=.36
+			var label="舰炮命中" if int(d[4])==0 else "无人机命中"
+			if u==g.hero:
+				g.shake=1.2
+				g.under_fire=2.3
+				g.event(label+"   −%d"%int(d[5]),2)
+			elif int(d[3])==g.hero.code and u.enemy:g.event(label+"   /   "+g.FleetData.CODE[u.profile]+"   −%d"%int(d[5]),1)
 		"smoke":
 			g.fx.smoke(_v(d[3]))
 			if u==g.hero:g.event("烟幕展开   /   12 s")

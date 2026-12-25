@@ -119,7 +119,7 @@ func _apply_task(u,state:Crew,task:FieldOrder):
 func _decide(u,state:Crew):
 	var task:FieldOrder=_orders.get(u)
 	if task:
-		if task.until<=g.time or (u.ally and not task.escort and (posted==u or assisted)):
+		if task.until<=g.time or (u.ally and not task.escort and (posted==u or assisted or staff.tasks.has(u))):
 			_orders.erase(u)
 			if not state.returning:state.job=-1
 		elif not state.returning and u.attack_count-state.first_shot<LOAD-1:
@@ -142,7 +142,7 @@ func _wingman(site:int,seconds:float):
 	var picked=null
 	var best:=INF
 	for u in _crews:
-		if not u.ally or not u.alive or u==posted or u==marked_unit or _crews[u].returning:continue
+		if not u.ally or not u.alive or u==posted or u==marked_unit or staff.tasks.has(u) or _crews[u].returning:continue
 		var gap:float=u.position.distance_squared_to(locations[site])
 		if gap<best:
 			best=gap

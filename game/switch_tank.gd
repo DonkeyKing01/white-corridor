@@ -49,11 +49,14 @@ func _reserved(code:int,except:int)->bool:
 	return false
 
 func _plan(g,u,id:int)->Dictionary:
-	if id not in F.pool(_nation(g,u)):return {}
+	if id not in F.pool(_nation(g,u),g.theater()):return {}
+	# A crew only changes between ship and tank ashore, after a loss.
+	var transfer:bool=F.naval(id)!=F.naval(u.profile)
+	if transfer and u.alive:return {}
 	var donor=null
 	if id!=u.profile:
 		for v in g.units:
-			if v.enemy!=u.enemy or v.profile!=id or _player(g,v) or _reserved(v.code,u.code):continue
+			if v.enemy!=u.enemy or v.profile!=id or _player(g,v) or _reserved(v.code,u.code) or transfer and v.alive:continue
 			# Prefer an empty seat, otherwise the healthiest available donor.
 			if not donor or not v.alive or v.hp/v.max_hp>donor.hp/donor.max_hp:donor=v
 			if not v.alive:break
@@ -70,6 +73,7 @@ func _blocked(g,u)->String:
 	var fixing:float=pilot.fixing if pilot else g.service
 	if hit>0. or u.recoil_age<1. or u.stagger>0. or u.suppress>0. or u.danger_left>0. or fixing>0.:
 		return "脱离战斗并结束维修后换车"
+	if u.naval:return "" if g.sea and g.sea.dock(u)==4 else "返回己方锚地停船后换舰"
 	for i in 4:
 		if u.position.distance_squared_to(g.ops.locations[i])>g.ops.RADIUS*g.ops.RADIUS:continue
 		if g.ops.spawn_status(i,u.enemy)==g.ops.SpawnStatus.READY:return ""
@@ -85,6 +89,7 @@ func apply(g,u,id:int)->String:
 		return ""
 	var reason:=_blocked(g,u)
 	if reason!="":return reason
+	if u.alive and F.naval(id)!=F.naval(u.profile):return "舰艇与坦克只能在阵亡后互换"
 	var plan:=_plan(g,u,id)
 	if plan.is_empty():return "该车型不可用，请检查阵营与编队余点"
 	if not u.alive:
@@ -113,6 +118,7 @@ func on_return(g,u):
 func sync_profile(g,u,id:int):
 	if id==u.profile or id<0 or id>=F.CODE.size():return
 	var health:float=u.hp/u.max_hp
+	var transfer:bool=F.naval(id)!=F.naval(u.profile)
 	var parts:=[]
 	var timers:Array=u.recover_left.duplicate()
 	for i in 4:parts.append(u.part_hp[i]/u.part_cap(i))
@@ -121,6 +127,7 @@ func sync_profile(g,u,id:int):
 	for i in 4:
 		u.set_part(i,parts[i]*u.part_cap(i))
 		if u.wear[i]==3:u.recover_left[i]=timers[i]
+	if transfer and not u.alive:u.model.visible=false
 	u.speed=clampf(u.speed,-minf(u.max_speed*.75,5.3),u.max_speed)
 	u.recoil_age=9.
 	u.recoil=0.
@@ -129,6 +136,8 @@ func sync_profile(g,u,id:int):
 	u.cooldown=maxf(u.cooldown,cycle)
 	u.reload_cue=false
 	if u==g.hero:
+		if transfer:g.ammo=F.rounds(id)
+		g.ammo=mini(g.ammo,F.rounds(id))
 		g.max_reload=u.cooldown
 		g.zoom=0
 		g.scanning=false
@@ -146,11 +155,12 @@ func sync_profile(g,u,id:int):
 			var pilot=g.net.match_room.seats.get(u.code)
 			if pilot:
 				pilot.reload_time=u.cooldown
+				pilot.ammo=F.rounds(id) if transfer else mini(pilot.ammo,F.rounds(id))
 				pilot.order.clear()
 				pilot.tap_pending=false
 
 func _step(g,step:int):
-	var pool:=F.pool(g.own_side)
+	var pool:=F.pool(g.own_side,g.theater())
 	var start:int=pool.find(_choice if _choice>=0 else g.hero.profile)
 	for k in range(1,pool.size()+1):
 		var id:int=pool[posmod(start+k*step,pool.size())]

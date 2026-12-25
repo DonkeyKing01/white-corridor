@@ -49,6 +49,6 @@ static func decode(data:PackedByteArray,count:int)->PackedFloat32Array:
 		a[j+10]=data.decode_s16(k+26)/32.
 		a[j+11]=data.decode_s16(k+28)/32.
 		a[j+12]=data[k+30]
-		if data[k+30]>=22:return PackedFloat32Array()
+		if data[k+30]>=preload("res://fleet.gd").NAME.size():return PackedFloat32Array()
 	a.append_array(data.slice(data.size()-LOCAL*4).to_float32_array())
 	return a

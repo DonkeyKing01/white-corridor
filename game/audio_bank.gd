@@ -2,8 +2,9 @@ extends Node
 ## Original WAVs synthesized by tools/audio/score.py and ambience19.py.
 
 const MIX_BUS := &"CorridorMix"
+const VICTORY := {7: "march", 8: "plum"}
 const LOOP_IDS := ["theme", "wind", "idle", "motor", "links", "pulse"]
-const CLIMATE_BEDS := {4: "desert19", 5: "jungle19", 6: "bocage19"}
+const CLIMATE_BEDS := {4: "desert19", 5: "jungle19", 6: "bocage19", 7: "jungle19", 8: "bocage19", 9: "bocage19"}
 const GAIN := {
 	"shot": -3.5, "far": -12.0, "boom": -6.5, "hit": -4.5,
 	"clang": -8.0, "load": -12.0, "click": -14.0, "radio": -14.0,
@@ -130,6 +131,13 @@ func setup() -> void:
 			_beds[id] = p
 			_vol[id] = 0.0
 			p.play()
+	for track in VICTORY.values():
+		var path := "res://audio/victory/%s.mp3" % track
+		if FileAccess.file_exists(path):
+			var clip := AudioStreamMP3.load_from_file(path)
+			if clip:
+				clip.loop = false
+				_samples[track] = clip
 	for _n in VOICES:
 		_voices.append(_new_voice())
 
@@ -291,11 +299,25 @@ func dry_click() -> void:
 	play("dry_click", 0., 1., 0., true)
 
 
+# The victory pieces are optional files. Without them the usual cue plays.
+func has_anthem(side: int) -> bool:
+	return _samples.has(VICTORY.get(side, ""))
+
+
+func result(mode: String, winner: int) -> void:
+	if mode == "draw":
+		play("radio")
+		return
+	var track: String = VICTORY.get(winner, "")
+	play(track if _samples.has(track) else mode)
+
+
 func play(id: String, gain_db: float = 0.0, pitch: float = 1.0, pan: float = 0.0, local: bool = false) -> void:
 	if _voices.is_empty() or not _samples.has(id):
 		return
 	var p: AudioStreamPlayer
-	if id in ["win", "loss"]:
+	var finale := id in ["win", "loss"] or id in VICTORY.values()
+	if finale:
 		p = _voices.back()
 		if _fade != null and _fade.is_valid():
 			_fade.kill()
@@ -311,9 +333,9 @@ func play(id: String, gain_db: float = 0.0, pitch: float = 1.0, pan: float = 0.0
 	p.stream = _samples[id]
 	p.bus = _pans[roundi(clampf(pan, -1.0, 1.0) * PAN_STEPS) + PAN_STEPS]
 	var variation := _rng.randf_range(.972, 1.028) if local else _rng.randf_range(.945, 1.06)
-	if id in ["win", "loss"]:
+	if finale:
 		variation = 1.0
-		_cue_left = 7.4
+		_cue_left = p.stream.get_length()
 		_ending = p
 	elif id == "radio":
 		_clear_ending()
@@ -324,5 +346,5 @@ func play(id: String, gain_db: float = 0.0, pitch: float = 1.0, pan: float = 0.0
 	elif id in ["boom", "clang"]:
 		_duck = maxf(_duck, .59 * db_to_linear(gain_db))
 	p.pitch_scale = clampf(pitch * variation, 0.32, 2.8)
-	p.volume_db = clampf(GAIN[id] + gain_db, -80.0, 4.0)
+	p.volume_db = clampf(GAIN.get(id, -7.0) + gain_db, -80.0, 4.0)
 	p.play()

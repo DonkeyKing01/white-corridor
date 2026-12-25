@@ -1,6 +1,6 @@
 extends SceneTree
 ## Run with --headless --path game --script ../tools/tests/campaign18.gd
-## Controlled vehicle positions isolate the 16 objective state machines.
+## Controlled vehicle positions exercise all 20 chapters.
 ## drives18.gd repeats the tour using movement, player orders and live AI.
 const Book=preload("res://chapters.gd")
 const DT:=.25
@@ -394,8 +394,8 @@ func _run():
 					await process_frame
 	await _interruptions()
 	await _negative_cases()
-	_check(completed==16 and medals==16 and defenses==7,"incomplete coverage")
-	print("CAMPAIGN chapters=%d/16 medals=%d/16 defenses=%d checks=%d failures=%d"%[
+	_check(completed==20 and medals==20 and defenses==8,"incomplete coverage")
+	print("CAMPAIGN chapters=%d/20 medals=%d/20 defenses=%d checks=%d failures=%d"%[
 		completed,medals,defenses,checks,failures])
 	for voice in g.sound.get_children():
 		if voice is AudioStreamPlayer:voice.stop()

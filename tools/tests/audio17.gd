@@ -9,7 +9,7 @@ func _exercise() -> void:
 	var bank = preload("res://audio_bank.gd").new()
 	root.add_child(bank)
 	bank.setup()
-	assert(bank._samples.size() == bank.GAIN.size() + bank.LOOP_IDS.size())
+	assert(bank._samples.size() == bank.GAIN.size() + bank.LOOP_IDS.size() + bank.VICTORY.size())
 	var takes := {}
 	for j in 3:
 		for i in 7:
@@ -35,6 +35,8 @@ func _exercise() -> void:
 	assert(far.volume_db < near.volume_db and bank._pending.is_empty())
 	assert(bank._voices.size() == 20)
 	print("Audio 1.7 passed | 7 profiles | 14 stereo takes | StuG III G reload + near/far | 20 voices")
+	# Let the audio mixer consume queued starts before releasing the voices.
+	await create_timer(.2).timeout
 	bank.queue_free()
 	await create_timer(.2).timeout
 	quit()

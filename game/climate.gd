@@ -100,11 +100,12 @@ const MEASURE={
 }
 const RANGE={"grass":65.,"fern":95.,"dry":98.,"scrub":155.,"stone":130.,"rock":412.,
 	"banana":204.,"drums":182.,"hay":208.,"crates":185.,"sleeper":145.,"hedge":343.,
-	"coconut":378.,"jungle":333.,"date":383.,"apple":318.,"oak":367.,"wire":311.}
+	"coconut":378.,"jungle":333.,"date":383.,"apple":318.,"oak":367.,"wire":311.,
+	"b_crater":230.,"b_trench":320.,"b_sandbags":260.,"b_hedgehog":300.,"b_teeth":420.,"b_rails":260.,"b_lamp":380.}
 
 func setup():
 	rng.seed=map_seed
-	_distances=load(base_dir+"lanes.res")
+	if district<=BOCAGE:_distances=load(base_dir+"lanes.res")
 	if not noise_tex:
 		var noise=FastNoiseLite.new()
 		noise.seed=480914
@@ -138,7 +139,7 @@ func setup():
 			finish.roughness=.44 if id=="rail" else .87
 			shape.material=finish
 			art[id]=shape
-	if district!=COAST:
+	if district in [DESERT,BOCAGE]:
 		for kind in (["gatehouse","freight"] if district==DESERT else ["manor"]):
 			if not art.has(kind):art[kind]=preload("res://climate_houses.gd").new().landmark(kind)
 	architecture()
@@ -163,7 +164,7 @@ func _thickets():
 			_plant("fern",q-Vector2(2.,1.),rng.randf_range(.78,1.69))
 
 func dusk(_on:bool):
-	var i=district-4
+	var i=district-4 if district<=BOCAGE else (1 if district==7 else 2)
 	var ray:Vector3=[Vector3(-.68,.53,-.41),Vector3(-.71,.94,.42),Vector3(.78,.48,-.38)][i].normalized()
 	sun.look_at(-ray,Vector3.UP)
 	sun.light_color=Color(["#ffd59a","#fff1cb","#ffdeb0"][i])

@@ -9,7 +9,7 @@ var warning=""
 
 func open(g):
 	teams=[g.roster_own.duplicate(),g.roster_enemy.duplicate()]
-	pools=[F.pool(g.own_side),F.pool(g.enemy_side)]
+	pools=[F.pool(g.own_side,g.theater()),F.pool(g.enemy_side,g.theater())]
 	limit=3 if g.manual_enabled and g.manual_unlimited else g.budget
 	warning=""
 	actions=[["limit"]]

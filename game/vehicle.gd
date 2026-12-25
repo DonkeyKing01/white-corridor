@@ -28,7 +28,13 @@ const MODELS := [
     [preload("res://vehicle/mammoth_hull.res"), preload("res://vehicle/mammoth_turret.res"), preload("res://vehicle/mammoth_gun.res")],
     [preload("res://vehicle/sprout_hull.res"), preload("res://vehicle/sprout_turret.res"), preload("res://vehicle/sprout_gun.res")],
     [preload("res://vehicle/taiga_hull.res"), preload("res://vehicle/taiga_turret.res"), preload("res://vehicle/taiga_gun.res")],
+    [REED[0], preload("res://vehicle/rush_turret.res"), REED[2]],
+    CEDAR, [CEDAR[0], BIRCH[1], BIRCH[2]],
+    SWIFT, [SWIFT[0], OLIVE[1], OLIVE[2]], [OLIVE[0], BIRCH[1], SLATE[2]],
 ]
+# Warships and modern tanks are generated at true size, so no donor scaling.
+const Armory := preload("res://armory.gd")
+const Fleet=preload("res://fleet.gd")
 const MAMMOTH := 19
 const SPROUT := 20
 const TAIGA := 21
@@ -36,14 +42,19 @@ const BODY_WIDTH := [
     1.0, 1.0, 1.0, 1.085, .983, 1.043, 1.0,
     1.045, 1.006, .915, .925, .963,
     .945, .934, 1.016, .967, 1.023, 1.072, 1.0, 1.28, .68, 1.08,
+    .945, .983, 1.046, .902, .951, 1.08,
+    1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0,
 ]
 const LOW_CABIN := preload("res://fleet.gd").FIXED
 # Mid-tone value of each enamel, for preserving baked occlusion when repainting.
 const BASE_TONE := [
     .402, .402, .412, .362, .306, .269, .345,
     .342, .414, .396, .519, .363, .396, .345, .342, .345, .402, .362, .402, .368, .384, .336,
+    .396, .306, .306, .414, .414, .402,
+    .400, .400, .400, .400, .400, .400, .400, .400,
 ]
 
+var _kit: MeshInstance3D
 var _parts: Array[MeshInstance3D] = []
 var _enemy := false
 var _profile := -1
@@ -51,6 +62,13 @@ var turret: Node3D
 var gun: Node3D
 var gun_home: Vector3
 var muzzle: Marker3D
+# The mount that currently bears. Tanks always use their own gun.
+var lead: Node3D
+var lead_muzzle: Marker3D
+var aft: MeshInstance3D
+var aft_gun: MeshInstance3D
+var aft_muzzle: Marker3D
+var naval := false
 var _materials: Array[ShaderMaterial] = []
 var _distance := Vector2.ZERO
 var _track_factor := 1.0
@@ -83,6 +101,8 @@ func build(enemy: bool, number: int, profile: int = -1) -> void:
     muzzle.name = "FlashOrigin"
     muzzle.position = Vector3(0.0, 0.0, -2.926)
     gun.add_child(muzzle)
+    lead = gun
+    lead_muzzle = muzzle
     _parts = [hull, turret, gun]
     for i in range(3):
         var mat := ShaderMaterial.new()
@@ -99,14 +119,15 @@ func build(enemy: bool, number: int, profile: int = -1) -> void:
 
 func set_profile(profile: int) -> void:
     # Appearance follows the selected model, independently of the player's side.
-    var chosen := profile if profile >= 0 and profile < MODELS.size() else (2 if _enemy else 1)
+    var chosen := profile if profile >= 0 and profile < Fleet.TOTAL else (2 if _enemy else 1)
     if chosen == _profile:
         return
     _profile = chosen
     clear_contacts()
     _distance = Vector2.ZERO
     _materials[0].set_shader_parameter("travel", _distance)
-    var meshes: Array = MODELS[chosen]
+    var meshes: Array = MODELS[chosen] if chosen < MODELS.size() else Armory.parts(chosen)
+    naval = Fleet.naval(chosen)
     _reset_pose()
     var offsets: Array[Vector3] = [Vector3.ZERO, turret.position, turret.position + gun_home]
     _whip = chosen in [0, 1, 18]
@@ -117,6 +138,15 @@ func set_profile(profile: int) -> void:
         _materials[i].set_shader_parameter("style", chosen)
         _materials[i].set_shader_parameter("paint_id", _paint)
         _materials[i].set_shader_parameter("base_tone", BASE_TONE[chosen])
+    if _kit:
+        _kit.free()
+        _kit = null
+    if chosen >= Fleet.STRAITS_FIRST and chosen < MODELS.size():
+        _kit = MeshInstance3D.new()
+        _kit.mesh = preload("res://straits_kit.gd").turret(chosen)
+        turret.add_child(_kit)
+        _kit.visibility_range_end = 152.
+    _fit_aft()
     set_finish(chosen == 0)
 
 func _reset_pose() -> void:
@@ -138,6 +168,16 @@ func _reset_pose() -> void:
         turret.position = Vector3(0, 1.70, -.37)
         gun_home = Vector3(0, .87, -1.12)
         muzzle.position.z = -2.41
+    elif _profile >= MODELS.size():
+        var plan := Armory.layout(_profile)
+        turret.position = plan.fore if Fleet.naval(_profile) else plan.turret_at
+        gun_home = plan.gun_home
+        muzzle.position.z = -plan.muzzle
+        if aft:
+            aft.rotation = Vector3(0., PI, 0.)
+            aft_gun.rotation = Vector3.ZERO
+    lead = gun
+    lead_muzzle = muzzle
     gun.position = gun_home
     turret.rotation = Vector3.ZERO
     gun.rotation = Vector3.ZERO
@@ -146,16 +186,55 @@ func _reset_pose() -> void:
     _last_speed = 0.0
     _materials[1].set_shader_parameter("lean", _lean)
 
+# A second mount shares the forward turret's meshes and paint.
+func _fit_aft() -> void:
+    if not naval:
+        if aft: aft.visible = false
+        return
+    if not aft:
+        aft = MeshInstance3D.new()
+        aft.name = "AftMount"
+        add_child(aft)
+        aft_gun = MeshInstance3D.new()
+        aft.add_child(aft_gun)
+        aft_muzzle = Marker3D.new()
+        aft_gun.add_child(aft_muzzle)
+        aft.material_override = _materials[1]
+        aft_gun.material_override = _materials[2]
+    var plan := Armory.layout(_profile)
+    aft.visible = true
+    aft.mesh = turret.mesh
+    aft_gun.mesh = gun.mesh
+    aft.position = plan.aft
+    aft.rotation = Vector3(0., PI, 0.)
+    aft_gun.position = gun_home
+    aft_muzzle.position.z = -plan.muzzle
+
+# Compact pose shared by snapshots. Ships use the third channel for the aft
+# mount, casemates for the barrel's own swing.
+func swing() -> float:
+    return aft.rotation.y if naval and aft else gun.rotation.y
+
+func pose_guns(yaw: float, pitch: float, extra: float, blend := 1.0) -> void:
+    turret.rotation.y = lerp_angle(turret.rotation.y, yaw, blend)
+    gun.rotation.x = lerpf(gun.rotation.x, pitch, blend)
+    if naval and aft:
+        aft.rotation.y = lerp_angle(aft.rotation.y, extra, blend)
+        aft_gun.rotation.x = gun.rotation.x
+    else:
+        gun.rotation.y = lerpf(gun.rotation.y, extra, blend)
+
 func set_climate(region: int) -> void:
     for mat in _materials:
         mat.set_shader_parameter("region", region)
 
 func set_paint(index: int) -> void:
-    _paint = clampi(index, 0, 4)
+    _paint = clampi(index, 0, Fleet.PAINTS.size()-1)
     for mat in _materials:
         mat.set_shader_parameter("paint_id", _paint)
 
 func revive() -> void:
+    if _kit: _kit.visible = true
     _destroyed = false
     visible = true
     rotation = Vector3.ZERO
@@ -185,7 +264,7 @@ func mark_contact(world_point: Vector3, normal: Vector3, region: int, grade: int
     var axis := (mesh.global_basis.transposed() * normal).normalized()
     var level := clampi(grade, 0, 3)
     var slot: int = _marks[part] % SCAR_LIMIT
-    _centers[part][slot] = Vector4(point.x, point.y, point.z, 1.0 / SCAR_RADIUS[level])
+    _centers[part][slot] = Vector4(point.x, point.y, point.z, (.42 if naval else 1.0) / SCAR_RADIUS[level])
     _axes[part][slot] = Vector4(axis.x, axis.y, axis.z, float(level))
     _marks[part] += 1
     var material := _materials[part]
@@ -210,7 +289,7 @@ func set_finish(heavy: bool) -> void:
         mat.set_shader_parameter("field_wash", heavy)
 
 func animate_drive(left_mps: float, right_mps: float, dt: float) -> void:
-    if _destroyed:
+    if _destroyed or naval:
         return
     if _whip:
         var speed := (left_mps + right_mps) * .5
@@ -227,10 +306,12 @@ func animate_drive(left_mps: float, right_mps: float, dt: float) -> void:
     _materials[0].set_shader_parameter("travel", _distance)
 
 func wreck() -> void:
+    if _kit: _kit.visible = false
     _destroyed = true
     for mat in _materials:
         mat.set_shader_parameter("charred", true)
     gun.rotation.x = -0.129
+    if aft: aft_gun.rotation.x = -0.21
 
 
 

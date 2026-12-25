@@ -9,7 +9,7 @@ func _exercise() -> void:
 	var bank = preload("res://audio_bank.gd").new()
 	root.add_child(bank)
 	bank.setup()
-	assert(bank._samples.size() == bank.GAIN.size() + bank.LOOP_IDS.size())
+	assert(bank._samples.size() == bank.GAIN.size() + bank.LOOP_IDS.size() + bank.VICTORY.size())
 	var textures := {}
 	for material in ["snow", "dirt", "wall", "ice", "wreck"]:
 		var near = bank._voices[bank._cursor]
@@ -55,6 +55,8 @@ func _exercise() -> void:
 			takes[local.stream] = true
 	assert(takes.size() == 12 and bank._voices.size() == 20)
 	print("Audio 1.6 passed | 5 materials | directional flybys | dry click throttle | 12 alternating voices")
+	# Let the audio mixer consume queued starts before releasing the voices.
+	await create_timer(.2).timeout
 	bank.queue_free()
 	await create_timer(.2).timeout
 	quit()

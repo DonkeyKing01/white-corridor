@@ -129,6 +129,7 @@ class Burn:
 	var sequence := 0
 	var sleeping := 0.0
 	var retires := INF
+	var brief := false
 	var heat := 1.0
 
 class Flash:
@@ -258,6 +259,7 @@ func _snow_fan(p: Vector3, along: Vector3, k: float, lod: int) -> void:
 	var ground := p - Vector3.UP*1.7
 	var parent := get_parent()
 	if parent and "field" in parent and parent.field and parent.field.has_method("h"):
+		if parent.field.has_method("wet") and parent.field.wet(p.x,p.z): return
 		ground.y = parent.field.h(p.x,p.z) + .16
 	var count := 16 / lod
 	for i in count:
@@ -546,13 +548,61 @@ func blast(p: Vector3, kind: String) -> void:
 				_rand(.45,1.44),_rand(2.,4.4) if kill else _rand(.68,2.16),1.15)
 
 
-func fire(p: Vector3, scale_factor: float = 1.0, wreck := false) -> void:
+# Heavy naval shells and drones: a broad flash, a leaning column of soil and a
+# dark cloud that hangs over the crater for a few seconds.
+func heavy_burst(p: Vector3, strength := 1.) -> void:
+	var lod := _lod(p)
+	if lod==0 or _live.size()>CAPACITY-90: return
+	var up := Vector3.UP
+	var k := strength
+	_light_burst(p, 21.*k, 27.*k, .42)
+	_emit(8,p,Vector3.ZERO,Vector3.ZERO,0.,.17,9.5*k,5.*k)
+	for i in 14/lod:
+		_emit(1,p,(_ring(_rand(.6,5.))+up*_rand(.5,8.))*k,up,3.1,_rand(.26,.55),1.3*k,_rand(1.1,2.7)*k)
+	for i in 34/lod:
+		_emit(2,p,_ring(_rand(2.,15.))+up*_rand(3.,17.),Vector3.DOWN*11.,1.05,_rand(.5,1.4),_rand(.03,.075),0.,_rand(3.,8.))
+	for i in 18/lod:
+		var lift := _rand(7.,19.)
+		_emit(7,p+_ring(_rand(0.,.9)*k),(up*lift+_ring(_rand(.3,3.4)))*k,Vector3.DOWN*8.,1.5,
+				_rand(1.1,2.1),_rand(.7,1.4)*k,_rand(1.5,3.1)*k,.82,.8,_rand(0.,.08))
+	for i in 12/lod:
+		var axis := _ring(1.)
+		_emit(7,p+axis*_rand(.3,1.3),axis*_rand(5.,13.)*k+up*_rand(.4,1.8),WIND*.6,1.8,
+				_rand(1.1,2.4),_rand(.9,1.8)*k,_rand(1.6,3.2)*k,.62,.7)
+	for i in 9/lod:
+		_emit(0,p+up*_rand(.4,2.2),_ring(_rand(.2,2.2))+up*_rand(1.4,5.),WIND*.4,.8,
+				_rand(2.6,5.2),_rand(1.2,2.3)*k,_rand(2.6,4.8)*k,.9)
+
+
+# A shell strikes open water: a tall white column, a ring of spray and drops
+# that fall back. The vapour kinds here stay white on every regional palette.
+func splash(p: Vector3, strength := 1.) -> void:
+	var lod := _lod(p)
+	if lod==0 or _live.size()>CAPACITY-90: return
+	var up := Vector3.UP
+	var k := strength
+	for i in maxi(4,13/lod):
+		var v := up*_rand(9.,21.)*k+_ring(_rand(.1,1.7))
+		_emit(18,p+_ring(_rand(.0,.4)*k),v,Vector3.DOWN*11.,1.15,_rand(.9,1.6),
+				_rand(.45,.95)*k,_rand(1.,2.1)*k,_rand(1.5,2.9),.86,_rand(0.,.10))
+	var spokes := maxi(6,14/lod)
+	for i in spokes:
+		var axis := Vector3.RIGHT.rotated(up,(i+_rand(-.4,.4))*TAU/spokes)
+		_emit(18,p+axis*.6*k,axis*_rand(3.,7.5)*k+up*_rand(1.,3.),Vector3.DOWN*3.,1.9,
+				_rand(.7,1.5),_rand(.7,1.3)*k,_rand(1.4,2.7)*k,.62,.7,_rand(.02,.12))
+	for i in 30/lod:
+		var v := _ring(_rand(1.,6.5))*k+up*_rand(5.,16.)*k
+		_emit(3,p,v,Vector3.DOWN*15.,.5,_rand(.6,1.6),_rand(.04,.12),0.,1.7,.8)
+
+
+func fire(p: Vector3, scale_factor: float = 1.0, wreck := false, life := 0.) -> void:
 	var f := Burn.new()
 	f.p = p
 	f.size = scale_factor
+	f.brief = life>0. and life<65.
 	if wreck:
 		# Simulation time also advances while a source is outside the frustum.
-		f.retires = _clock + _rand(106.,120.)
+		f.retires = _clock + (life if life>0. else _rand(106.,120.))
 		_next_retirement = minf(_next_retirement,f.retires)
 	# The camera may still be on the previous map when a battle is being set up.
 	if _clock == 0.: f.sleeping = 6.1
@@ -617,7 +667,7 @@ func _fires(dt: float, origin: Vector3, facing: Basis, max_x: float, max_y: floa
 			f.sleeping = minf(6.1,f.sleeping+dt)
 			continue
 		var d2 := delta.length_squared()
-		if f.retires<INF: f.heat = smoothstep(0.,65.,f.retires-_clock)
+		if f.retires<INF: f.heat = smoothstep(0.,65. if not f.brief else 9.,f.retires-_clock)
 		if d2<22500. and f.heat>.08:
 			_nearby.append((int(d2)<<16)|i)
 		var lod := 1 if d2<729. else (2 if d2<2704. else (4 if d2<18496. else 7))

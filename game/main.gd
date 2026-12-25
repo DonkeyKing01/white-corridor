@@ -1,14 +1,14 @@
 extends "res://battle.gd"
-const PAINTS=["原厂旧化","松林绿","砂岩黄","冬季白","三色迷彩"]
+const PAINTS=FleetData.PAINTS
 var cleared={}
 var medals={}
 var archive_side=0
 var classic_map=0
-var free_setup={}
+var free_setup={"own":7,"enemy":8,"map":7,"profile":23}
 var lineup=preload("res://lineup.gd").new()
 var insertion=preload("res://insertion.gd").new()
 var switcher=preload("res://switch_tank.gd").new()
-var tour_side=2
+var tour_side=7
 var tour_pick=-1
 var tour_paint=0
 var menu_time=0.
@@ -142,10 +142,10 @@ func verify_assets():
 		open_menu()
 	for index in MAPS.size():
 		skirmish=true
-		campaign=index in [4,5,6]
-		own_side=[3,1,3,6,3,4,0][index]
-		enemy_side=[4,2,1,5,5,0,1][index]
-		free_profile=[8,6,7,14,18,9,1][index]
+		campaign=index in [4,5,6,8]
+		own_side=[3,1,3,6,3,4,0,7,8,9][index]
+		enemy_side=[4,2,1,5,5,0,1,8,7,10][index]
+		free_profile=[8,6,7,14,18,9,1,29,26,33][index]
 		arena=index
 		chapter=0
 		paint=index%4+1
@@ -163,7 +163,7 @@ func verify_assets():
 		open_menu()
 	for i in FleetData.NAME.size():
 		hero.configure(i)
-		hero.model.set_paint(i%5)
+		hero.model.set_paint(i%PAINTS.size())
 		await get_tree().process_frame
 	print("Verified profiles ",FleetData.NAME.size())
 	shutdown()
@@ -191,6 +191,12 @@ func shutdown():
 	preload("res://ground_marks.gd")._art.clear()
 	preload("res://village.gd").masonry=null
 	preload("res://climate.gd").art.clear()
+	preload("res://kinmen.gd").ground.clear()
+	preload("res://kinmen.gd").zones.clear()
+	preload("res://border.gd").ground.clear()
+	preload("res://flotilla.gd").shoals=PackedByteArray()
+	preload("res://armory.gd").cache.clear()
+	preload("res://straits_kit.gd").cache.clear()
 	preload("res://climate.gd").noise_tex=null
 	preload("res://climate_houses.gd")._library.clear()
 	# The mixer drains in wall time. A slow frame or a fast fixed-step replay
@@ -227,9 +233,10 @@ func load_settings():
 		if saved is Dictionary:cleared=saved
 		var awards=config.get_value("play","medals",{})
 		if awards is Dictionary:medals=awards
-		tour_side=clampi(config.get_value("play","tour_side",2),0,6)
-		var plan=config.get_value("play","free_setup",{})
+		tour_side=clampi(config.get_value("play","tour_side",7),0,FleetData.SIDES.size()-1)
+		var plan=config.get_value("play","free_setup",free_setup)
 		if plan is Dictionary:free_setup=plan
+		insertion.plan.decode(free_setup.get("plan"))
 		records=config.get_value("play","records",{})
 		if config.get_value(video_section,"fullscreen",false):DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN)
 	apply_settings()
@@ -315,6 +322,9 @@ func path(a,b):
 
 func field_changed():
 	apply_settings()
+	refresh_chart()
+
+func refresh_chart():
 	if ui:ui.rebuild_map()
 
 func open_menu():
@@ -374,11 +384,15 @@ func remember_team():
 	free_setup={"own":own_side,"enemy":enemy_side,"profile":free_profile,"map":arena,
 		"paint":paint,"rival_paint":rival_paint,"budget":budget,"seconds":time_limit,
 		"friendly":friendly_fire,"points":points_mode,"manual":manual_enabled,"unlimited":manual_unlimited,
-		"home":manual_own.duplicate(),"away":manual_enemy.duplicate()}
+		"home":manual_own.duplicate(),"away":manual_enemy.duplicate(),"plan":insertion.plan.encode(false)}
+
+func remember_plan():
+	free_setup["plan"]=insertion.plan.encode(false)
+	save_settings()
 
 # 2.0 allowed Maus and Type 94 in every army. Keep the valid seats in order.
 func migrate_team(team:Array[int],side:int):
-	var available=FleetData.pool(side)
+	var available=FleetData.pool(side,arena)
 	for index in range(team.size()-1,-1,-1):
 		if team[index] not in available:team.remove_at(index)
 	if team.is_empty():team.append(available[0])
@@ -406,14 +420,14 @@ func deployment(story:bool,keep=false):
 			free_profile=tour_pick
 			paint=tour_paint
 		else:
-			own_side=clampi(free_setup.get("own",2),0,6)
-			enemy_side=clampi(free_setup.get("enemy",1),0,6)
+			own_side=clampi(free_setup.get("own",2),0,FleetData.SIDES.size()-1)
+			enemy_side=clampi(free_setup.get("enemy",1),0,FleetData.SIDES.size()-1)
 			arena=clampi(free_setup.get("map",0),0,MAPS.size()-1)
 			budget=clampi(free_setup.get("budget",1),0,2)
 			time_limit=free_setup.get("seconds",300)
 			if time_limit not in FleetData.TIMES:time_limit=300
-			paint=clampi(free_setup.get("paint",0),0,4)
-			rival_paint=clampi(free_setup.get("rival_paint",0),0,4)
+			paint=clampi(free_setup.get("paint",0),0,PAINTS.size()-1)
+			rival_paint=clampi(free_setup.get("rival_paint",0),0,PAINTS.size()-1)
 			free_profile=free_setup.get("profile",-1)
 			roster_seed=randi()
 	if not story and manual_enabled and free_setup.has("fun"):
@@ -432,22 +446,41 @@ func refresh_team():
 		roster_seed=194400+10*own_side+chapter
 		tour_side=own_side
 		tour_paint=paint
-	elif own_side==enemy_side:enemy_side=(own_side+1)%7
+	elif own_side==enemy_side:enemy_side=(own_side+1)%FleetData.SIDES.size()
 	if manual_enabled:
 		manual_enabled=legal_team(manual_own,own_side) and legal_team(manual_enemy,enemy_side)
 		if manual_enabled:free_profile=manual_own[0]
-	if free_profile not in FleetData.pool(own_side):free_profile=-1
+	if free_profile not in FleetData.pool(own_side,theater()):free_profile=-1
 	if mode=="chapter":tour_pick=free_profile
 	else:remember_team()
 	draft()
-	if not valley_loaded or arena_loaded!=arena or east_loaded!=(arena==1):
+	if not valley_loaded or arena_loaded!=arena or east_loaded!=(arena==1) or arena==7 and field.inverted!=_mainland():
 		prepare(true)
 	var opposing=mode=="deploy" and cursor in [3,6]
 	hero.configure(roster_enemy[0] if opposing else roster_own[0])
+	_moor(hero)
 	hero.model.set_paint(rival_paint if opposing else paint)
 	hero.model.turret.rotation.y=0. if hero.fixed else -.27
 	preview_enemy=opposing
 	title_camera()
+
+# The preview shows warships at their anchorage and tanks at the base.
+func _moor(u):
+	if not sea:return
+	u.position=sea.berth(u,false) if u.naval else field.pos(field.home.x,field.home.y)
+	u.yaw=field.facing(false)+.024
+	u.rotation=Vector3(0.,u.yaw,0.)
+	u.ground(field,.01,true)
+	if u.wake:u.wake.visible=false
+
+# Drones and naval gunfire strike the point under the sight or the map pin.
+func strike(at):
+	if not ops or not ops.get("fires") or not hero.alive:return
+	if net.state=="battle" and not net.hosting:
+		net.send(1,["action","strike",at.x,at.z])
+		return
+	var reason:String=ops.fires.call_in(hero,at,true)
+	if reason!="":event(reason,2)
 
 var preview_enemy=false
 
@@ -469,13 +502,13 @@ func adjust_team(item:String,step:int):
 		"战区":arena=posmod(arena+step,MAPS.size())
 		"我方阵营","参战阵营":
 			manual_enabled=false
-			own_side=posmod(own_side+step,7)
+			own_side=posmod(own_side+step,FleetData.SIDES.size())
 			chapter=mini(completed(own_side),Chapters.count(own_side)-1)
 			free_profile=-1
 		"对手阵营":
 			manual_enabled=false
-			enemy_side=posmod(enemy_side+step,7)
-			if enemy_side==own_side:enemy_side=posmod(enemy_side+step,7)
+			enemy_side=posmod(enemy_side+step,FleetData.SIDES.size())
+			if enemy_side==own_side:enemy_side=posmod(enemy_side+step,FleetData.SIDES.size())
 		"行动章节":chapter=posmod(chapter+step,Chapters.count(own_side))
 		"手动编队":
 			lineup.open(self)
@@ -493,7 +526,7 @@ func adjust_team(item:String,step:int):
 				manual_own.push_front(pick)
 				refresh_team()
 				return
-			var ids=[-1]+FleetData.pool(own_side)
+			var ids=[-1]+FleetData.pool(own_side,theater())
 			free_profile=ids[posmod(ids.find(free_profile)+step,ids.size())]
 		"我方涂装":paint=posmod(paint+step,PAINTS.size())
 		"对手涂装":rival_paint=posmod(rival_paint+step,PAINTS.size())
@@ -869,8 +902,14 @@ func _input(e):
 				KEY_ESCAPE:pause_game()
 				KEY_1,KEY_2,KEY_3,KEY_4,KEY_5,KEY_6,KEY_7,KEY_8:
 					if large and ops:ops.issue(e.keycode-KEY_0)
+				KEY_X,KEY_T,KEY_Z:
+					if skirmish and ops.staff:ops.staff.key(e.keycode)
 				KEY_Q:
 					if not show_map:smoke()
+				KEY_G:
+					if skirmish and ops.fires and ops.fires.kind()>=0:
+						var spot=ui.map_point() if show_map else null
+						strike(spot if spot!=null else reticle)
 				KEY_V,KEY_SHIFT:
 					if not show_map:change_zoom(0 if zoom>0 else 1)
 				KEY_H:hide_ui=not hide_ui
@@ -927,8 +966,9 @@ func _input(e):
 				if skirmish and e.pressed and e.button_index==MOUSE_BUTTON_LEFT:
 					ops.choose_spawn(ops.spawn_at(e.position))
 				return
-			if show_map and large and e.pressed and e.button_index in [MOUSE_BUTTON_LEFT,MOUSE_BUTTON_RIGHT]:
-				ui.map_click(e.position,e.button_index==MOUSE_BUTTON_RIGHT)
+			if show_map and large and e.button_index in [MOUSE_BUTTON_LEFT,MOUSE_BUTTON_RIGHT]:
+				if skirmish:ui.map_pointer(e)
+				elif e.pressed:ui.map_click(e.position,e.button_index==MOUSE_BUTTON_RIGHT)
 				return
 			if e.button_index==MOUSE_BUTTON_MIDDLE:
 				free_look(e.pressed and not show_map)
@@ -990,6 +1030,7 @@ func _process(dt):
 			firing=false
 			pressed_for=0.
 			free_look(false)
+		if skirmish and ops and ops.staff:ops.staff.tick(dt)
 		fx.set_process(not show_map or hard or not hero.alive or net.state=="battle")
 		var gas=float(Input.is_key_pressed(KEY_W))-float(Input.is_key_pressed(KEY_S))
 		var steer=float(Input.is_key_pressed(KEY_A))-float(Input.is_key_pressed(KEY_D))

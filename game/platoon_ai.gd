@@ -8,6 +8,10 @@ const SIGHT := 180.
 const RELAY := 124.
 const SLOTS := [Vector2(-12., 10.), Vector2(12., 10.), Vector2(-12., -11.),Vector2(12.,-11.),Vector2(0.,-23.),Vector2(0.,22.),Vector2(24.,0.),Vector2(-24.,0.),Vector2(24.,-22.),Vector2(-24.,-22.),Vector2(24.,22.),Vector2(-24.,22.)]
 const POSTS := [Vector3(-11.,0.,-6.),Vector3(11.,0.,-6.),Vector3(0.,0.,10.),Vector3(12.,0.,12.),Vector3(-12.,0.,12.),Vector3(0.,0.,-17.),Vector3(23.,0.,0.),Vector3(-23.,0.,0.),Vector3(21.,0.,-16.),Vector3(-21.,0.,-16.),Vector3(22.,0.,19.),Vector3(-22.,0.,19.)]
+# Indexed by stance. The middle value is the standard behaviour.
+const REACH := [105., 61., 30.]
+const STANDOFF := [92., 56., 30.]
+const FRAGILE := [.50, .34, .18]
 var _path_frame := -1.0
 var _paths_left := 2
 
@@ -39,7 +43,7 @@ func _observe(game, u) -> void:
 	var contact = null
 	var closest_report := RELAY * RELAY
 	var near := false
-	var observer: Vector3 = u.position + EYE
+	var observer: Vector3 = u.position + u.eye
 	for other in game.units:
 		if other == u or not other.alive:
 			continue
@@ -49,7 +53,9 @@ func _observe(game, u) -> void:
 				contact = other
 				closest_report = d2
 			continue
-		if d2 > SIGHT * SIGHT:
+		# Tall hulls on open water are visible from much farther away.
+		var reach: float = maxf(u.sight, 260.) if other.naval else u.sight
+		if d2 > reach * reach:
 			continue
 		near = true
 		var d := sqrt(d2)
@@ -62,7 +68,7 @@ func _observe(game, u) -> void:
 			weight -= 9.
 		if u.enemy and weight >= score and other != game.hero:
 			continue
-		if not game.clear_view(observer, other.position + CENTER, u, other):
+		if not game.clear_view(observer, other.position + other.core, u, other):
 			continue
 		if u.ally:
 			_mark(game, other)
@@ -166,9 +172,9 @@ func _move_goal(game, u) -> Vector3:
 		return post
 	if u.order == "guard" and gap > maxf(10., u.leash*.65):
 		return post
-	if u.order == "push" and (not u.line or d > 61.) and gap > 15.:
+	if u.order == "push" and (not u.line or d > REACH[u.stance]) and gap > 15.:
 		return post
-	if u.hp < .34*u.max_hp and u.line and d < 42.:
+	if u.hp < FRAGILE[u.stance]*u.max_hp and u.line and d < 42.:
 		return u.position - dir*13. + side*6.
 	if not u.line:
 		if u.order == "hunter" or u.order == "focus":
@@ -183,7 +189,7 @@ func _move_goal(game, u) -> Vector3:
 		return post + side*shift if u.attack_count%2 == 1 else post
 	if d < 25.:
 		return u.position
-	var approach := clampf(d-56., 0., 49.)
+	var approach := clampf(d-STANDOFF[u.stance], 0., 49.)
 	var slide := 13. if u.attack_count%2 == 0 else -7.
 	return u.position + dir*approach + side*slide
 
@@ -194,8 +200,8 @@ func _plan(game, u) -> void:
 	if u.next_move > 0. or u.back_out > 0.:
 		return
 	var goal: Vector3 = u.station if u.hit_hold > 0. else _move_goal(game, u)
-	goal.x = clampf(goal.x, -475., 475.)
-	goal.z = clampf(goal.z, -615., 615.)
+	goal.x = clampf(goal.x, 5.-game.limits.x, game.limits.x-5.)
+	goal.z = clampf(goal.z, 5.-game.limits.y, game.limits.y-5.)
 	goal.y = game.field.h(goal.x, goal.z)
 	var follow: bool = u.ally and u.order == "follow"
 	var period := randf_range(.57,.92) if follow else randf_range(1.9,3.4)
@@ -238,15 +244,15 @@ func _drive(game, u, dt: float) -> void:
 	var halt := false
 	var gap: float = u.position.distance_to(u.goal)
 	var reform: bool = u.ally and u.order == "follow" and u.distance > 47.
-	var committing: bool = u.order == "push" and gap > 20.
+	var committing: bool = u.order == "push" and gap > 20. and u.stance > 0
 	if u.line and not reform and u.cooldown < 1.22 and u.ready_time > .75:
-		halt = not committing or u.deviation < .22
+		halt = not committing or u.deviation < .22 and u.stance < 2
 	if u.back_out > 0.:
 		u.back_out -= dt
 		turn = .82 * u.compass
 		gas = -.92
 		halt = false
-	elif u.line and u.hp < .34*u.max_hp and u.position.distance_to(u.last_known) < 32. and u.cooldown > 1.2:
+	elif u.line and u.hp < FRAGILE[u.stance]*u.max_hp and u.position.distance_to(u.last_known) < 32. and u.cooldown > 1.2:
 		gas = -.88
 		halt = false
 	else:
@@ -311,13 +317,13 @@ func _engage(game, u, dt: float) -> void:
 	if game.skirmish and not game.ops.has_ammo(u):return
 	var rival = u.target
 	var d: float = u.position.distance_to(rival.position)
-	if d > SIGHT:
+	if d > (maxf(u.sight, 260.) if rival.naval else u.sight) + 6.:
 		u.line = false
 		u.watching = false
 		u.engaged = false
 		u.think_timer = 0.
 		return
-	var point: Vector3 = rival.position + CENTER
+	var point: Vector3 = rival.position + rival.core
 	point += rival.forward() * rival.speed * d * (.0039 if u.enemy or game.skirmish else .0033)
 	u.aim(point,dt)
 	u.ready_time += dt
@@ -333,17 +339,17 @@ func _engage(game, u, dt: float) -> void:
 	if (u.enemy or game.skirmish) and game.hard:
 		spread *= .86
 	var mark := point + Vector3(randfn(0.,spread),randfn(0.,spread*.55),randfn(0.,spread))
-	var start: Vector3 = u.model.muzzle.global_position
+	var start: Vector3 = u.model.lead_muzzle.global_position
 	# Recheck immediately before a shot. Moving teammates and newly deployed
 	# smoke can enter the line after the previous, lower frequency scan.
-	if not game.clear_view(u.model.gun.global_position, rival.position + CENTER, u, rival):
+	if not game.clear_view(u.model.lead.global_position, rival.position + rival.core, u, rival):
 		u.think_timer = 0.
 		u.ready_time = maxf(0.,delay-.36)
 		return
-	var corridor:=AABB(start,Vector3.ZERO).expand(mark).expand(u.model.gun.global_position).grow(6.4)
+	var corridor:=AABB(start,Vector3.ZERO).expand(mark).expand(u.model.lead.global_position).grow(6.4)
 	for friend in game.units:
-		if friend != u and friend.enemy == u.enemy and friend.alive and corridor.has_point(friend.position):
-			if friend.intersect(u.model.gun.global_position,start) != null or friend.intersect(start,mark) != null:
+		if friend != u and friend.enemy == u.enemy and friend.alive and (corridor.grow(friend.bulk-6.4) if friend.naval else corridor).has_point(friend.position):
+			if friend.intersect(u.model.lead.global_position,start) != null or friend.intersect(start,mark) != null:
 				u.ready_time = maxf(0.,delay-.35)
 				return
 	game.shoot(u,(mark-start).normalized())
@@ -392,5 +398,9 @@ func step(game, u, dt: float) -> void:
 			return
 		dt = minf(u.brain,.19)
 	u.brain = 0.
+	if u.naval and game.sea:
+		game.sea.helm(u,dt)
+		_engage(game,u,dt)
+		return
 	_drive(game,u,dt)
 	_engage(game,u,dt)
